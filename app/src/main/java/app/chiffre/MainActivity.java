@@ -151,6 +151,55 @@ public class MainActivity extends Activity {
 
         configureWebView();
         web.loadUrl(START_URL);
+        takeShareIntent(getIntent());
+        takeOpenIntent(getIntent());
+    }
+
+    /** Welche Seite die App nach dem Entsperren zeigen soll, wenn eine Meldung das vorgibt (nur "notes"). */
+    private volatile String pendingOpen = null;
+
+    private boolean takeOpenIntent(Intent intent) {
+        if (intent == null || !"notes".equals(intent.getStringExtra(Reminders.EXTRA_OPEN))) return false;
+        pendingOpen = "notes";
+        intent.removeExtra(Reminders.EXTRA_OPEN);   // nicht noch einmal, wenn Android die Activity neu aufbaut
+        return true;
+    }
+
+    /**
+     * Geteilter Text aus einer anderen App. Er bleibt nur im Arbeitsspeicher, bis die Web-App ihn nach dem
+     * Entsperren abholt (takeShared) und als verschlüsselte Notiz speichert; er wird nie unverschlüsselt abgelegt.
+     */
+    private volatile String pendingShare = null;
+    private static final int SHARE_MAX = 20000;
+
+    private boolean takeShareIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return false;
+        String type = intent.getType();
+        if (type == null || !type.startsWith("text/")) return false;
+        CharSequence body = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+        String text = body == null ? "" : body.toString().trim();
+        if (subject != null && !subject.trim().isEmpty() && !text.contains(subject.trim())) {
+            text = "# " + subject.trim() + (text.isEmpty() ? "" : "\n" + text);
+        }
+        if (text.isEmpty()) return false;
+        if (text.length() > SHARE_MAX) text = text.substring(0, SHARE_MAX);
+        pendingShare = text;
+        // Nicht noch einmal übernehmen, wenn Android die Activity mit demselben Intent neu aufbaut
+        intent.setAction(Intent.ACTION_MAIN);
+        return true;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (takeShareIntent(intent) && web != null) {
+            web.evaluateJavascript("window.chiffreShared && window.chiffreShared();", null);
+        }
+        if (takeOpenIntent(intent) && web != null) {
+            web.evaluateJavascript("window.chiffreOpen && window.chiffreOpen();", null);
+        }
     }
 
     private static final String LOOK_PREFS = "chiffre_look";
@@ -535,6 +584,45 @@ public class MainActivity extends Activity {
                     // keine Einstellungsseite: nichts tun
                 }
             });
+        }
+
+        /** Wo die Schlüssel liegen: "bio:tee;nolock:none" (siehe KeyLevel). */
+        @JavascriptInterface
+        public String keyLevels() {
+            return "bio:" + KeyLevel.of(Biometrics.KEY_ALIAS) + ";nolock:" + KeyLevel.of(NoLock.KEY_ALIAS);
+        }
+
+        /** Kamerafotos aus dem Cache löschen, sobald Chiffre sie eingelesen hat (und beim Sperren). */
+        @JavascriptInterface
+        public void clearCaptures() {
+            CaptureProvider.cleanAll(MainActivity.this);
+        }
+
+        /** Morgen-Überblick: "an;Minuten;Wochentage" lesen und setzen. */
+        @JavascriptInterface
+        public String morningState() {
+            return Reminders.morningState(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void setMorning(final boolean on, final int minutes, final int days) {
+            Reminders.setMorning(MainActivity.this, on, minutes, days);
+        }
+
+        /** Seite, die eine Meldung vorgibt, abholen (danach leer). */
+        @JavascriptInterface
+        public String takeOpen() {
+            String s = pendingOpen;
+            pendingOpen = null;
+            return s == null ? "" : s;
+        }
+
+        /** Geteilten Text abholen (danach leer). */
+        @JavascriptInterface
+        public String takeShared() {
+            String s = pendingShare;
+            pendingShare = null;
+            return s == null ? "" : s;
         }
 
         /** Keine Erinnerung ist mehr fällig: die stehende Meldung entfernen. */

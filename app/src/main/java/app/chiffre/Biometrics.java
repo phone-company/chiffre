@@ -60,7 +60,7 @@ final class Biometrics {
     }
 
     private static final String KEYSTORE = "AndroidKeyStore";
-    private static final String KEY_ALIAS = "chiffre_bio_v1";
+    static final String KEY_ALIAS = "chiffre_bio_v1";
     private static final String PREFS = "chiffre_bio";
     private static final String K_BLOB = "blob";
     private static final String K_IV = "iv";

@@ -61,6 +61,19 @@ final class Reminders {
     private static final int ID_WARNING = 2;
     private static final int ID_TEST = 3;
     private static final int ID_REMIND = 4;
+    private static final int ID_MORNING = 5;
+
+    /*
+     * Morgen-Überblick: eine neutrale Meldung zur gewählten Uhrzeit an den gewählten Wochentagen,
+     * etwa "Heute: 3 Erinnerungen · 1 Notiz läuft ab". Gezählt wird aus den gespeicherten Zeitpunkten,
+     * der Tresor bleibt dafür zu. Steht heute nichts an, kommt keine Meldung.
+     */
+    private static final String KEY_MORNING_ON = "morning_on";
+    private static final String KEY_MORNING_MIN = "morning_min";     // Minuten nach Mitternacht
+    private static final String KEY_MORNING_DAYS = "morning_days";   // Bit 0 = Montag ... Bit 6 = Sonntag
+    static final int MORNING_ALL_DAYS = 0x7F;
+    static final String EXTRA_OPEN = "app.chiffre.notes.OPEN";
+    private static final String KEY_MORNING_DONE = "morning_done";   // Tag (JJJJMMTT), an dem der Überblick zuletzt dran war
     private static final long TEST_DELAY_MS = 60_000L;
     private static final int MAX_ENTRIES = 500;
 
@@ -85,6 +98,163 @@ final class Reminders {
 
     private static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** "1;450;127": an/aus, Uhrzeit in Minuten, Wochentage als Bits (für die App). */
+    static String morningState(Context c) {
+        SharedPreferences p = prefs(c);
+        boolean on = p.getBoolean(KEY_MORNING_ON, false);
+        int min = p.getInt(KEY_MORNING_MIN, 450), days = p.getInt(KEY_MORNING_DAYS, MORNING_ALL_DAYS);
+        long next = on && isEnabled(c) ? nextMorning(System.currentTimeMillis(), min, days) : 0L;
+        return (on ? "1" : "0") + ";" + min + ";" + days + ";" + next;
+    }
+
+    static void setMorning(Context c, boolean on, int minutes, int days) {
+        int m = Math.max(0, Math.min(24 * 60 - 1, minutes));
+        int d = days & MORNING_ALL_DAYS;
+        // Beim Einstellen gilt der heutige Termin als erledigt, wenn er schon vorbei ist: kein Nachholen nach dem nächsten Neustart
+        if (morningMissed(System.currentTimeMillis(), m, d, 0)) prefs(c).edit().putInt(KEY_MORNING_DONE, dayKey(System.currentTimeMillis())).apply();
+        prefs(c).edit().putBoolean(KEY_MORNING_ON, on && d != 0).putInt(KEY_MORNING_MIN, m).putInt(KEY_MORNING_DAYS, d).apply();
+        scheduleMorning(c);
+    }
+
+    /** Bit für einen Kalendertag (Montag = 0 ... Sonntag = 6). */
+    private static int dayBit(Calendar cal) {
+        int dow = cal.get(Calendar.DAY_OF_WEEK);   // Sonntag = 1 ... Samstag = 7
+        return 1 << ((dow + 5) % 7);
+    }
+
+    /** Nächster Zeitpunkt des Überblicks nach now, 0 = keiner. */
+    static long nextMorning(long now, int minutes, int days) {
+        if ((days & MORNING_ALL_DAYS) == 0) return 0L;
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(now);
+        cal.set(Calendar.HOUR_OF_DAY, minutes / 60);
+        cal.set(Calendar.MINUTE, minutes % 60);
+        cal.set(Calendar.SECOND, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+        for (int i = 0; i < 8; i++) {
+            if (cal.getTimeInMillis() > now && (days & dayBit(cal)) != 0) return cal.getTimeInMillis();
+            cal.add(Calendar.DAY_OF_MONTH, 1);
+            cal.set(Calendar.HOUR_OF_DAY, minutes / 60);
+            cal.set(Calendar.MINUTE, minutes % 60);
+        }
+        return 0L;
+    }
+
+    private static PendingIntent morningIntent(Context c) {
+        Intent i = new Intent(c, ReminderReceiver.class).setAction(ReminderReceiver.ACTION_MORNING);
+        return PendingIntent.getBroadcast(c, 21, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void scheduleMorning(Context c) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        SharedPreferences p = prefs(c);
+        PendingIntent pi = morningIntent(c);
+        long next = p.getBoolean(KEY_MORNING_ON, false) && isEnabled(c)
+                ? nextMorning(System.currentTimeMillis(), p.getInt(KEY_MORNING_MIN, 450), p.getInt(KEY_MORNING_DAYS, MORNING_ALL_DAYS)) : 0L;
+        if (next == 0L) {
+            am.cancel(pi);
+            return;
+        }
+        setAlarm(am, next, pi);
+    }
+
+    /** Text des Überblicks für heute, "" wenn nichts ansteht. Gezählt wird nur aus den gespeicherten Zeitpunkten. */
+    static String morningText(Context c) {
+        long now = System.currentTimeMillis();
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(now);
+        cal.set(Calendar.HOUR_OF_DAY, 0);
+        cal.set(Calendar.MINUTE, 0);
+        cal.set(Calendar.SECOND, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+        long start = cal.getTimeInMillis();
+        cal.add(Calendar.DAY_OF_MONTH, 1);
+        long end = cal.getTimeInMillis();
+        int rem = 0, exp = 0;
+        List<Long> seen = new ArrayList<>();
+        for (Entry e : load(c)) {
+            if (e.time < start || e.time >= end) continue;   // nur heute, von Mitternacht bis Mitternacht
+            if (e.kind == 'r') {
+                if (seen.contains(e.time)) continue;
+                seen.add(e.time);
+                rem++;
+            } else if (e.kind == 'e') {
+                exp++;
+            }
+        }
+        if (rem == 0 && exp == 0) return "";
+        StringBuilder t = new StringBuilder();
+        if (rem > 0) t.append(rem == 1 ? c.getString(R.string.morning_remind_one) : c.getString(R.string.morning_remind_many, rem));
+        if (exp > 0) {
+            if (t.length() > 0) t.append(" · ");
+            t.append(exp == 1 ? c.getString(R.string.morning_exp_one) : c.getString(R.string.morning_exp_many, exp));
+        }
+        return t.toString();
+    }
+
+    /** Zeigt den Überblick; false, wenn Android keine Meldung erlaubt. */
+    private static boolean postMorning(Context c, String text) {
+        if (!canNotify(c)) return false;
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return false;
+        ensureChannels(c);
+        Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+        if (open != null) open.putExtra(EXTRA_OPEN, "notes");   // Antippen zeigt die Notizen, nicht den Schreiben-Bildschirm
+        Notification.Builder b = new Notification.Builder(c, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_chiffre)
+                .setContentTitle(c.getString(R.string.morning_title))
+                .setContentText(text)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setAutoCancel(true);
+        if (open != null) b.setContentIntent(PendingIntent.getActivity(c, 22, open,   // eigener Code: Extras anderer Meldungen bleiben unberührt
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        nm.notify(ID_MORNING, b.build());
+        return true;
+    }
+
+    static int dayKey(long t) {
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(t);
+        return cal.get(Calendar.YEAR) * 10000 + (cal.get(Calendar.MONTH) + 1) * 100 + cal.get(Calendar.DAY_OF_MONTH);
+    }
+
+    /**
+     * War der Überblick heute schon fällig, ist aber nicht gelaufen? Das passiert nach einem Neustart: Android löscht
+     * dabei alle Alarme, und bis zum ersten Entsperren kann Chiffre nichts tun. Nachgeholt wird nur am selben Tag.
+     */
+    static boolean morningMissed(long now, int minutes, int days, int doneKey) {
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(now);
+        if ((days & dayBit(cal)) == 0) return false;
+        cal.set(Calendar.HOUR_OF_DAY, minutes / 60);
+        cal.set(Calendar.MINUTE, minutes % 60);
+        cal.set(Calendar.SECOND, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+        return now >= cal.getTimeInMillis() && doneKey != dayKey(now);
+    }
+
+    /** Nach Neustart oder Update: einen heute verpassten Überblick nachholen. */
+    static void catchUpMorning(Context c) {
+        SharedPreferences p = prefs(c);
+        if (!p.getBoolean(KEY_MORNING_ON, false) || !isEnabled(c)) return;
+        if (morningMissed(System.currentTimeMillis(), p.getInt(KEY_MORNING_MIN, 450),
+                p.getInt(KEY_MORNING_DAYS, MORNING_ALL_DAYS), p.getInt(KEY_MORNING_DONE, 0))) {
+            onMorning(c);
+        }
+    }
+
+    /** Wird zur Uhrzeit des Überblicks aufgerufen: zählt, was heute ansteht, und stellt den nächsten Termin. */
+    static void onMorning(Context c) {
+        prefs(c).edit().putInt(KEY_MORNING_DONE, dayKey(System.currentTimeMillis())).apply();
+        try {
+            String text = isEnabled(c) ? morningText(c) : "";
+            if (!text.isEmpty()) postMorning(c, text);
+        } finally {
+            scheduleMorning(c);
+        }
     }
 
     static boolean alarmMode(Context c) {
@@ -374,6 +544,7 @@ final class Reminders {
                 }
             }
         }
+        scheduleMorning(c);   // auch nach Neustart und Update wieder gestellt
         if (next == 0L) {
             am.cancel(pi);
             return;

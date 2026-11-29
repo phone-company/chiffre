@@ -47,7 +47,7 @@ The older format (`v` 1) is `{ "v": 1, "iter": 600000, "salt": …, "iv": …, "
 
 `ct` is the AES-GCM output (ciphertext followed by the 16-byte tag) of the JSON array of all notes (text, titles, tags, colors, drawings, timestamps, checklist state). The whole array is sealed as one blob and re-sealed with a fresh IV on every save.
 
-**Images.** Images are scaled down (longest side 1280 px) and stored in IndexedDB (`chiffre-img`). Each image is sealed separately with the same vault key and its own random IV. Drawings are part of the note and therefore inside the vault blob.
+**Images.** Images are scaled down (longest side 1280 px) and stored in IndexedDB (`chiffre-img`). Each image is sealed separately with the same vault key and its own random IV. Since 1.45.58 the image ID and kind (thumbnail or full) are bound as additional authenticated data (AAD `chiffre-img-v1|kind|id`), so swapped records fail to decrypt. Older images without this binding stay readable and are converted the next time they are opened. A camera photo sits unencrypted in the app cache only briefly: Chiffre deletes it as soon as it has been read, on lock, and at the latest on the next start. Drawings are part of the note and therefore inside the vault blob.
 
 **Password change.** A new random salt is generated, the vault and all images are re-encrypted with the new key. Old backup files stay readable with the old password.
 
@@ -136,6 +136,8 @@ print(key.hex()); print(base64.b64encode(ct).decode())
 - Copying text uses the clipboard marked as sensitive (Android 13 and newer) and clears it after 30 seconds, unless you copied something else in the meantime.
 - Notifications never contain note text.
 - Permissions: notifications, exact alarms (for reminders), run at boot (to re-arm alarms), biometrics. No internet, no camera, no storage permission.
+- Argon2id checks itself against a test vector at start. If that fails, Chiffre does not create a new vault, a new password or a backup with the weaker PBKDF2 but reports it (since 1.45.58). Older format 1 vaults can still be opened.
+- Keys in the Android Keystore: under Security, Chiffre shows where the key for fingerprint or "without password" actually lives (StrongBox, TEE or software only), as reported by the device. New keys for "without password" are created in StrongBox when possible, otherwise in the TEE.
 
 ## 6. What is stored unencrypted
 
@@ -143,8 +145,10 @@ Be aware of these. They contain times and settings, never note text, passwords o
 
 - Expiry, warning and reminder times of notes (needed so that Android can ring the alarm while the app is locked). This storage stays empty if you do not use reminders or expiry notifications.
 - The time of the last password entry and of the last backup.
+- Text shared from other apps stays only in the app's memory until you unlock and save. It is never stored unencrypted; if the app is closed before that, it is gone.
 - The symbols for labels are stored encrypted with the vault key (AES-256-GCM) in the app's storage. They are not part of the backup.
 - For the buttons in the reminder notification ("In 15 min", "Tomorrow morning", "Done"): the times of the reminders currently shown and, until the app is opened next, pairs "old date → new time". No text, no note identifiers.
+- For the morning overview: on/off, the time and the chosen weekdays. It counts from the stored times above, the vault stays closed; the notice only shows numbers.
 - Settings such as theme, language, lock delay and sort order.
 - The approximate size of the vault, and the number and approximate size of stored images (IndexedDB keys and record sizes are visible; the image content is not).
 - Whether a fingerprint code or a panic code (destruction code) is set up. The panic code is stored only as a salted PBKDF2 hash, but a code of 4 to 8 digits can be guessed offline by someone who has the app data.
@@ -156,7 +160,7 @@ One thing leaves the app unencrypted only on request: the plain-text export (Adv
 - No independent audit.
 - Offline guessing: anyone who obtains the vault file (device image, backup file, backup folder) can try passwords without limit. Argon2id makes each guess expensive (64 MiB of memory), but a short or common password still falls. Backups from before 1.45.37 use PBKDF2 and are much cheaper to attack. The password decides; the "wipe after wrong passwords" option and the lock counters only act on the phone itself and do not slow down an attacker who works on a copy.
 - The fingerprint code (4 to 8 digits) and the panic code protect against someone who forces you to use the app. They do not protect against an attacker who can extract the Keystore-protected data, because 4 to 8 digits are quickly guessed offline.
-- The vault has no freshness check: someone who can write to the storage can put back an older copy of the vault. The header fields (`iter`, `salt`, `iv`) are not authenticated, but changing them only makes decryption fail.
+- The vault has no freshness check: someone who can write to the storage can put back an older copy of the vault. In the older format 1 the header fields (`iter`, `salt`, `iv`) are not authenticated (format 2 authenticates them, see above), but changing them only makes decryption fail.
 - On a rooted or compromised device, or while the app is unlocked, malware can read what you can read.
 - JavaScript strings cannot be reliably wiped from memory. The key is a non-extractable `CryptoKey`, but the decrypted notes live in memory while the app is unlocked.
 - Expiry-based deletion is not forensic deletion: flash storage may keep old blocks, and older backup files still contain deleted notes.

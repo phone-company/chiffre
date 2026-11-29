@@ -1,0 +1,1 @@
+Neu: Morgen-Überblick (Einstellungen > Benachrichtigungen, im Modus Erweitert). Zur gewählten Uhrzeit und an den gewählten Wochentagen eine kurze Meldung wie „Heute: 2 Erinnerungen · 1 Notiz läuft ab“, ohne Inhalt und nur, wenn etwas ansteht. Beim Löschen des Tresors weist Chiffre darauf hin, dass Sicherungen bestehen bleiben.

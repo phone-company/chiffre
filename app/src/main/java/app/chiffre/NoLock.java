@@ -26,7 +26,7 @@ import javax.crypto.spec.GCMParameterSpec;
  */
 final class NoLock {
     private static final String KEYSTORE = "AndroidKeyStore";
-    private static final String KEY_ALIAS = "chiffre_nolock";
+    static final String KEY_ALIAS = "chiffre_nolock";
     private static final String PREFS = "chiffre_nolock";
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
 
@@ -42,6 +42,11 @@ final class NoLock {
     }
 
     private static SecretKey key(boolean create) throws Exception {
+        return key(create, true);
+    }
+
+    /** Neue Schlüssel liegen, wenn das Gerät es kann, im eigenen Sicherheitschip (StrongBox), sonst im TEE. */
+    private static SecretKey key(boolean create, boolean strongBox) throws Exception {
         KeyStore ks = KeyStore.getInstance(KEYSTORE);
         ks.load(null);
         KeyStore.Entry e = ks.getEntry(KEY_ALIAS, null);
@@ -51,12 +56,29 @@ final class NoLock {
         if (!create) {
             return null;
         }
+        if (strongBox && android.os.Build.VERSION.SDK_INT >= 28) {
+            try {
+                return generate(true);
+            } catch (Exception sb) {
+                try {
+                    ks.deleteEntry(KEY_ALIAS);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return generate(false);
+    }
+
+    private static SecretKey generate(boolean strongBox) throws Exception {
         KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE);
-        kg.init(new KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+        KeyGenParameterSpec.Builder b = new KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build());
+                .setKeySize(256);
+        if (strongBox && android.os.Build.VERSION.SDK_INT >= 28) {
+            b.setIsStrongBoxBacked(true);
+        }
+        kg.init(b.build());
         return kg.generateKey();
     }
 
@@ -65,9 +87,31 @@ final class NoLock {
         if (!validSlot(slot) || secret == null || secret.isEmpty() || secret.length() > 1024) {
             return false;
         }
+        boolean fresh = false;
+        try {
+            fresh = key(false) == null;
+        } catch (Exception ignored) {
+        }
+        if (putWith(c, slot, secret, true)) {
+            return true;
+        }
+        if (!fresh) {
+            return false;
+        }
+        // Ein eben angelegter StrongBox-Schlüssel ließ sich nicht nutzen: einmal ohne StrongBox neu anlegen
+        try {
+            KeyStore ks = KeyStore.getInstance(KEYSTORE);
+            ks.load(null);
+            ks.deleteEntry(KEY_ALIAS);
+        } catch (Exception ignored) {
+        }
+        return putWith(c, slot, secret, false);
+    }
+
+    private static boolean putWith(Context c, String slot, String secret, boolean strongBox) {
         try {
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.ENCRYPT_MODE, key(true));
+            cipher.init(Cipher.ENCRYPT_MODE, key(true, strongBox));
             byte[] ct = cipher.doFinal(secret.getBytes(StandardCharsets.UTF_8));
             boolean ok = prefs(c).edit()
                     .putString(slot + ".ct", Base64.encodeToString(ct, Base64.NO_WRAP))

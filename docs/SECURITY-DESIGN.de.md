@@ -47,7 +47,7 @@ Das ältere Format (`v` 1) ist `{ "v": 1, "iter": 600000, "salt": …, "iv": …
 
 `ct` ist die AES-GCM-Ausgabe (Chiffretext mit angehängter 16-Byte-Prüfsumme) des JSON-Arrays aller Notizen (Text, Titel, Etiketten, Farben, Zeichnungen, Zeitpunkte, Checklistenstatus). Das ganze Array wird als ein Block verschlüsselt und bei jedem Speichern mit neuem IV neu verschlüsselt.
 
-**Bilder.** Bilder werden verkleinert (längste Seite 1280 px) und in IndexedDB (`chiffre-img`) abgelegt. Jedes Bild wird einzeln mit demselben Tresorschlüssel und eigenem zufälligem IV verschlüsselt. Zeichnungen gehören zur Notiz und liegen daher im Tresorblock.
+**Bilder.** Bilder werden verkleinert (längste Seite 1280 px) und in IndexedDB (`chiffre-img`) abgelegt. Jedes Bild wird einzeln mit demselben Tresorschlüssel und eigenem zufälligem IV verschlüsselt. Seit 1.45.58 sind Kennung und Art des Bildes (Vorschau oder groß) als zusätzliche beglaubigte Daten gebunden (AAD `chiffre-img-v1|Art|Kennung`). Vertauschte Datensätze lassen sich nicht entschlüsseln. Ältere Bilder ohne Bindung bleiben lesbar und werden beim nächsten Öffnen umgestellt. Ein Kamerafoto liegt nur kurz unverschlüsselt im Cache der App: Chiffre löscht es, sobald es eingelesen ist, beim Sperren und spätestens beim nächsten Start. Zeichnungen gehören zur Notiz und liegen daher im Tresorblock.
 
 **Passwort ändern.** Es wird ein neues zufälliges Salz erzeugt, Tresor und alle Bilder werden mit dem neuen Schlüssel neu verschlüsselt. Ältere Sicherungsdateien bleiben mit dem alten Passwort lesbar.
 
@@ -136,6 +136,8 @@ print(key.hex()); print(base64.b64encode(ct).decode())
 - Beim Kopieren wird die Zwischenablage als vertraulich markiert (ab Android 13) und nach 30 Sekunden geleert, außer du hast zwischendurch etwas anderes kopiert.
 - Benachrichtigungen enthalten nie Notiztext.
 - Berechtigungen: Benachrichtigungen, genaue Alarme (für Erinnerungen), Start beim Hochfahren (um Alarme neu zu setzen), Biometrie. Kein Internet, keine Kamera, keine Speicherberechtigung.
+- Argon2id prüft sich beim Start mit einem Testwert selbst. Schlägt das fehl, legt Chiffre keinen neuen Tresor, kein neues Passwort und keine Sicherung mit dem schwächeren PBKDF2 an, sondern meldet das (seit 1.45.58). Ältere Tresore im Format 1 lassen sich weiter öffnen.
+- Schlüssel im Android-Keystore: Unter Sicherheit zeigt Chiffre an, wo der Schlüssel für Fingerabdruck oder „ohne Passwort“ tatsächlich liegt (StrongBox, TEE oder nur Software), so wie das Gerät es meldet. Neue Schlüssel für „ohne Passwort“ werden, wenn möglich, in StrongBox angelegt, sonst im TEE.
 
 ## 6. Was unverschlüsselt liegt
 
@@ -143,8 +145,10 @@ Das solltest du wissen. Es enthält Zeiten und Einstellungen, nie Notiztext, Pas
 
 - Ablauf-, Vorwarn- und Erinnerungszeiten der Notizen (damit Android den Alarm auch bei gesperrter App auslösen kann). Dieser Speicher bleibt leer, wenn du weder Erinnerungen noch Ablauf-Benachrichtigungen nutzt.
 - Der Zeitpunkt der letzten Passworteingabe und der letzten Sicherung.
+- Geteilter Text aus anderen Apps liegt nur im Arbeitsspeicher der App, bis du entsperrst und speicherst. Er wird nie unverschlüsselt abgelegt; wird die App vorher beendet, ist er weg.
 - Die Symbole für Etiketten liegen mit dem Tresorschlüssel verschlüsselt (AES-256-GCM) im Speicher der App. Sie sind nicht Teil der Sicherung.
 - Für Knöpfe in der Erinnerungsmeldung („In 15 Min.“, „Morgen früh“, „Erledigt“): die Zeitpunkte der gerade gemeldeten Erinnerungen und, bis zum nächsten Öffnen, Paare „alter Termin → neuer Zeitpunkt“. Keine Texte, keine Kennungen der Notizen.
+- Für den Morgen-Überblick: an/aus, Uhrzeit und gewählte Wochentage. Gezählt wird aus den Zeitpunkten oben, der Tresor bleibt zu; die Meldung zeigt nur Zahlen.
 - Einstellungen wie Design, Sprache, Sperrzeit und Sortierung.
 - Die ungefähre Größe des Tresors sowie Anzahl und ungefähre Größe der gespeicherten Bilder (Schlüssel und Größen in IndexedDB sind sichtbar, der Bildinhalt nicht).
 - Ob ein Code nach dem Fingerabdruck oder ein Zerstörungscode (Panikcode) eingerichtet ist. Der Zerstörungscode liegt nur als gesalzener PBKDF2-Hash vor, aber ein Code aus 4 bis 8 Ziffern lässt sich offline erraten, wenn jemand die App-Daten hat.
@@ -156,7 +160,7 @@ Nur auf ausdrücklichen Wunsch verlässt etwas die App unverschlüsselt: Der Kla
 - Keine unabhängige Prüfung.
 - Offline raten: Wer die Tresordatei bekommt (Geräteabbild, Sicherungsdatei, Sicherungsordner), kann Passwörter unbegrenzt ausprobieren. Argon2id macht jeden Versuch teuer (64 MiB Speicher), aber ein kurzes oder gängiges Passwort fällt trotzdem. Sicherungen von vor 1.45.37 nutzen PBKDF2 und sind viel billiger anzugreifen. Das Passwort entscheidet. „Löschen nach falschen Passwörtern“ und die Sperrzähler wirken nur am Handy selbst und bremsen niemanden, der an einer Kopie arbeitet.
 - Der Code nach dem Fingerabdruck (4 bis 8 Ziffern) und der Zerstörungscode schützen gegen jemanden, der dich zur Benutzung der App zwingt. Gegen einen Angreifer, der die durch den Keystore geschützten Daten herausholen kann, schützen sie nicht, denn 4 bis 8 Ziffern sind offline schnell erraten.
-- Der Tresor hat keine Frischeprüfung: Wer in den Speicher schreiben kann, kann eine ältere Kopie des Tresors zurücklegen. Die Kopfwerte (`iter`, `salt`, `iv`) sind nicht beglaubigt, ihre Änderung lässt die Entschlüsselung aber nur fehlschlagen.
+- Der Tresor hat keine Frischeprüfung: Wer in den Speicher schreiben kann, kann eine ältere Kopie des Tresors zurücklegen. Im älteren Format 1 sind die Kopfwerte (`iter`, `salt`, `iv`) nicht beglaubigt, ihre Änderung lässt die Entschlüsselung aber nur fehlschlagen. Im Format 2 sind sie beglaubigt (siehe oben).
 - Auf einem gerooteten oder befallenen Gerät und bei entsperrter App kann Schadsoftware lesen, was du lesen kannst.
 - JavaScript-Zeichenketten lassen sich nicht zuverlässig aus dem Speicher löschen. Der Schlüssel ist ein nicht exportierbarer `CryptoKey`, die entschlüsselten Notizen liegen aber im Arbeitsspeicher, solange die App entsperrt ist.
 - Das Löschen nach Ablauf ist kein forensisches Löschen: Flash-Speicher kann alte Blöcke behalten, und ältere Sicherungsdateien enthalten gelöschte Notizen weiter.

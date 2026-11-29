@@ -11,6 +11,8 @@ Verschlüsselte Notizen mit Ablaufdatum. Jede Notiz bekommt beim Anlegen ein Abl
 - Erinnerung an einzelne Notizen (Datum und Uhrzeit): Die App meldet sich ohne Inhalt, die Notiz steht beim Öffnen ganz oben und lässt sich mit „Erledigt“ oder „+1 Std.“ weiterschieben. Auf Wunsch wiederholt sie sich täglich, wöchentlich, monatlich, jährlich oder in einem eigenen Abstand („Erledigt“ springt dann zum nächsten Termin, und solange die Serie läuft, läuft die Notiz nicht ab). Die Meldung bleibt stehen, bis du reagierst, und hat die Knöpfe „In 15 Min.“, „Morgen früh“ und „Erledigt“. Sie vibriert kräftig (drei lange Stöße). Auf Wunsch klingelt sie wie ein Wecker, auch im Vibrationsmodus, bis du reagierst
 - Fokus-Ansicht: höchstens vier Karten mit dem Wichtigsten (fällige Erinnerungen, Abgelaufenes, Erinnerungen und Ablauf in den nächsten 24 Stunden, Angeheftetes); ein Umschalter oben zeigt bei Bedarf alle Notizen. Erinnerungen zeigen ein ruhiges Zeit-Etikett: Bernstein für heute, Blau für diese Woche, Grau für später
 - Farbschema „Papier“ (warmer Papierton, im Dunkeln weiches Anthrazit) und Symbole für Etiketten, die auf jeder Karte erscheinen
+- Teilen aus anderen Apps: Artikel, Links oder Text aus dem Teilen-Menü landen nach dem Entsperren im Schreiben-Bildschirm
+- Morgen-Überblick (Modus Erweitert): zur gewählten Uhrzeit und an gewählten Wochentagen eine Meldung wie „Heute: 2 Erinnerungen · 1 Notiz läuft ab“, ohne Inhalt
 - Zeit erkennen beim Schreiben: Steht im Text „morgen 10 Uhr“, „Freitag 14 Uhr“ oder „in 2 Stunden“, schlägt Chiffre die Erinnerung mit einem Tipp vor (Deutsch und Englisch, nur auf dem Gerät)
 - Screenshots und die Vorschau in der App-Übersicht sind gesperrt
 - Sperrt sich im Hintergrund: sofort, nach 1 oder nach 5 Minuten (einstellbar, Standard 1 Minute)
@@ -45,7 +47,7 @@ Voraussetzung: Android 8.0 (API 26) oder neuer.
 30:62:23:26:8B:B1:1A:DF:8F:1C:16:6B:C1:CD:DB:27:3B:54:4E:F8:75:18:8A:BC:DA:EB:30:9D:ED:7A:FC:F9
 ```
 
-Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.55.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
+Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.58.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
 
 ```
 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9

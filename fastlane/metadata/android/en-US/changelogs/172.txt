@@ -1,1 +1,1 @@
-About Chiffre now lists the website chiffre.me, with a copy button.
+New: Chiffre appears in the share menu of other apps. Share an article, link or text and it is ready in the Write screen after unlocking. It is only saved when you tap "Save", and nothing is stored unencrypted before that.

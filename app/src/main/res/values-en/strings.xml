@@ -17,6 +17,11 @@
     <string name="notif_act_morning">Tomorrow morning</string>
     <string name="notif_act_done">Done</string>
     <string name="notif_channel_alarm">Reminders like an alarm clock</string>
+    <string name="morning_title">Your day in Chiffre</string>
+    <string name="morning_remind_one">Today: 1 reminder</string>
+    <string name="morning_remind_many">Today: %1$d reminders</string>
+    <string name="morning_exp_one">1 note expires</string>
+    <string name="morning_exp_many">%1$d notes expire</string>
     <string name="notif_test">Test: reminders work</string>
     <string name="bio_title_unlock">Unlock Chiffre</string>
     <string name="bio_title_enable">Confirm fingerprint</string>

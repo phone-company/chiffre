@@ -17,6 +17,11 @@
     <string name="notif_act_morning">Morgen früh</string>
     <string name="notif_act_done">Erledigt</string>
     <string name="notif_channel_alarm">Erinnerungen wie ein Wecker</string>
+    <string name="morning_title">Dein Tag in Chiffre</string>
+    <string name="morning_remind_one">Heute: 1 Erinnerung</string>
+    <string name="morning_remind_many">Heute: %1$d Erinnerungen</string>
+    <string name="morning_exp_one">1 Notiz läuft ab</string>
+    <string name="morning_exp_many">%1$d Notizen laufen ab</string>
     <string name="notif_test">Test: Erinnerungen funktionieren</string>
     <string name="bio_title_unlock">Chiffre entsperren</string>
     <string name="bio_title_enable">Fingerabdruck bestätigen</string>
