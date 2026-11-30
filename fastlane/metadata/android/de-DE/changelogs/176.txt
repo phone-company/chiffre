@@ -1,0 +1,1 @@
+Sicherheit: Beim Löschen des Tresors wird der Tresor zuerst entfernt, ein laufendes Speichern schreibt ihn nicht wieder hin. Geschlummerte Erinnerungen, offene Meldungen und noch nicht eingelesene Kamerafotos werden mitgelöscht. Wiederherstellen prüft erst alles, bevor etwas überschrieben wird, und meldet fehlende Bilder.

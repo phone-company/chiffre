@@ -1,0 +1,1 @@
+Security: when the vault is deleted, the vault goes first and a save in progress cannot write it back. Snoozed reminders, open notifications and camera photos not yet imported are deleted too. Restore checks everything before overwriting anything and reports missing images.

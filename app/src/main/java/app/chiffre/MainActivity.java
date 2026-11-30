@@ -627,6 +627,12 @@ public class MainActivity extends Activity {
             return s == null ? "" : s;
         }
 
+        /** Tresor gelöscht: Zeitpunkte, Schlummern und Meldungen räumen. */
+        @JavascriptInterface
+        public void wipeReminders() {
+            Reminders.wipe(MainActivity.this);
+        }
+
         /** Keine Erinnerung ist mehr fällig: die stehende Meldung entfernen. */
         @JavascriptInterface
         public void clearRemind() {

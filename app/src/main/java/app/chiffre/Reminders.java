@@ -432,6 +432,17 @@ final class Reminders {
         if (nm != null) nm.cancel(ID_REMIND);
     }
 
+    /**
+     * Tresor gelöscht: alle Zeitpunkte, vorgemerktes Schlummern und stehende Meldungen weg. Sonst klingelte eine
+     * geschlummerte Erinnerung noch nach dem Löschen. Einstellungen (an/aus, Morgen-Überblick) bleiben.
+     */
+    static void wipe(Context c) {
+        prefs(c).edit().remove(KEY_TIMES).remove(KEY_SNOOZED).remove(KEY_FIRED).apply();
+        schedule(c);
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.cancelAll();
+    }
+
     /** Für die App: vorgemerktes Schlummern und Erledigen abholen (danach leer). */
     static String takeSnoozed(Context c) {
         SharedPreferences p = prefs(c);
