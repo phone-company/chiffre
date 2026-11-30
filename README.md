@@ -12,6 +12,9 @@ Encrypted notes with an expiry date. Every note gets an expiry date when you cre
 - Focus view: at most four cards with what matters most (due reminders, expired notes, reminders and expiry in the next 24 hours, pinned notes); a switch at the top shows all notes. Reminders show a calm time label: amber for today, blue for this week, grey for later
 - "Paper" colour scheme (warm paper tone, soft charcoal in the dark) and symbols for labels that appear on every card
 - Sharing from other apps: articles, links or text from the share menu land in the Write screen after unlocking
+- Label suggestions while typing #
+- Earlier versions: up to 5 older states per note, encrypted, restorable
+- Note links (Advanced mode): the link sits in the text as "→ Title", the target note shows "Linked from"
 - Morning overview (Advanced mode): at a time and on weekdays you choose, a notice such as “Today: 2 reminders · 1 note expires”, without content
 - Time detection while typing: if the text says "tomorrow 10am", "Friday at 2pm" or "in 2 hours", Chiffre offers the reminder with one tap (German and English, on the device only)
 - Screenshots and the preview in the app switcher are blocked
@@ -47,7 +50,7 @@ Requires Android 8.0 (API 26) or newer.
 30:62:23:26:8B:B1:1A:DF:8F:1C:16:6B:C1:CD:DB:27:3B:54:4E:F8:75:18:8A:BC:DA:EB:30:9D:ED:7A:FC:F9
 ```
 
-You can check it with `apksigner verify --print-certs chiffre-1.45.58.apk`. It shows the same value in lowercase and without colons:
+You can check it with `apksigner verify --print-certs chiffre-1.45.59.apk`. It shows the same value in lowercase and without colons:
 
 ```
 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9

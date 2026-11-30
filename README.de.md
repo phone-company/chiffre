@@ -12,6 +12,9 @@ Verschlüsselte Notizen mit Ablaufdatum. Jede Notiz bekommt beim Anlegen ein Abl
 - Fokus-Ansicht: höchstens vier Karten mit dem Wichtigsten (fällige Erinnerungen, Abgelaufenes, Erinnerungen und Ablauf in den nächsten 24 Stunden, Angeheftetes); ein Umschalter oben zeigt bei Bedarf alle Notizen. Erinnerungen zeigen ein ruhiges Zeit-Etikett: Bernstein für heute, Blau für diese Woche, Grau für später
 - Farbschema „Papier“ (warmer Papierton, im Dunkeln weiches Anthrazit) und Symbole für Etiketten, die auf jeder Karte erscheinen
 - Teilen aus anderen Apps: Artikel, Links oder Text aus dem Teilen-Menü landen nach dem Entsperren im Schreiben-Bildschirm
+- Etiketten-Vorschläge beim Tippen von #
+- Frühere Fassungen: bis zu 5 ältere Stände pro Notiz, verschlüsselt, wiederherstellbar
+- Notizen verlinken (Modus Erweitert): der Verweis steht als „→ Titel“ an der Textstelle, die Ziel-Notiz zeigt „Verlinkt von“
 - Morgen-Überblick (Modus Erweitert): zur gewählten Uhrzeit und an gewählten Wochentagen eine Meldung wie „Heute: 2 Erinnerungen · 1 Notiz läuft ab“, ohne Inhalt
 - Zeit erkennen beim Schreiben: Steht im Text „morgen 10 Uhr“, „Freitag 14 Uhr“ oder „in 2 Stunden“, schlägt Chiffre die Erinnerung mit einem Tipp vor (Deutsch und Englisch, nur auf dem Gerät)
 - Screenshots und die Vorschau in der App-Übersicht sind gesperrt
@@ -47,7 +50,7 @@ Voraussetzung: Android 8.0 (API 26) oder neuer.
 30:62:23:26:8B:B1:1A:DF:8F:1C:16:6B:C1:CD:DB:27:3B:54:4E:F8:75:18:8A:BC:DA:EB:30:9D:ED:7A:FC:F9
 ```
 
-Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.58.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
+Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.59.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
 
 ```
 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9

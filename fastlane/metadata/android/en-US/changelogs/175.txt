@@ -1,0 +1,1 @@
+New: earlier versions (up to 5, encrypted, restore via ⋮). Label suggestions while typing #. In Advanced mode: link notes via Add > Link a note or [[. The link sits in the text as "→ Title" and is tappable when reading. Tapping a notification opens the notes. Due notes show a red dot instead of the edge bar. Bars with a glass look.

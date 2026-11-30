@@ -195,14 +195,28 @@ final class Reminders {
         return t.toString();
     }
 
+    static final String ACTION_OPEN_NOTES = "app.chiffre.notes.action.OPEN_NOTES";
+
+    /**
+     * Öffnet die App auf den Notizen. Bewusst nicht der Start-Intent des Launchers: läuft Chiffre schon im Hintergrund,
+     * holt Android bei einem gleichen Intent nur die App nach vorn und stellt ihn gar nicht zu (kein onNewIntent),
+     * dann ging es auf den Schreiben-Bildschirm. Eine eigene Aktion wird immer zugestellt.
+     */
+    static Intent openNotesIntent(Context c) {
+        Intent i = new Intent(c, MainActivity.class);
+        i.setAction(ACTION_OPEN_NOTES);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        i.putExtra(EXTRA_OPEN, "notes");
+        return i;
+    }
+
     /** Zeigt den Überblick; false, wenn Android keine Meldung erlaubt. */
     private static boolean postMorning(Context c, String text) {
         if (!canNotify(c)) return false;
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return false;
         ensureChannels(c);
-        Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
-        if (open != null) open.putExtra(EXTRA_OPEN, "notes");   // Antippen zeigt die Notizen, nicht den Schreiben-Bildschirm
+        Intent open = openNotesIntent(c);   // Antippen zeigt die Notizen, nicht den Schreiben-Bildschirm
         Notification.Builder b = new Notification.Builder(c, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_chiffre)
                 .setContentTitle(c.getString(R.string.morning_title))
@@ -607,8 +621,8 @@ final class Reminders {
         ensureChannels(c);
         boolean alarm = remind && alarmMode(c);
 
-        Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
-        PendingIntent tap = open == null ? null : PendingIntent.getActivity(c, 0, open,
+        Intent open = openNotesIntent(c);   // Antippen zeigt die Notizen (fällige oben), nicht den Schreiben-Bildschirm
+        PendingIntent tap = open == null ? null : PendingIntent.getActivity(c, 23, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         Notification.Builder b = new Notification.Builder(c, remind ? (alarm ? CHANNEL_ALARM : CHANNEL_REMIND) : CHANNEL_ID)

@@ -160,6 +160,8 @@ public class MainActivity extends Activity {
 
     private boolean takeOpenIntent(Intent intent) {
         if (intent == null || !"notes".equals(intent.getStringExtra(Reminders.EXTRA_OPEN))) return false;
+        // aus den zuletzt benutzten Apps neu gestartet: Android liefert den alten Intent noch einmal, das ist kein neues Antippen
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
         pendingOpen = "notes";
         intent.removeExtra(Reminders.EXTRA_OPEN);   // nicht noch einmal, wenn Android die Activity neu aufbaut
         return true;
