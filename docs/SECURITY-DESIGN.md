@@ -147,6 +147,7 @@ Be aware of these. They contain times and settings, never note text, passwords o
 - The time of the last password entry and of the last backup.
 - Text shared from other apps stays only in the app's memory until you unlock and save. It is never stored unencrypted; if the app is closed before that, it is gone.
 - The symbols for labels are stored encrypted with the vault key (AES-256-GCM) in the app's storage. They are not part of the backup.
+- The list of custom note colours (colour values only) is likewise stored encrypted with the vault key in the app's storage and is not part of the backup. Each note carries its own colour inside the vault, so colours in use come along with the backup.
 - For the buttons in the reminder notification ("In 15 min", "Tomorrow morning", "Done"): the times of the reminders currently shown and, until the app is opened next, pairs "old date → new time". No text, no note identifiers.
 - For the morning overview: on/off, the time and the chosen weekdays. It counts from the stored times above, the vault stays closed; the notice only shows numbers.
 - Settings such as theme, language, lock delay and sort order.

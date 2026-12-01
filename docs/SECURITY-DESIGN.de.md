@@ -147,6 +147,7 @@ Das solltest du wissen. Es enthält Zeiten und Einstellungen, nie Notiztext, Pas
 - Der Zeitpunkt der letzten Passworteingabe und der letzten Sicherung.
 - Geteilter Text aus anderen Apps liegt nur im Arbeitsspeicher der App, bis du entsperrst und speicherst. Er wird nie unverschlüsselt abgelegt; wird die App vorher beendet, ist er weg.
 - Die Symbole für Etiketten liegen mit dem Tresorschlüssel verschlüsselt (AES-256-GCM) im Speicher der App. Sie sind nicht Teil der Sicherung.
+- Die Liste der eigenen Notizfarben (nur Farbwerte) liegt ebenso mit dem Tresorschlüssel verschlüsselt im Speicher der App und ist nicht Teil der Sicherung. Jede Notiz trägt ihre Farbe selbst im Tresor, deshalb kommen verwendete Farben mit der Sicherung mit.
 - Für Knöpfe in der Erinnerungsmeldung („In 15 Min.“, „Morgen früh“, „Erledigt“): die Zeitpunkte der gerade gemeldeten Erinnerungen und, bis zum nächsten Öffnen, Paare „alter Termin → neuer Zeitpunkt“. Keine Texte, keine Kennungen der Notizen.
 - Für den Morgen-Überblick: an/aus, Uhrzeit und gewählte Wochentage. Gezählt wird aus den Zeitpunkten oben, der Tresor bleibt zu; die Meldung zeigt nur Zahlen.
 - Einstellungen wie Design, Sprache, Sperrzeit und Sortierung.

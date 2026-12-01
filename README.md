@@ -15,7 +15,7 @@ Encrypted notes with an expiry date. Every note gets an expiry date when you cre
 - Label suggestions while typing #
 - Earlier versions: up to 5 older states per note, encrypted, restorable
 - Note links (Advanced mode): the link sits in the text as "→ Title", the target note shows "Linked from"
-- Morning overview (Advanced mode): at a time and on weekdays you choose, a notice such as “Today: 2 reminders · 1 note expires”, without content
+- Morning overview: at a time and on weekdays you choose, a notice such as “Today: 2 reminders · 1 note expires”, without content
 - Time detection while typing: if the text says "tomorrow 10am", "Friday at 2pm" or "in 2 hours", Chiffre offers the reminder with one tap (German and English, on the device only)
 - Screenshots and the preview in the app switcher are blocked
 - Locks itself in the background: immediately, after 1 or after 5 minutes (adjustable, default 1 minute)
@@ -24,17 +24,19 @@ Encrypted notes with an expiry date. Every note gets an expiry date when you cre
 - Encrypted backup as a file, to restore or to move to another device, with an adjustable backup reminder. In the "Advanced" feature set the app can also write it to a folder of your choice when it locks (one file, no internet)
 - Plain-text export (Advanced): all notes as one Markdown file for any text editor or other notes apps. It is not encrypted, so the app asks for your password and a confirmation first. Images, drawings and read-and-gone notes are left out
 - Notes that delete themselves after reading (after closing or after one hour, "Advanced")
-- Optional: wipe the vault after 5, 10 or 20 wrong passwords (off by default)
+- Optional, Advanced: wipe the vault after 5, 10 or 20 wrong passwords (off by default)
 - Checklists with boxes, also mixed with normal text in the same note: finished items move down (can be switched off) and return to their old place when unchecked, "Uncheck all" restores the original list, sub-items by indenting, items can be moved with arrow buttons in "Advanced", delete all finished items at once. Every note has its own title, tags with #keyword
 - Search across notes (only in the unlocked vault, the search text is not stored) and, in "Advanced", also inside a note; "Undo" after deleting, sorting by expiry or latest edit
 - Note list as list, tiles or compact (two lines per note)
+- Note colours: six fixed colours, plus up to 12 custom ones in Advanced mode (colour wheel, brightness, hex code)
 - Optional "without password" (Android app only): Chiffre opens without asking, notes stay encrypted, the key is kept in the Android Keystore. Protects against copied files, not against someone holding your unlocked phone. Backups get their own backup password
-- Feature set "Simple" or "Advanced" (Settings > Appearance): new vaults start simple, "Advanced" shows additional features such as search inside a note, repeating reminders and the arrows for sub-items in checklists. Existing vaults keep everything
+- "Advanced features" switch at the top of the settings: new vaults start with it off; when on, Chiffre shows additional features such as search inside a note, links between notes, locking single notes and the arrows for sub-items in checklists (marked "Advanced" in this list). Existing vaults keep everything
 - Drawings with your finger, also without text; encrypted like the note
 - Images on notes: from the gallery or taken directly, scaled down and encrypted
 - "Expires soon" section at the top for everything that expires within the next 24 hours, clearly marked
 - Notes without an expiry date are possible ("No expiry")
-- Copy button: the clipboard is cleared again after 30 seconds, and Android does not show the text in the clipboard preview
+- Lock notes (Advanced): protects a note from accidental editing and ticking off; the pencil removes the lock again
+- Copy (in a note's menu): the clipboard is cleared again after 30 seconds, and Android does not show the text in the clipboard preview
 - Light and dark in Material style, with true black for OLED screens if you like. From Android 12 the colors follow your wallpaper (Material You). The interface is available in German and English (follows the phone, can be changed in the menu)
 
 ## Install
@@ -50,7 +52,7 @@ Requires Android 8.0 (API 26) or newer.
 30:62:23:26:8B:B1:1A:DF:8F:1C:16:6B:C1:CD:DB:27:3B:54:4E:F8:75:18:8A:BC:DA:EB:30:9D:ED:7A:FC:F9
 ```
 
-You can check it with `apksigner verify --print-certs chiffre-1.45.60.apk`. It shows the same value in lowercase and without colons:
+You can check it with `apksigner verify --print-certs chiffre-1.45.62.apk`. It shows the same value in lowercase and without colons:
 
 ```
 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9

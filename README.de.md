@@ -15,7 +15,7 @@ Verschlüsselte Notizen mit Ablaufdatum. Jede Notiz bekommt beim Anlegen ein Abl
 - Etiketten-Vorschläge beim Tippen von #
 - Frühere Fassungen: bis zu 5 ältere Stände pro Notiz, verschlüsselt, wiederherstellbar
 - Notizen verlinken (Modus Erweitert): der Verweis steht als „→ Titel“ an der Textstelle, die Ziel-Notiz zeigt „Verlinkt von“
-- Morgen-Überblick (Modus Erweitert): zur gewählten Uhrzeit und an gewählten Wochentagen eine Meldung wie „Heute: 2 Erinnerungen · 1 Notiz läuft ab“, ohne Inhalt
+- Morgen-Überblick: zur gewählten Uhrzeit und an gewählten Wochentagen eine Meldung wie „Heute: 2 Erinnerungen · 1 Notiz läuft ab“, ohne Inhalt
 - Zeit erkennen beim Schreiben: Steht im Text „morgen 10 Uhr“, „Freitag 14 Uhr“ oder „in 2 Stunden“, schlägt Chiffre die Erinnerung mit einem Tipp vor (Deutsch und Englisch, nur auf dem Gerät)
 - Screenshots und die Vorschau in der App-Übersicht sind gesperrt
 - Sperrt sich im Hintergrund: sofort, nach 1 oder nach 5 Minuten (einstellbar, Standard 1 Minute)
@@ -24,17 +24,19 @@ Verschlüsselte Notizen mit Ablaufdatum. Jede Notiz bekommt beim Anlegen ein Abl
 - Verschlüsselte Sicherung als Datei, zum Wiederherstellen oder für den Umzug auf ein anderes Gerät, mit einstellbarer Erinnerung ans Sichern; im Modus Erweitert auf Wunsch automatisch in einen Ordner deiner Wahl (eine Datei, ohne Internet)
 - Klartext-Export (Erweitert): alle Notizen als eine Markdown-Datei für jeden Texteditor oder andere Notiz-Apps. Sie ist nicht verschlüsselt, deshalb fragt die App vorher nach Passwort und Bestätigung. Bilder, Zeichnungen und Lese-und-weg-Notizen bleiben draußen
 - Notizen, die sich nach dem Lesen selbst löschen (nach dem Schließen oder nach einer Stunde, Modus Erweitert)
-- Optional: Tresor nach 5, 10 oder 20 falschen Passwörtern löschen (standardmäßig aus)
+- Optional, „Erweitert“: Tresor nach 5, 10 oder 20 falschen Passwörtern löschen (standardmäßig aus)
 - Checklisten mit Kästchen, auch gemischt mit normalem Text in einer Notiz: Erledigtes rutscht nach unten (abschaltbar) und kehrt beim Entfernen des Hakens an seinen alten Platz zurück, „Alle Haken entfernen“ stellt die Ursprungsliste wieder her, Unterpunkte durch Einrücken, Punkte lassen sich im Modus „Erweitert“ per Pfeiltasten verschieben, erledigte auf einmal löschen. Jede Notiz mit eigenem Titel, Etiketten per #Stichwort
 - Suche in den Notizen (nur im entsperrten Tresor, der Suchtext wird nicht gespeichert) und, im Funktionsumfang „Erweitert“, auch innerhalb einer Notiz; „Rückgängig“ nach dem Löschen, Sortierung nach Ablauf, Neueste oder Farbe
 - Notizenliste als Liste, Kacheln oder kompakt (zwei Zeilen je Notiz)
+- Notizfarben: sechs feste Farben, im Modus „Erweitert“ dazu bis zu 12 eigene (Farbrad, Helligkeit, Hex-Code)
 - Wahlweise „Ohne Passwort“ (nur Android-App): Chiffre öffnet sich ohne Abfrage, die Notizen bleiben verschlüsselt, der Schlüssel liegt im Android-Keystore. Schützt gegen ausgelesene Dateien, nicht gegen jemanden mit deinem entsperrten Handy. Sicherungen bekommen ein eigenes Sicherungspasswort
-- Funktionsumfang „Einfach“ oder „Erweitert“ (Einstellungen > Aussehen): Neue Tresore starten einfach, „Erweitert“ blendet zusätzliche Funktionen ein, etwa Suche in der Notiz, wiederkehrende Erinnerungen und die Pfeile für Unterpunkte in Checklisten. Bestehende Tresore behalten alles
+- Schalter „Erweiterte Funktionen“ ganz oben in den Einstellungen: Neue Tresore starten ohne, eingeschaltet blendet Chiffre zusätzliche Funktionen ein, etwa Suche in der Notiz, Verweise zwischen Notizen, das Sperren einzelner Notizen und die Pfeile für Unterpunkte in Checklisten (in dieser Liste mit „Erweitert“ markiert). Bestehende Tresore behalten alles
 - Zeichnungen mit dem Finger, auch ohne Text; verschlüsselt wie die Notiz
 - Bilder an Notizen: aus der Galerie oder direkt aufgenommen, verkleinert und verschlüsselt
 - Bereich „Läuft bald ab“ oben in den Notizen für alles, was in den nächsten 24 Stunden abläuft, deutlich markiert
 - Notizen ohne Ablaufdatum möglich („Ohne Ablauf“)
-- Kopieren-Knopf: Die Zwischenablage wird nach 30 Sekunden wieder geleert, Android blendet den Text dabei nicht in der Vorschau ein
+- Notizen sperren (Erweitert): schützt eine Notiz vor versehentlichem Bearbeiten und Abhaken, der Stift hebt die Sperre wieder auf
+- Kopieren (im Menü einer Notiz): Die Zwischenablage wird nach 30 Sekunden wieder geleert, Android blendet den Text dabei nicht in der Vorschau ein
 - Hell und dunkel im Material-Stil, auf Wunsch mit echtem Schwarz für OLED-Bildschirme. Ab Android 12 passen sich die Farben dem Hintergrundbild an (Material You). Die Oberfläche gibt es auf Deutsch und Englisch (folgt dem Handy, im Menü umstellbar)
 
 ## Installieren
@@ -50,7 +52,7 @@ Voraussetzung: Android 8.0 (API 26) oder neuer.
 30:62:23:26:8B:B1:1A:DF:8F:1C:16:6B:C1:CD:DB:27:3B:54:4E:F8:75:18:8A:BC:DA:EB:30:9D:ED:7A:FC:F9
 ```
 
-Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.60.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
+Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.62.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
 
 ```
 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9
