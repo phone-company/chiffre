@@ -35,6 +35,7 @@ Encrypted notes with an expiry date. Every note gets an expiry date when you cre
 - Images on notes: from the gallery or taken directly, scaled down and encrypted
 - "Expires soon" section at the top for everything that expires within the next 24 hours, clearly marked
 - Notes without an expiry date are possible ("No expiry")
+- Attach PDFs (Advanced): up to 20 pages and 30 MB, added all or nothing, stored as encrypted images like photos; Android converts the pages, nothing is sent anywhere
 - Lock notes (Advanced): protects a note from accidental editing and ticking off; the pencil removes the lock again
 - Copy (in a note's menu): the clipboard is cleared again after 30 seconds, and Android does not show the text in the clipboard preview
 - Light and dark in Material style, with true black for OLED screens if you like. From Android 12 the colors follow your wallpaper (Material You). The interface is available in German and English (follows the phone, can be changed in the menu)
@@ -52,7 +53,7 @@ Requires Android 8.0 (API 26) or newer.
 30:62:23:26:8B:B1:1A:DF:8F:1C:16:6B:C1:CD:DB:27:3B:54:4E:F8:75:18:8A:BC:DA:EB:30:9D:ED:7A:FC:F9
 ```
 
-You can check it with `apksigner verify --print-certs chiffre-1.45.62.apk`. It shows the same value in lowercase and without colons:
+You can check it with `apksigner verify --print-certs chiffre-1.45.75.apk`. It shows the same value in lowercase and without colons:
 
 ```
 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9
@@ -65,11 +66,12 @@ You can check it with `apksigner verify --print-certs chiffre-1.45.62.apk`. It s
 - **Alarms and reminders (USE_EXACT_ALARM):** So that the reminder arrives at the exact time. Android may delay an inexact alarm by hours.
 - **Biometrics (USE_BIOMETRIC):** Only for the optional fingerprint unlock.
 - **Camera:** no permission needed. "Photo" starts the device's camera app. It writes to a single short-lived file in the app's private cache (through a provider that is not exported). The photo does not end up in the gallery.
+- **PDF:** no permission needed. The system file picker hands Chiffre one PDF; Android's own PdfRenderer turns up to 20 pages into images in the same short-lived cache, Chiffre reads, encrypts and deletes them. The PDF itself is not copied.
 - **Internet:** none. The app cannot send or load anything.
 
 ## What Chiffre protects and what it does not
 
-Chiffre protects stored notes when someone has access to the device or its storage but does not know your password. It promises nothing more. To report vulnerabilities, see [SECURITY.md](SECURITY.md). The technical design is in [docs/SECURITY-DESIGN.md](docs/SECURITY-DESIGN.md) ([Deutsch](docs/SECURITY-DESIGN.de.md)).
+Chiffre protects stored notes when someone has access to the device or its storage but does not know your password. It promises nothing more. To report vulnerabilities, see [SECURITY.md](SECURITY.md). The technical design is in [docs/SECURITY-DESIGN.md](docs/SECURITY-DESIGN.md) ([Deutsch](docs/SECURITY-DESIGN.de.md)). Findings from reviews and their fixes are listed in [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md). More than 1600 automated checks run before every release; they are in [tests/](tests/README.md) and anyone can run them.
 
 - The encryption uses standard procedures from the Android WebView (Web Crypto). The one exception is Argon2id, which Web Crypto does not offer: Chiffre uses the official Argon2 reference implementation (P-H-C/phc-winner-argon2, unchanged), compiled to a small WebAssembly module. It was checked bit for bit against two independent implementations (libargon2 and Python's `cryptography`), and the app tests it on every start. There is no self-written cryptographic code. The app as a whole has not been independently audited.
 - The password cannot be reset. If you forget it, you cannot get to the notes any more. So make backups.
@@ -94,7 +96,7 @@ You need Android Studio (current version) or a JDK 17 or newer with the Android 
 
 The APK is then in `app/build/outputs/apk/release/`. Without `keystore.properties` it is unsigned. How to create a key and build a signed APK is described in [docs/RELEASE.md](docs/RELEASE.md) (German).
 
-The app has no dependencies other than the Android plugin for Gradle. The web app lives in a single file, `app/src/main/assets/index.html`, plus a small helper file for Argon2id, `argon-worker.js`. The Android shell consists of a few Java classes under `app/src/main/java/app/chiffre/`: `MainActivity` (window and bridge to the web app), `Biometrics` (fingerprint), `Reminders` and `ReminderReceiver` (alarms and notifications) and `CaptureProvider` (camera photo).
+The app has no dependencies other than the Android plugin for Gradle. The web app consists of the page `app/src/main/assets/index.html` with its program code in `app.js` (scripts only from the app's own files, no inline scripts), plus a small helper file for Argon2id, `argon-worker.js`. The Android shell consists of a few Java classes under `app/src/main/java/app/chiffre/`: `MainActivity` (window and bridge to the web app), `Biometrics` (fingerprint), `Reminders` and `ReminderReceiver` (alarms and notifications) and `CaptureProvider` (camera photo).
 
 To check that an APK matches the source, see section 8 of the [security design](docs/SECURITY-DESIGN.md) and `tools/compare-apks.sh`. `tools/check-release.sh` checks a release for consistency before it is published.
 

@@ -15,7 +15,9 @@ import android.content.pm.PackageManager;
 import android.content.SharedPreferences;
 import android.content.UriPermission;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.pdf.PdfRenderer;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.database.Cursor;
@@ -25,6 +27,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.os.PersistableBundle;
 import android.os.StatFs;
 import android.os.SystemClock;
@@ -55,6 +58,7 @@ import android.window.SplashScreenView;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -84,6 +88,11 @@ public class MainActivity extends Activity {
     private static final int REQ_NOTIFICATIONS = 3;
     private static final int REQ_CAPTURE = 4;
     private static final int REQ_TREE = 5;
+    private static final int REQ_PDF = 6;
+    /** PDF anhängen: höchstens so viele Seiten, jede als Bild mit dieser langen Seite in Pixeln. */
+    private static final int PDF_MAX_PAGES = 20;
+    private static final int PDF_LONG_SIDE = 2000;
+    private static final long PDF_MAX_BYTES = 30L * 1024 * 1024;
     private static final String PREFS_BK = "chiffre_bk";
     private static final String BK_FILE = "chiffre-sicherung.json";
     private static final String BK_TMP = "chiffre-sicherung-neu.json";
@@ -101,6 +110,7 @@ public class MainActivity extends Activity {
     private boolean backActive = false;
     private ValueCallback<Uri[]> pickCallback;
     private Uri captureUri;
+    private String captureName;
     private String pendingSave;
     private boolean pendingExport;
     private long stoppedAt = 0L;
@@ -320,11 +330,19 @@ public class MainActivity extends Activity {
                 String[] types = params.getAcceptTypes();
                 boolean images = types != null && types.length > 0 && types[0] != null
                         && types[0].startsWith("image/");
+                boolean pdf = types != null && types.length > 0 && "application/pdf".equals(types[0]);
                 Intent intent = null;
                 int req = REQ_PICK;
-                if (images && params.isCaptureEnabled()) {
+                if (pdf) {
+                    // PDF: Android wandelt die Seiten in Bilder um (PdfRenderer), siehe onActivityResult
+                    intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("application/pdf");
+                    req = REQ_PDF;
+                } else if (images && params.isCaptureEnabled()) {
                     try {
                         File file = CaptureProvider.newFile(MainActivity.this);
+                        captureName = file.getName();
                         captureUri = CaptureProvider.uriFor(MainActivity.this, file);
                         intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
                         intent.putExtra(MediaStore.EXTRA_OUTPUT, captureUri);
@@ -596,8 +614,22 @@ public class MainActivity extends Activity {
 
         /** Kamerafotos aus dem Cache löschen, sobald Chiffre sie eingelesen hat (und beim Sperren). */
         @JavascriptInterface
+        public boolean pdfSupported() {
+            return true;
+        }
+
+        @JavascriptInterface
         public void clearCaptures() {
-            CaptureProvider.cleanAll(MainActivity.this);
+            CaptureProvider.cleanAll(MainActivity.this);   // beim Sperren und Löschen: alles weg
+        }
+
+        /** Nach dem Einlesen: genau die Dateien löschen, die die Web-App gerade gelesen hat (kommagetrennt). */
+        @JavascriptInterface
+        public void clearCaptureFiles(String names) {
+            if (names == null || names.length() > 4000) {
+                return;
+            }
+            CaptureProvider.deleteNames(MainActivity.this, names.split(","));
         }
 
         /** Morgen-Überblick: "an;Minuten;Wochentage" lesen und setzen. */
@@ -1244,8 +1276,117 @@ public class MainActivity extends Activity {
                 pickCallback = null;
             }
             // Das Foto liegt nur kurz im Cache der App: Chiffre liest es sofort und verkleinert es.
-            clipHandler.postDelayed(() -> CaptureProvider.cleanAll(MainActivity.this), 120_000L);
+            // Spätestens nach zwei Minuten wird genau dieses Foto gelöscht (nicht die Dateien eines späteren Imports).
+            final String name = captureName;
+            captureName = null;
+            if (name != null) {
+                clipHandler.postDelayed(() -> CaptureProvider.cleanImport(MainActivity.this, name), 120_000L);
+            }
+        } else if (requestCode == REQ_PDF) {
+            final ValueCallback<Uri[]> cb = pickCallback;
+            pickCallback = null;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+                if (cb != null) {
+                    cb.onReceiveValue(null);
+                }
+                return;
+            }
+            renderPdf(data.getData(), cb);
         }
+    }
+
+    /**
+     * Wandelt eine PDF in Bilder um, eine JPEG-Datei je Seite im Cache der App (wie ein Kamerafoto), und gibt sie
+     * der Web-App wie ausgewählte Bilder. Die PDF selbst wird nicht kopiert. Die Bilder liest Chiffre sofort ein,
+     * verschlüsselt sie und löscht die Dateien (clearCaptures), spätestens nach zwei Minuten werden sie hier gelöscht.
+     */
+    /** Grenze einer PDF überschritten (Größe oder Seitenzahl): wird als eigener Fehler gemeldet. */
+    private static final class PdfLimit extends IOException {
+        PdfLimit(String what) {
+            super(what);
+        }
+    }
+
+    private void renderPdf(final Uri src, final ValueCallback<Uri[]> cb) {
+        final long importId = CaptureProvider.nextId();
+        final String prefix = "pdf-" + importId + "-";
+        new Thread(() -> {
+            Uri[] out = null;
+            String err = "";
+            int total = 0;
+            try (ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(src, "r")) {
+                if (pfd == null) {
+                    throw new IOException("keine Datei");
+                }
+                long size = pfd.getStatSize();
+                if (size < 0) {
+                    throw new PdfLimit("size");   // Größe unbekannt: lieber ablehnen, die Grenze soll immer greifen
+                }
+                if (size > PDF_MAX_BYTES) {
+                    throw new PdfLimit("big");   // zu große Datei: gar nicht erst öffnen
+                }
+                try (PdfRenderer renderer = new PdfRenderer(pfd)) {
+                    total = renderer.getPageCount();
+                    if (total < 1) {
+                        throw new IOException("leer");
+                    }
+                    if (total > PDF_MAX_PAGES) {
+                        throw new PdfLimit("pages");   // ganz oder gar nicht: keine abgeschnittenen Dokumente
+                    }
+                    int n = total;
+                    CaptureProvider.cleanStale(MainActivity.this);   // nur alte Reste, nie einen laufenden Import
+                    long stamp = importId;
+                    Uri[] pages = new Uri[n];
+                    for (int i = 0; i < n; i++) {
+                        try (PdfRenderer.Page page = renderer.openPage(i)) {
+                            int pw = Math.max(1, page.getWidth()), ph = Math.max(1, page.getHeight());
+                            float scale = PDF_LONG_SIDE / (float) Math.max(pw, ph);
+                            int w = Math.max(1, Math.round(pw * scale)), h = Math.max(1, Math.round(ph * scale));
+                            Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                            try {
+                                bm.eraseColor(Color.WHITE);
+                                page.render(bm, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                                File f = CaptureProvider.pdfPageFile(MainActivity.this, stamp, i);
+                                try (FileOutputStream fo = new FileOutputStream(f)) {
+                                    if (!bm.compress(Bitmap.CompressFormat.JPEG, 92, fo)) {
+                                        throw new IOException("jpeg");
+                                    }
+                                }
+                                pages[i] = CaptureProvider.uriFor(MainActivity.this, f);
+                            } finally {
+                                bm.recycle();
+                            }
+                        }
+                    }
+                    out = pages;
+                }
+            } catch (PdfLimit e) {
+                err = e.getMessage();
+                out = null;
+            } catch (SecurityException e) {
+                err = "locked";   // mit Passwort geschützte PDF
+                out = null;
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                err = "bad";
+                out = null;
+            }
+            if (out == null) {
+                CaptureProvider.cleanImport(MainActivity.this, prefix);   // nur die eigenen, halb fertigen Seiten
+            }
+            final Uri[] result = out;
+            final String error = err;
+            final int pages = total;
+            runOnUiThread(() -> {
+                if (cb != null) {
+                    cb.onReceiveValue(result);
+                }
+                if (web != null) {
+                    web.evaluateJavascript("window.chiffrePdf && window.chiffrePdf('" + error + "', " + pages + ", "
+                            + PDF_MAX_PAGES + ", " + (PDF_MAX_BYTES / (1024 * 1024)) + ");", null);
+                }
+                clipHandler.postDelayed(() -> CaptureProvider.cleanImport(MainActivity.this, prefix), 120_000L);
+            });
+        }).start();
     }
 
     private void writeText(final Uri uri, final String text, final boolean export) {

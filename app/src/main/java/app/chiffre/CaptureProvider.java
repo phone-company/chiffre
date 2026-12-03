@@ -32,11 +32,57 @@ public class CaptureProvider extends ContentProvider {
         return d;
     }
 
-    /** Neue, noch leere Zieldatei für ein Foto. */
+    /** Zehn Minuten: so alt wird keine Datei, die gerade eingelesen wird. Ältere sind Reste und dürfen weg. */
+    private static final long STALE_MS = 10 * 60 * 1000L;
+    private static long lastId = 0;
+
+    /** Eindeutige Kennung je Import (Foto oder PDF): jeder Import räumt nur seine eigenen Dateien auf. */
+    static synchronized long nextId() {
+        lastId = Math.max(System.currentTimeMillis(), lastId + 1);
+        return lastId;
+    }
+
+    /** Neue, noch leere Zieldatei für ein Foto. Räumt nur alte Reste weg, nie einen laufenden Import. */
     static File newFile(Context c) {
         File d = dir(c);
-        cleanAll(c);
-        return new File(d, "foto-" + System.currentTimeMillis() + ".jpg");
+        cleanOlderThan(c, System.currentTimeMillis() - STALE_MS);
+        return new File(d, "foto-" + nextId() + ".jpg");
+    }
+
+    /** Löscht die Dateien eines Imports (Name beginnt mit prefix, z. B. "foto-123" oder "pdf-123-"). */
+    static void cleanImport(Context c, String prefix) {
+        File[] list = dir(c).listFiles();
+        if (list == null || prefix == null || prefix.isEmpty()) {
+            return;
+        }
+        for (File f : list) {
+            if (f.getName().startsWith(prefix)) {
+                f.delete();
+            }
+        }
+    }
+
+    /** Löscht genau diese Dateien (Namen, wie die Web-App sie gesehen hat). Andere Namen werden ignoriert. */
+    static void deleteNames(Context c, String[] names) {
+        if (names == null) {
+            return;
+        }
+        File d = dir(c);
+        for (String n : names) {
+            if (n != null && n.matches("(foto|pdf)-[0-9]+(-[0-9]+)?\\.jpg")) {
+                new File(d, n).delete();
+            }
+        }
+    }
+
+    /** Alte Reste vor einem neuen Import entfernen (nicht die Dateien eines Imports, der gerade läuft). */
+    static void cleanStale(Context c) {
+        cleanOlderThan(c, System.currentTimeMillis() - STALE_MS);
+    }
+
+    /** Zieldatei für eine Seite einer angehängten PDF (als Bild). Räumt nicht auf: das macht der Aufrufer vorher. */
+    static File pdfPageFile(Context c, long stamp, int page) {
+        return new File(dir(c), "pdf-" + stamp + "-" + (page + 1) + ".jpg");
     }
 
     static Uri uriFor(Context c, File f) {

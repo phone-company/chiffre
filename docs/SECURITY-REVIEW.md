@@ -1,0 +1,44 @@
+# Chiffre: review log
+
+*Deutsch: [SECURITY-REVIEW.de.md](SECURITY-REVIEW.de.md)*
+
+This page lists openly which weaknesses were found in Chiffre, how serious they were and in which version they were fixed. Chiffre is a one-person project and has **not been independently audited**. The entries come from own reviews and from outside reports; the source is given for each.
+
+If you find something, please report it as described in [SECURITY.md](../SECURITY.md).
+
+## How Chiffre is checked
+
+- **Automated checks:** more than 1600 checks before every release, public in the [`tests/`](../tests/README.md) folder. Every fixed bug gets its own check so it does not come back.
+- **Testing on real devices** before every release, especially for the Android parts (keystore, fingerprint, notifications).
+- **Security design:** [SECURITY-DESIGN.md](SECURITY-DESIGN.md) describes what Chiffre protects and what it deliberately does not.
+
+Severity (own assessment): **high** = notes could become readable without the password; **medium** = deleted data could remain or data could be lost; **low** = leftovers without note content, usability issues with a security aspect.
+
+## Review before 1.45.60 (November 2026)
+
+Source: own review by the developer with AI assistance (Claude by Anthropic), plus a second pass with another AI. No independent review by outside humans.
+
+| Finding | Severity | Fixed in |
+|---|---|---|
+| When the vault was deleted, a save already in progress could write the vault back afterwards. The vault is now removed first, and saves in progress are discarded. | medium | 1.45.60 |
+| After deleting the vault, snoozed reminders and open notifications stayed in the Android part (without note content). They are now deleted too. | low | 1.45.60 |
+| Camera photos that had been taken but not yet imported stayed in app storage after the vault was deleted. They are now deleted too. | medium | 1.45.60 |
+| Restoring a backup could overwrite existing data before the whole backup had been checked, and missing images were lost silently. Everything is now checked first, then written; missing images are reported. | medium | 1.45.60 |
+
+Each of these findings has had its own automated check since then.
+
+## Review before 1.45.75 (December 2026)
+
+Source: the developer's own review with AI assistance (Claude by Anthropic), plus a static source review with another AI. No independent human review. The PDF findings only affected test builds before release.
+
+| Finding | Severity | Fixed in |
+|---|---|---|
+| Two saves in quick succession could in theory be written in the wrong order. Writes now happen strictly in call order; the protection when deleting the vault stays. | low | 1.45.75 |
+| The size of the stored vault roughly revealed how much text it holds. It is now padded to 16 KiB steps. | low | 1.45.75 |
+| Passwords with umlauts in the other technical form (e.g. pasted from a password manager) were rejected as wrong. The other form of the same password is now tried as well. | low | 1.45.75 |
+| PDF: the backup limits of the web app and the Android part did not match, so large backups could have failed silently. One limit now applies everywhere, with a message. | medium | 1.45.75 |
+| PDF: partially read or truncated documents were possible. A PDF is now added all or nothing. | low | 1.45.75 |
+| PDF: with an unknown file size the 30 MB limit did not apply. Such PDFs are now rejected. | low | 1.45.75 |
+| PDF and photos: one import could delete the temporary files of another import running at the same time (that import then failed cleanly). Each import now has its own ID and only cleans up its own files. | low | 1.45.75 |
+
+These findings have their own automated checks too. The tests do not cover the Android part directly; it is compiled during the build and tested on the device.

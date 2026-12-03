@@ -20,7 +20,10 @@ def find(rx, text, grp=1):
 gradle = read("app/build.gradle.kts")
 ver = find(r'versionName\s*=\s*"([^"]+)"', gradle); code = find(r'versionCode\s*=\s*(\d+)', gradle)
 check("build.gradle.kts: Version und Code gefunden", ver and code, (ver, code))
-html = read("app/src/main/assets/index.html")
+page = read("app/src/main/assets/index.html")
+app_js = read("app/src/main/assets/app.js")
+html = page + "\n<script>" + app_js + "</script>\n"   # der Programmcode steht seit 1.45.75 in app.js; geprüft wird beides zusammen
+check("index.html: kein eingebettetes Skript, nur app.js (die CSP verbietet Inline-Skripte)", re.findall(r'<script\b[^>]*>', page) == ['<script src="app.js">'] and re.search(r"script-src 'self' 'wasm-unsafe-eval';", page) is not None and "script-src 'unsafe-inline'" not in page, re.findall(r'<script\b[^>]*>', page))
 check("index.html: ABOUT.version = " + str(ver), find(r'ABOUT = \{ version: "([^"]+)"', html) == ver, find(r'ABOUT = \{ version: "([^"]+)"', html))
 fd = read("fdroid/app.chiffre.notes.yml")
 check("fdroid: versionName, commit und CurrentVersion = " + str(ver), find(r'versionName:\s*(\S+)', fd) == ver and find(r'commit:\s*v(\S+)', fd) == ver and find(r'CurrentVersion:\s*(\S+)', fd) == ver)

@@ -23,8 +23,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Bei jeder neuen Version beide Werte erhöhen. Wörtliche Zahlen, damit F-Droid sie lesen kann.
-        versionCode = 178
-        versionName = "1.45.62"
+        versionCode = 191
+        versionName = "1.45.75"
     }
 
     signingConfigs {
@@ -53,9 +53,7 @@ android {
     // Android Lint: tools/check-release.sh wertet den Bericht aus (Fehler brechen das Release ab, Warnungen werden gezeigt).
     // Ändert nichts an der APK.
     lint {
-        abortOnError = false
-        xmlReport = true
-        htmlReport = true
+        abortOnError = false   // die Berichte (XML und HTML) entstehen in neueren Versionen immer
     }
 
     // Keine von Google verschlüsselten Abhängigkeitsdaten in der APK (F-Droid-Vorgabe).

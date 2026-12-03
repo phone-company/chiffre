@@ -35,6 +35,7 @@ Verschlüsselte Notizen mit Ablaufdatum. Jede Notiz bekommt beim Anlegen ein Abl
 - Bilder an Notizen: aus der Galerie oder direkt aufgenommen, verkleinert und verschlüsselt
 - Bereich „Läuft bald ab“ oben in den Notizen für alles, was in den nächsten 24 Stunden abläuft, deutlich markiert
 - Notizen ohne Ablaufdatum möglich („Ohne Ablauf“)
+- PDFs anhängen (Erweitert): bis zu 20 Seiten und 30 MB, ganz oder gar nicht, verschlüsselt gespeichert als Bilder wie Fotos; Android wandelt die Seiten um, nichts wird irgendwohin geschickt
 - Notizen sperren (Erweitert): schützt eine Notiz vor versehentlichem Bearbeiten und Abhaken, der Stift hebt die Sperre wieder auf
 - Kopieren (im Menü einer Notiz): Die Zwischenablage wird nach 30 Sekunden wieder geleert, Android blendet den Text dabei nicht in der Vorschau ein
 - Hell und dunkel im Material-Stil, auf Wunsch mit echtem Schwarz für OLED-Bildschirme. Ab Android 12 passen sich die Farben dem Hintergrundbild an (Material You). Die Oberfläche gibt es auf Deutsch und Englisch (folgt dem Handy, im Menü umstellbar)
@@ -52,7 +53,7 @@ Voraussetzung: Android 8.0 (API 26) oder neuer.
 30:62:23:26:8B:B1:1A:DF:8F:1C:16:6B:C1:CD:DB:27:3B:54:4E:F8:75:18:8A:BC:DA:EB:30:9D:ED:7A:FC:F9
 ```
 
-Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.62.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
+Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.75.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
 
 ```
 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9
@@ -65,11 +66,12 @@ Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.62.apk`. 
 - **Alarme und Erinnerungen (USE_EXACT_ALARM):** Damit die Erinnerung zur genauen Zeit kommt. Ein ungenauer Alarm darf von Android um Stunden verspätet werden.
 - **Biometrie (USE_BIOMETRIC):** Nur für das optionale Entsperren per Fingerabdruck.
 - **Kamera:** keine Berechtigung nötig. „Foto“ startet die Kamera-App des Geräts. Sie schreibt in eine einzelne, kurzlebige Datei im privaten App-Cache (über einen nicht exportierten Provider). Das Foto landet nicht in der Galerie.
+- **PDF:** keine Berechtigung nötig. Die Dateiauswahl des Systems gibt Chiffre eine PDF; Androids eigener PdfRenderer wandelt bis zu 20 Seiten in Bilder im selben kurzlebigen Cache um, Chiffre liest sie ein, verschlüsselt sie und löscht sie. Die PDF selbst wird nicht kopiert.
 - **Internet:** keine. Die App kann nichts senden oder laden.
 
 ## Was Chiffre schützt und was nicht
 
-Chiffre schützt gespeicherte Notizen, wenn jemand Zugriff auf das Gerät oder seinen Speicher hat, aber dein Passwort nicht kennt. Mehr verspricht es nicht. Meldungen zu Schwachstellen: siehe [SECURITY.md](SECURITY.md). Der technische Aufbau steht in [docs/SECURITY-DESIGN.de.md](docs/SECURITY-DESIGN.de.md) ([English](docs/SECURITY-DESIGN.md)).
+Chiffre schützt gespeicherte Notizen, wenn jemand Zugriff auf das Gerät oder seinen Speicher hat, aber dein Passwort nicht kennt. Mehr verspricht es nicht. Meldungen zu Schwachstellen: siehe [SECURITY.md](SECURITY.md). Der technische Aufbau steht in [docs/SECURITY-DESIGN.de.md](docs/SECURITY-DESIGN.de.md) ([English](docs/SECURITY-DESIGN.md)). Befunde aus Prüfungen und ihre Behebung stehen in [docs/SECURITY-REVIEW.de.md](docs/SECURITY-REVIEW.de.md). Vor jeder Veröffentlichung laufen über 1600 automatische Prüfungen; sie liegen in [tests/](tests/README.md), und jeder kann sie selbst starten.
 
 - Die Verschlüsselung nutzt Standardverfahren aus dem Android-WebView (WebCrypto). Die eine Ausnahme ist Argon2id, das WebCrypto nicht anbietet: Chiffre nutzt dafür die offizielle Argon2-Referenzimplementierung (P-H-C/phc-winner-argon2, unverändert), zu einem kleinen WebAssembly-Modul übersetzt. Sie wurde Bit für Bit mit zwei unabhängigen Umsetzungen verglichen (libargon2 und Pythons `cryptography`) und wird von der App bei jedem Start getestet. Selbst geschriebenen Krypto-Code gibt es nicht. Die App als Ganzes wurde nicht unabhängig geprüft.
 - Das Passwort lässt sich nicht zurücksetzen. Wer es vergisst, kommt nicht mehr an die Notizen. Lege deshalb Sicherungen an.
@@ -94,7 +96,7 @@ Du brauchst Android Studio (aktuelle Version) oder ein JDK 17 oder neuer mit dem
 
 Die APK liegt danach unter `app/build/outputs/apk/release/`. Ohne `keystore.properties` ist sie unsigniert. Wie du einen Schlüssel erzeugst und eine signierte APK baust, steht in [docs/RELEASE.md](docs/RELEASE.md).
 
-Die App hat keine Abhängigkeiten außer dem Android-Plugin für Gradle. Die Web-App steckt in einer einzigen Datei, `app/src/main/assets/index.html`, dazu eine kleine Hilfsdatei für Argon2id, `argon-worker.js`. Die Android-Hülle besteht aus wenigen Java-Klassen unter `app/src/main/java/app/chiffre/`: `MainActivity` (Fenster und Brücke zur Web-App), `Biometrics` (Fingerabdruck), `Reminders` und `ReminderReceiver` (Alarme und Benachrichtigungen) sowie `CaptureProvider` (Kamera-Foto).
+Die App hat keine Abhängigkeiten außer dem Android-Plugin für Gradle. Die Web-App besteht aus der Seite `app/src/main/assets/index.html` mit dem Programmcode in `app.js` (Skripte nur aus eigenen Dateien, keine eingebetteten Skripte), dazu eine kleine Hilfsdatei für Argon2id, `argon-worker.js`. Die Android-Hülle besteht aus wenigen Java-Klassen unter `app/src/main/java/app/chiffre/`: `MainActivity` (Fenster und Brücke zur Web-App), `Biometrics` (Fingerabdruck), `Reminders` und `ReminderReceiver` (Alarme und Benachrichtigungen) sowie `CaptureProvider` (Kamera-Foto).
 
 Ob eine APK zum Quellcode passt, prüfst du nach Abschnitt 8 im [Sicherheitsaufbau](docs/SECURITY-DESIGN.de.md) und mit `tools/compare-apks.sh`. `tools/check-release.sh` prüft vor der Veröffentlichung, ob ein Release in sich stimmig ist.
 
