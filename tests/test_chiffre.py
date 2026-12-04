@@ -2661,7 +2661,7 @@ with sync_playwright() as p:
     cr = browser.new_context(viewport={"width": 360, "height": 800}, locale="de-DE"); cr.add_init_script(SKEW); cr.set_default_timeout(6000)
     pr = cr.new_page(); pr.goto(BASE); pr.click("#restoreToggle"); pr.set_input_files("#rFile", bkfile); pr.fill("#rPw", PW); pr.click("#rSubmit")
     pr.wait_for_selector("#appView:not([hidden])", timeout=15000); go(pr, "notes"); pr.wait_for_timeout(700)
-    check("Bilder: Wiederherstellen bringt Notiz samt Bildern zurück", pr.locator(":is(#soonList, #activeList) li.note img.th").count() == 2 and pr.locator(":is(#soonList, #activeList) li.note img.th").first.evaluate("e => e.naturalWidth > 0") and sorted(pr.evaluate("imgIds()")) == sorted(ids_a))
+    check("Bilder: Wiederherstellen bringt Notiz samt Bildern zurück", pr.locator(":is(#soonList, #activeList) li.note img.th").count() == 2 and pr.locator(":is(#soonList, #activeList) li.note img.th").first.evaluate("e => e.naturalWidth > 0") and len(pr.evaluate("imgIds()")) == len(ids_a))   # seit 1.45.76 unter neuen Kennungen abgelegt
     check("Bilder: Bilddaten landen nicht im gespeicherten Tresor", "imgs" not in json.loads(pr.evaluate("localStorage.getItem('chiffre.vault')")))
     cr.close()
     # Hinzufügen aus Sicherung in vorhandenen Tresor (anderes Passwort)
@@ -5677,6 +5677,129 @@ with sync_playwright() as p:
     check("Fotos: fremde Dateinamen werden nie zum Löschen weitergegeben", pq.evaluate("(() => { const got = []; window.ChiffreNative.clearCaptureFiles = n => got.push(n); clearReadCaptures([{ name: 'urlaub.jpg' }, { name: '../x.jpg' }, { name: 'foto-12.jpg' }]); return got; })()") == ["foto-12.jpg"])
     check("PDF: ohne Unterstützung der App (Browser, ältere App) kein PDF-Menüpunkt", pq.evaluate("pdfOk()") is False)
     cnp.close()
+    # Sperren während laufender Vorgänge (1.45.75): nichts Entschlüsseltes darf danach wieder im Speicher landen
+    clk = browser.new_context(viewport={"width": 400, "height": 850}, locale="de-DE")
+    clk.add_init_script("window.ChiffreNative = { setBars() {} };")
+    pl = clk.new_page(); pl.goto(BASE)
+    pl.fill("#pw", PW); pl.fill("#pw2", PW); pl.click("#lockSubmit"); pl.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000)
+    lk_ = pl.evaluate("""async (pw) => {
+      notes = [{ id: 'lk01', text: 'Geheim aus der Sicherung', created: Date.now(), expires: Date.now() + 864e5 }]; await persist();
+      const bk = JSON.stringify(await backupWithImages());
+      notes = []; await persist();
+      const out = [];
+      // 1. Hinzufügen aus einer Sicherung, während der Entschlüsselung gesperrt
+      const ob = openBackup; window.openBackup = async (...a) => { const r = await ob(...a); lock(); return r; };
+      document.getElementById('iPaste').value = bk; document.getElementById('iPw').value = pw;
+      await onImport({ preventDefault() {} }); window.openBackup = ob;
+      out.push(notes.length, key === null);
+      return [out, bk];
+    }""", PW)
+    check("Sperren: Hinzufügen aus einer Sicherung legt nach dem Sperren keine entschlüsselten Notizen in den Speicher", lk_[0] == [0, True], lk_[0])
+    bk_lock = lk_[1]
+    pl.fill("#pw", PW); pl.click("#lockSubmit"); pl.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000)
+    pl.evaluate("([bk, pw]) => { document.getElementById('iPaste').value = bk; document.getElementById('iPw').value = pw; }", [bk_lock, PW])
+    pl.evaluate("onImport({ preventDefault() {} })"); pl.wait_for_timeout(6000)
+    check("Sperren: ohne Sperren fügt die Sicherung ihre Notizen weiterhin hinzu", pl.evaluate("notes.some(n => n.id === 'lk01')"), pl.evaluate("notes.map(n => n.id)"))
+    n0_ = pl.evaluate("notes.length")
+    lk4_ = pl.evaluate("""async () => {
+      // neue Notiz mit Bild: wird beim Ablegen der Bilder gesperrt, landet die Notiz nicht im Speicher
+      document.getElementById('composer').value = 'Geheime neue Notiz'; newImgs = [{ id: 'imgx01', pending: false }];
+      const ci = commitImages; window.commitImages = async () => { lock(); return ['imgx01']; };
+      await addNoteNow(); window.commitImages = ci;
+      return [notes.length, key === null];
+    }""")
+    check("Sperren: eine neue Notiz, während des Ablegens gesperrt, landet nicht im geleerten Speicher", lk4_ == [0, True] and n0_ >= 1, [lk4_, n0_])
+    pl.fill("#pw", PW); pl.click("#lockSubmit"); pl.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000)
+    lk3_ = pl.evaluate("""async () => {
+      const out = [];
+      // 3. Löschen mehrerer Notizen: scheitert das Speichern, weil gesperrt wurde, kommt nichts zurück in den Speicher
+      selected.clear(); notes.forEach(n => selected.add(n.id)); selArmed = true;
+      const ss = selSave; window.selSave = async () => { lock(); return false; };
+      await selDelete(); window.selSave = ss;
+      out.push(notes.length, key === null);
+      return out;
+    }""")
+    check("Sperren: scheitert das Löschen wegen Sperrens, kommen die Notizen nicht zurück in den Speicher", lk3_ == [0, True], lk3_)
+    clk.close()
+    # Wiederherstellen über einen vorbereiteten Bildbestand (1.45.76): scheitert etwas, bleibt der bisherige Tresor samt Bildern
+    crs = browser.new_context(viewport={"width": 400, "height": 850}, locale="de-DE")
+    crs.add_init_script("window.ChiffreNative = { setBars() {} };")
+    pr = crs.new_page(); pr.goto(BASE)
+    pr.fill("#pw", PW); pr.fill("#pw2", PW); pr.click("#lockSubmit"); pr.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000)
+    rs_ = pr.evaluate("""async (pw) => {
+      const jpg = async (c) => { const cv = document.createElement('canvas'); cv.width = 40; cv.height = 30; const x = cv.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 40, 30); return new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/jpeg'))).arrayBuffer()); };
+      const put = async (id, c) => { const b = await jpg(c); await imgPut({ id, t: await sealImg(key, id, 't', b), f: await sealImg(key, id, 'f', b) }); };
+      // Sicherung: eine Notiz mit Foto und einer PDF aus zwei Seiten
+      await put('bkfoto1', '#c00'); await put('bkpage1', '#0c0'); await put('bkpage2', '#00c');
+      notes = [{ id: 'rs01', text: 'Aus der Sicherung', created: Date.now(), expires: Date.now() + 864e5, img: ['bkfoto1', 'bkpage1', 'bkpage2'], pdf: [['bkpage1', 'bkpage2']] }]; await persist();
+      const bk = JSON.stringify(await backupWithImages());
+      // zweite Sicherung ganz ohne Bilder
+      notes = [{ id: 'rs02', text: 'Sicherung ohne Bilder', created: Date.now(), expires: Date.now() + 864e5 }]; await persist();
+      window.__bkNoImg = JSON.stringify(await backupWithImages());
+      // jetziger Tresor: eine andere Notiz mit eigenem Bild
+      await imgClear(); await put('altbild1', '#888');
+      notes = [{ id: 'jetzt1', text: 'Bisheriger Stand', created: Date.now(), expires: Date.now() + 864e5, img: ['altbild1'] }]; await persist();
+      return bk;
+    }""", PW)
+    def restore_with(js_wrap):
+        pr.evaluate("lock()"); pr.wait_for_timeout(300)
+        return pr.evaluate("""async ([bk, pw, wrap]) => {
+          const before = localStorage.getItem(STORE_KEY);
+          const P = IDBObjectStore.prototype, ip = P.put; if (wrap) P.put = eval(wrap)(ip);   // Schreibfehler des Bildspeichers nachstellen
+          document.getElementById('rPaste').value = bk; document.getElementById('rPw').value = pw;
+          try { await onRestore({ preventDefault() {} }); } finally { P.put = ip; }
+          return { same: localStorage.getItem(STORE_KEY) === before, msg: document.getElementById('rMsg').textContent, ids: (await imgIds()).sort(), key: key !== null };
+        }""", [rs_, PW, js_wrap])
+    r1_ = restore_with("(ip) => { let n = 0; return function (...a) { if (++n === 2) throw new DOMException('voll', 'QuotaExceededError'); return ip.apply(this, a); }; }")
+    check("Wiederherstellen: zu wenig Speicher für die Bilder ändert am bisherigen Tresor nichts", r1_["same"] is True and r1_["key"] is False and "nichts verändert" in r1_["msg"], r1_)
+    check("Wiederherstellen: dabei bleiben die bisherigen Bilder und nichts Halbes zurück", r1_["ids"] == ["altbild1"], r1_["ids"])
+    r2_ = restore_with("(ip) => function (...a) { lock(); return ip.apply(this, a); }")
+    check("Wiederherstellen: Sperren mitten im Ablegen ändert nichts und räumt das Neue weg", r2_["same"] is True and r2_["ids"] == ["altbild1"], r2_)
+    bk_noimg = pr.evaluate("window.__bkNoImg")
+    def restore_locked(bk, fn):
+        pr.evaluate("lock()"); pr.wait_for_timeout(300)
+        return pr.evaluate("""async ([bk, pw, fn]) => {
+          const before = localStorage.getItem(STORE_KEY), ids0 = (await imgIds()).sort().join();
+          const orig = window[fn]; window[fn] = async (...a) => { const r = await orig(...a); lock(); return r; };
+          document.getElementById('rPaste').value = bk; document.getElementById('rPw').value = pw;
+          try { await onRestore({ preventDefault() {} }); } finally { window[fn] = orig; }
+          await new Promise(r => setTimeout(r, 300));
+          return { same: localStorage.getItem(STORE_KEY) === before, key: key !== null, notes: notes.length,
+                   locked: document.getElementById('appView').hidden, ids: (await imgIds()).sort().join() === ids0 };
+        }""", [bk, PW, fn])
+    ok_lock = lambda r: r == {"same": True, "key": False, "notes": 0, "locked": True, "ids": True}
+    r4_ = restore_locked(rs_, "readBackup")
+    check("Wiederherstellen: Sperren beim Einlesen der Datei bleibt gesperrt, Tresor byte-gleich, nichts im Speicher", ok_lock(r4_), r4_)
+    r5_ = restore_locked(bk_noimg, "readBackup")
+    check("Wiederherstellen: dasselbe mit einer Sicherung ohne Bilder", ok_lock(r5_), r5_)
+    r6_ = restore_locked(rs_, "openBackup")
+    check("Wiederherstellen: Sperren beim Entschlüsseln bleibt gesperrt, Tresor byte-gleich", ok_lock(r6_), r6_)
+    r7_ = restore_locked(bk_noimg, "openBackup")
+    check("Wiederherstellen: Sperren beim Entschlüsseln ohne Bilder ebenso", ok_lock(r7_), r7_)
+    r3_ = restore_with(None)
+    pr.wait_for_timeout(800)
+    r3b_ = pr.evaluate("""async () => {
+      const n = notes.find(x => x.id === 'rs01'); if (!n) return null;
+      const ok = []; for (const id of n.img) { const rec = await imgGet(id); ok.push(!!rec && (await openImg(key, id, 'f', rec.f)).length > 0); }
+      return [notes.length, n.img.length, n.img.some(id => id.startsWith('bk')), (n.pdf || []).map(g => g.length), ok.every(Boolean), (await imgIds()).length];
+    }""")
+    check("Wiederherstellen: klappt alles, sind Notiz, Foto und PDF mit allen Seiten da", r3_["key"] is True and r3b_ is not None and r3b_[0] == 1 and r3b_[1] == 3 and r3b_[3] == [2] and r3b_[4] is True, [r3_, r3b_])
+    check("Wiederherstellen: die Bilder liegen unter neuen Kennungen, die alten sind weg", r3b_ is not None and r3b_[2] is False and r3b_[5] == 3, r3b_)
+    crs.close()
+    # PDF-Import: wird beim Einlesen gesperrt, werden die schon erzeugten Vorschaubilder freigegeben
+    cpl = browser.new_context(viewport={"width": 400, "height": 850}, locale="de-DE")
+    cpl.add_init_script("window.ChiffreNative = { setBars() {}, pdfSupported() { return true; }, clearCaptureFiles(n) { (window.__cleared = window.__cleared || []).push(n); } };")
+    pq2 = cpl.new_page(); pq2.goto(BASE)
+    pq2.fill("#pw", PW); pq2.fill("#pw2", PW); pq2.click("#lockSubmit"); pq2.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000)
+    pq2.evaluate("""() => { const orig = URL.revokeObjectURL.bind(URL); window.__revoked = new Set(); URL.revokeObjectURL = u => { window.__revoked.add(u); orig(u); };
+      const co = URL.createObjectURL.bind(URL); window.__made = []; URL.createObjectURL = b => { const u = co(b); window.__made.push(u); return u; };
+      const pi = processImage; let n = 0; window.processImage = async (...a) => { const r = await pi(...a); if (++n === 2) lock(); return r; }; }""")
+    pq2.evaluate("setAdvMode('advanced')")
+    with pq2.expect_file_chooser() as fc: pq2.evaluate("pickPdf(newImgs, refreshNewDraw)")
+    fc.value.set_files(pdf_pages[:4]); pq2.wait_for_timeout(3000)
+    pl_ = pq2.evaluate("[window.__made.length, window.__made.every(u => window.__revoked.has(u)), (window.__cleared || []).length, key === null, newImgs.length]")
+    check("PDF: wird beim Einlesen gesperrt, sind alle schon erzeugten Vorschaubilder freigegeben und die Zwischendateien gelöscht", pl_[0] >= 1 and pl_[1] is True and pl_[2] >= 1 and pl_[3] is True and pl_[4] == 0, pl_)
+    cpl.close()
     # Umlaute in zwei Schreibweisen (1.45.65): eingefügte Passwörter haben manchmal die andere
     cuml = browser.new_context(viewport={"width": 360, "height": 800}, locale="de-DE")
     cuml.add_init_script("window.ChiffreNative = { setBars() {} };")

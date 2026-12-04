@@ -1,0 +1,1 @@
+Sicherer beim Sperren: Laufende Vorgänge (Hinzufügen aus einer Sicherung, neue Notiz, Löschen, Fotos und PDF-Seiten einlesen) legen danach nichts Entschlüsseltes zurück in den Speicher. Wiederherstellen ändert am bisherigen Tresor nichts, wenn die Bilder nicht vollständig passen, etwa bei zu wenig Speicher.

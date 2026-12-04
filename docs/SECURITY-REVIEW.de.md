@@ -42,3 +42,18 @@ Quelle: eigene Prüfung des Entwicklers mit KI-Unterstützung (Claude von Anthro
 | PDF und Fotos: ein Import konnte die Zwischendateien eines gleichzeitig laufenden Imports löschen (der Import scheiterte dann sauber). Jeder Import hat jetzt eine eigene Kennung und räumt nur seine Dateien auf. | niedrig | 1.45.75 |
 
 Auch für diese Befunde gibt es eigene automatische Prüfungen. Den Android-Teil prüfen die Tests nicht direkt; er wird beim Bauen übersetzt und auf dem Gerät getestet.
+
+## Prüfung nach 1.45.75 (Dezember 2026)
+
+Quelle: statische Prüfung des veröffentlichten Quellcodes (Tag v1.45.75, Commit 87fc101) durch eine weitere KI, ergänzt durch die eigene Prüfung mit Claude. Keine unabhängige Prüfung durch Menschen von außen.
+
+| Befund | Schwere | Behoben in |
+|---|---|---|
+| Wurde während des Hinzufügens aus einer Sicherung gesperrt, konnten die entschlüsselten Notizen danach wieder im Arbeitsspeicher landen. Dasselbe Muster gab es beim Speichern einer neuen Notiz mit Bildern und beim Löschen mehrerer Notizen. Diese Vorgänge prüfen jetzt nach jedem Wartepunkt, ob gesperrt wurde, und legen dann nichts zurück. | mittel | 1.45.76 |
+| Wiederherstellen war bei den Bildern nicht atomar: Bei einem Schreibfehler (etwa zu wenig Speicher) war der alte Tresor schon ersetzt und Bilder fehlten. Die Bilder werden jetzt zuerst neben den alten Bestand gelegt; klappt das nicht vollständig, bleibt der bisherige Tresor samt Bildern unverändert. | mittel | 1.45.76 |
+| Beim Wiederherstellen wurde der Sperrzähler erst nach dem Einlesen der Datei gemerkt. Eine Sperre genau in diesem Moment wurde übersehen, und die Wiederherstellung hätte die App danach entsperrt. Der Zähler wird jetzt vor dem ersten Wartepunkt gemerkt und nach jedem Schritt geprüft (Nachprüfung vor dem Push). | niedrig | 1.45.76 |
+| Wurde während des Einlesens einer PDF gesperrt, blieben schon erzeugte Vorschaubilder im Arbeitsspeicher der WebView. Jeder Ausgang räumt jetzt auf. | niedrig | 1.45.76 |
+| Die Beschreibung „spätestens nach zwei Minuten“ für temporäre Dateien war zu absolut: Beendet Android die App vorher, wird erst beim nächsten Start gelöscht. Die Sicherheitsbeschreibung sagt das jetzt so. | Doku | 1.45.76 |
+| Nebenbei: Der Service Worker (nur Browser-Version) holt Aktualisierungen jetzt ohne den HTTP-Speicher des Browsers. | Hinweis | 1.45.76 |
+
+Für die Befunde gibt es eigene automatische Prüfungen, die während der Vorgänge sperren beziehungsweise Schreibfehler des Bildspeichers nachstellen.

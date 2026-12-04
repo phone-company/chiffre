@@ -1,0 +1,1 @@
+Safer on lock: operations still running (adding from a backup, a new note, deleting, reading photos and PDF pages) put nothing decrypted back into memory afterwards. Restoring leaves your current vault untouched if the images do not fully fit, for example when storage is low.

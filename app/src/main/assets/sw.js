@@ -1,6 +1,6 @@
 // Service Worker für Chiffre: macht die App offline nutzbar.
 // Bei jeder Änderung an den Dateien die Versionsnummer hochzählen, damit Geräte die neue Fassung holen.
-const CACHE = "chiffre-v191";
+const CACHE = "chiffre-v192";
 const FILES = ["./", "index.html", "app.js", "argon-worker.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", event => {
@@ -22,7 +22,7 @@ self.addEventListener("fetch", event => {
   event.respondWith(
     caches.open(CACHE).then(async cache => {
       const cached = await cache.match(req, { ignoreSearch: true });
-      const fresh = fetch(req).then(res => {
+      const fresh = fetch(req, { cache: "no-cache" }).then(res => {
         if (res && res.ok) cache.put(req, res.clone());
         return res;
       }).catch(() => cached);

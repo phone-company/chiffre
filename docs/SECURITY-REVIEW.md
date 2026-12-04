@@ -42,3 +42,18 @@ Source: the developer's own review with AI assistance (Claude by Anthropic), plu
 | PDF and photos: one import could delete the temporary files of another import running at the same time (that import then failed cleanly). Each import now has its own ID and only cleans up its own files. | low | 1.45.75 |
 
 These findings have their own automated checks too. The tests do not cover the Android part directly; it is compiled during the build and tested on the device.
+
+## Review after 1.45.75 (December 2026)
+
+Source: static review of the published source code (tag v1.45.75, commit 87fc101) by another AI, together with the developer's own review with Claude. No independent human review.
+
+| Finding | Severity | Fixed in |
+|---|---|---|
+| If the app was locked while adding from a backup, the decrypted notes could end up in memory again afterwards. The same pattern existed when saving a new note with images and when deleting several notes. These operations now check after every waiting point whether the app was locked and then put nothing back. | medium | 1.45.76 |
+| Restoring was not atomic for images: on a write error (for example low storage) the old vault was already replaced and images were missing. The images are now first stored next to the existing ones; if that does not fully succeed, the current vault stays unchanged, images included. | medium | 1.45.76 |
+| Restore captured the lock counter only after reading the backup file. A lock at exactly that moment was missed, and the restore would have unlocked the app afterwards. The counter is now captured before the first await and checked after every step (follow-up review before the push). | low | 1.45.76 |
+| If the app was locked while reading a PDF, previews already created stayed in the WebView's memory. Every exit path now cleans up. | low | 1.45.76 |
+| "Within two minutes at the latest" for temporary files was too absolute: if Android ends the app earlier, they are deleted on the next start. The security design now says so. | docs | 1.45.76 |
+| Also: the service worker (browser version only) now fetches updates without the browser's HTTP cache. | note | 1.45.76 |
+
+These findings have their own automated checks, which lock during the operations or simulate write errors of the image store.
