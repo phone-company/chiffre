@@ -16,6 +16,10 @@ import android.content.SharedPreferences;
 import android.content.UriPermission;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
 import android.graphics.Color;
 import android.graphics.pdf.PdfRenderer;
 import android.graphics.drawable.ColorDrawable;
@@ -57,14 +61,17 @@ import android.window.OnBackInvokedDispatcher;
 import android.window.SplashScreenView;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -161,7 +168,9 @@ public class MainActivity extends Activity {
 
         configureWebView();
         web.loadUrl(START_URL);
-        takeShareIntent(getIntent());
+        if (!takeShareIntent(getIntent())) {
+            takeShareMedia(getIntent());
+        }
         takeOpenIntent(getIntent());
     }
 
@@ -188,26 +197,370 @@ public class MainActivity extends Activity {
         if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return false;
         String type = intent.getType();
         if (type == null || !type.startsWith("text/")) return false;
-        CharSequence body = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
-        String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
-        String text = body == null ? "" : body.toString().trim();
-        if (subject != null && !subject.trim().isEmpty() && !text.contains(subject.trim())) {
-            text = "# " + subject.trim() + (text.isEmpty() ? "" : "\n" + text);
-        }
+        String text = shareText(intent);
         if (text.isEmpty()) return false;
-        if (text.length() > SHARE_MAX) text = text.substring(0, SHARE_MAX);
         pendingShare = text;
         // Nicht noch einmal übernehmen, wenn Android die Activity mit demselben Intent neu aufbaut
         intent.setAction(Intent.ACTION_MAIN);
         return true;
     }
 
+    /*
+     * Geteilte Bilder oder eine geteilte PDF aus einer anderen App. Android erlaubt das Lesen nur, solange der
+     * Teilen-Vorgang läuft, deshalb liest Chiffre sofort: Bilder werden verkleinert, gedreht und ohne Metadaten
+     * (etwa Ort) neu als JPEG kodiert, PDF-Seiten wie beim Anhängen in Bilder umgewandelt. Alles bleibt nur im
+     * Arbeitsspeicher, es entsteht keine Datei. Die Web-App holt die Bilder nach dem Entsperren ab, verschlüsselt
+     * sie und lässt sie danach verwerfen (dropSharedMedia). Holt sie niemand ab, sind sie nach zehn Minuten weg.
+     * Die Grenzen (Dateigröße auch ohne Angabe, Bildpunkte, Summe aller JPEGs) stehen in ShareLimits.
+     */
+    private static final int SHARE_IMG_MAX = 20;
+    private static final int SHARE_IMG_LONG = 2560;
+    private static final long SHARE_KEEP_MS = 10 * 60 * 1000L;
+    private final Object shareLock = new Object();
+    private int shareSeq = 0;
+    private boolean shareBusy = false;
+    private String shareKind = null;   // "img" oder "pdf"
+    private String shareErr = "";
+    private int shareTotal = 0;
+    private int shareBad = 0;
+    private List<byte[]> shareItems = null;
+
+    /** Nur fremde Inhalte: content-Adressen anderer Apps, nie file:// und nie Dateien von Chiffre selbst. */
+    private boolean foreignUri(Uri u) {
+        if (u == null || !"content".equals(u.getScheme())) {
+            return false;
+        }
+        String a = u.getAuthority();
+        return a != null && !a.startsWith(getPackageName());
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean takeShareMedia(Intent intent) {
+        if (intent == null) {
+            return false;
+        }
+        String action = intent.getAction();
+        boolean multi = Intent.ACTION_SEND_MULTIPLE.equals(action);
+        if (!multi && !Intent.ACTION_SEND.equals(action)) {
+            return false;
+        }
+        String type = intent.getType();
+        if (type == null) {
+            return false;
+        }
+        final boolean pdf = "application/pdf".equals(type);
+        if (!pdf && !type.startsWith("image/")) {
+            return false;
+        }
+        final List<Uri> uris = new ArrayList<>();
+        try {
+            if (multi) {
+                ArrayList<Uri> l = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (l != null) {
+                    uris.addAll(l);
+                }
+            } else {
+                Uri u = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (u != null) {
+                    uris.add(u);
+                }
+            }
+        } catch (RuntimeException e) {
+            uris.clear();
+        }
+        if (uris.isEmpty() && intent.getClipData() != null) {
+            ClipData clip = intent.getClipData();
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                uris.add(clip.getItemAt(i).getUri());
+            }
+        }
+        List<Uri> ok = new ArrayList<>();
+        for (Uri u : uris) {
+            if (foreignUri(u)) {
+                ok.add(u);
+            }
+        }
+        // Nicht noch einmal übernehmen, wenn Android die Activity mit demselben Intent neu aufbaut
+        intent.setAction(Intent.ACTION_MAIN);
+        if (ok.isEmpty()) {
+            return false;
+        }
+        // Text, den die andere App mitschickt (Bildunterschrift, Link): kommt wie geteilter Text in die neue Notiz
+        String caption = shareText(intent);
+        if (!caption.isEmpty()) {
+            pendingShare = caption;
+        }
+        final int seq;
+        synchronized (shareLock) {
+            seq = ++shareSeq;
+            shareBusy = true;
+            shareKind = pdf ? "pdf" : "img";
+            shareErr = "";
+            shareTotal = 0;
+            shareBad = 0;
+            shareItems = null;
+        }
+        final List<Uri> src = ok;
+        // Verworfen (dropShare) oder durch ein neues Teilen ersetzt: dann bricht die Arbeit beim nächsten Bild ab
+        final ShareLimits.Cancel cancel = () -> {
+            synchronized (shareLock) {
+                return seq != shareSeq;
+            }
+        };
+        new Thread(() -> {
+            List<byte[]> out = new ArrayList<>();
+            ShareLimits.Budget budget = new ShareLimits.Budget(ShareLimits.MAX_TOTAL_BYTES);
+            String err = "";
+            int total = 0;
+            int bad = 0;
+            try {
+                if (pdf) {
+                    try {
+                        total = pdfToJpegs(src.get(0), out, budget, cancel);
+                    } catch (ShareLimits.Cancelled e) {
+                        throw e;
+                    } catch (PdfLimit | ShareLimits.TooBig e) {
+                        err = e.getMessage();   // "budget": die Seiten ergäben zusammen zu viel
+                    } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                        err = "bad";
+                    }
+                    if (!err.isEmpty()) {
+                        out.clear();
+                    }
+                } else {
+                    total = src.size();
+                    ShareLimits.Images r = ShareLimits.collectImages(src.size(), SHARE_IMG_MAX,
+                            i -> imageToJpeg(src.get(i)), budget, cancel, out);
+                    bad = r.skipped;
+                    if (out.isEmpty()) {
+                        err = r.perm ? "perm" : r.big ? "big" : "bad";
+                    }
+                }
+            } catch (ShareLimits.Cancelled e) {
+                out.clear();
+                return;   // nichts melden: das Teilen gibt es nicht mehr
+            }
+            synchronized (shareLock) {
+                if (seq != shareSeq) {
+                    return;   // inzwischen verworfen oder neu geteilt
+                }
+                shareBusy = false;
+                shareErr = err;
+                shareTotal = total;
+                shareBad = bad;
+                shareItems = out.isEmpty() ? null : out;
+            }
+            runOnUiThread(() -> {
+                if (web != null) {
+                    web.evaluateJavascript("window.chiffreShared && window.chiffreShared();", null);
+                }
+                clipHandler.postDelayed(() -> dropShare(seq), SHARE_KEEP_MS);
+            });
+        }).start();
+        return true;
+    }
+
+    private void dropShare(int seq) {
+        synchronized (shareLock) {
+            if (seq >= 0 && seq != shareSeq) {
+                return;
+            }
+            shareSeq++;
+            shareBusy = false;
+            shareKind = null;
+            shareErr = "";
+            shareTotal = 0;
+            shareBad = 0;
+            shareItems = null;
+        }
+    }
+
+    /**
+     * Ein geteiltes Bild: einmal lesen (höchstens 30 MB, auch ohne Größenangabe), Bildpunkte prüfen, verkleinert
+     * dekodieren, nach der Kamera-Angabe drehen und als JPEG ohne Metadaten neu kodieren.
+     */
+    private byte[] imageToJpeg(Uri u) throws IOException {
+        byte[] data;
+        ParcelFileDescriptor p = getContentResolver().openFileDescriptor(u, "r");
+        if (p == null) {
+            throw new IOException("keine Datei");
+        }
+        try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(p)) {
+            data = ShareLimits.readAll(in, p.getStatSize(), ShareLimits.MAX_SRC_BYTES);
+        }
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
+        int sample = ShareLimits.sampleFor(bounds.outWidth, bounds.outHeight, SHARE_IMG_LONG);
+        if (sample == 0) {
+            throw new IOException("kein Bild");
+        }
+        if (sample < 0) {
+            throw new ShareLimits.TooBig("pixels");   // über 100 Megapixel: gar nicht erst dekodieren
+        }
+        int orient = ExifInterface.ORIENTATION_NORMAL;
+        try {
+            orient = new ExifInterface(new ByteArrayInputStream(data))
+                    .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+        } catch (IOException | RuntimeException e) {
+            // ohne Angabe: so lassen
+        }
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        Bitmap bm = BitmapFactory.decodeByteArray(data, 0, data.length, opts);
+        data = null;   // die gelesene Datei wird nicht mehr gebraucht
+        if (bm == null) {
+            throw new IOException("kein Bild");
+        }
+        try {
+            Matrix m = new Matrix();
+            float scale = SHARE_IMG_LONG / (float) Math.max(bm.getWidth(), bm.getHeight());
+            if (scale < 1f) {
+                m.postScale(scale, scale);
+            }
+            switch (orient) {
+                case ExifInterface.ORIENTATION_FLIP_HORIZONTAL: m.postScale(-1, 1); break;
+                case ExifInterface.ORIENTATION_ROTATE_180: m.postRotate(180); break;
+                case ExifInterface.ORIENTATION_FLIP_VERTICAL: m.postScale(1, -1); break;
+                case ExifInterface.ORIENTATION_TRANSPOSE: m.postRotate(90); m.postScale(-1, 1); break;
+                case ExifInterface.ORIENTATION_ROTATE_90: m.postRotate(90); break;
+                case ExifInterface.ORIENTATION_TRANSVERSE: m.postRotate(-90); m.postScale(-1, 1); break;
+                case ExifInterface.ORIENTATION_ROTATE_270: m.postRotate(270); break;
+                default: break;
+            }
+            if (!m.isIdentity()) {
+                Bitmap r = Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), m, true);
+                if (r != bm) {
+                    bm.recycle();
+                    bm = r;
+                }
+            }
+            if (bm.hasAlpha()) {
+                // JPEG kennt keine Durchsichtigkeit: auf Weiß legen wie beim Anhängen, sonst wird der Hintergrund schwarz
+                Bitmap flat = Bitmap.createBitmap(bm.getWidth(), bm.getHeight(), Bitmap.Config.ARGB_8888);
+                try {
+                    flat.eraseColor(Color.WHITE);
+                    new Canvas(flat).drawBitmap(bm, 0, 0, null);
+                } catch (RuntimeException | OutOfMemoryError e) {
+                    flat.recycle();
+                    throw e;
+                }
+                bm.recycle();
+                bm = flat;
+            }
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            if (!bm.compress(Bitmap.CompressFormat.JPEG, 90, bo)) {
+                throw new IOException("jpeg");
+            }
+            return bo.toByteArray();
+        } finally {
+            bm.recycle();   // auch bei Fehlern: kein Bild bleibt im Speicher hängen
+        }
+    }
+
+    /**
+     * Eine geteilte PDF: dieselben Grenzen wie beim Anhängen, die Seiten als JPEG im Arbeitsspeicher. Ganz oder gar
+     * nicht, auch beim Budget: ergäben die Seiten zusammen mehr als 40 MB, wird die PDF abgelehnt ("budget").
+     */
+    private int pdfToJpegs(Uri src, List<byte[]> out, ShareLimits.Budget budget, ShareLimits.Cancel cancel)
+            throws IOException {
+        ParcelFileDescriptor opened;
+        try {
+            opened = getContentResolver().openFileDescriptor(src, "r");
+        } catch (SecurityException e) {
+            throw new PdfLimit("perm");   // Freigabe der anderen App ist abgelaufen
+        }
+        if (opened == null) {
+            throw new IOException("keine Datei");
+        }
+        try (ParcelFileDescriptor pfd = opened) {
+            long size = pfd.getStatSize();
+            if (size < 0) {
+                throw new PdfLimit("size");
+            }
+            if (size > PDF_MAX_BYTES) {
+                throw new PdfLimit("big");
+            }
+            PdfRenderer opener;
+            try {
+                opener = new PdfRenderer(pfd);
+            } catch (SecurityException e) {
+                throw new PdfLimit("locked");   // mit Passwort geschützt
+            }
+            try (PdfRenderer renderer = opener) {
+                int total = renderer.getPageCount();
+                if (total < 1) {
+                    throw new IOException("leer");
+                }
+                if (total > PDF_MAX_PAGES) {
+                    throw new PdfLimit("pages");
+                }
+                ShareLimits.collectAll(total, i -> pageToJpeg(renderer, i), budget, cancel, out);
+                return total;
+            }
+        }
+    }
+
+    /** Eine PDF-Seite als JPEG im Arbeitsspeicher; das Seitenbild wird auch bei Fehlern freigegeben. */
+    private static byte[] pageToJpeg(PdfRenderer renderer, int i) throws IOException {
+        try (PdfRenderer.Page page = renderer.openPage(i)) {
+            Bitmap bm = renderPage(page);
+            try {
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                if (!bm.compress(Bitmap.CompressFormat.JPEG, 92, bo)) {
+                    throw new IOException("jpeg");
+                }
+                return bo.toByteArray();
+            } finally {
+                bm.recycle();
+            }
+        }
+    }
+
+    /** Eine PDF-Seite als Bild, längste Seite PDF_LONG_SIDE, auf weißem Grund. */
+    private static Bitmap renderPage(PdfRenderer.Page page) {
+        int pw = Math.max(1, page.getWidth()), ph = Math.max(1, page.getHeight());
+        float scale = PDF_LONG_SIDE / (float) Math.max(pw, ph);
+        int w = Math.max(1, Math.round(pw * scale)), h = Math.max(1, Math.round(ph * scale));
+        Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        try {
+            bm.eraseColor(Color.WHITE);
+            page.render(bm, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+        } catch (RuntimeException | OutOfMemoryError e) {
+            bm.recycle();
+            throw e;
+        }
+        return bm;
+    }
+
+    /** Mitgeschickter Text (Betreff als Überschrift, dann der Text), höchstens SHARE_MAX Zeichen, sonst "". */
+    private static String shareText(Intent intent) {
+        CharSequence body = null;
+        String subject = null;
+        try {
+            body = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+        } catch (RuntimeException e) {
+            // fremde Extras, die sich nicht lesen lassen: ohne Text weiter
+        }
+        String text = body == null ? "" : body.toString().trim();
+        if (subject != null && !subject.trim().isEmpty() && !text.contains(subject.trim())) {
+            text = "# " + subject.trim() + (text.isEmpty() ? "" : "\n" + text);
+        }
+        if (text.length() > SHARE_MAX) text = text.substring(0, SHARE_MAX);
+        return text;
+    }
+
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (takeShareIntent(intent) && web != null) {
-            web.evaluateJavascript("window.chiffreShared && window.chiffreShared();", null);
+        if (takeShareIntent(intent)) {
+            if (web != null) {
+                web.evaluateJavascript("window.chiffreShared && window.chiffreShared();", null);
+            }
+        } else {
+            takeShareMedia(intent);   // meldet sich selbst, sobald die Bilder bereitliegen
         }
         if (takeOpenIntent(intent) && web != null) {
             web.evaluateJavascript("window.chiffreOpen && window.chiffreOpen();", null);
@@ -301,6 +654,9 @@ public class MainActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setMediaPlaybackRequiresUserGesture(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        // Die App selbst lässt sich nicht vergrößern; Bilder zoomt die Bildansicht selbst
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -657,6 +1013,40 @@ public class MainActivity extends Activity {
             String s = pendingShare;
             pendingShare = null;
             return s == null ? "" : s;
+        }
+
+        /** Geteilte Bilder oder PDF: "" (nichts), "busy" (wird noch gelesen) oder JSON mit Art, Fehler und Anzahl. */
+        @JavascriptInterface
+        public String sharedMedia() {
+            synchronized (shareLock) {
+                if (shareBusy) {
+                    return "busy";
+                }
+                if (shareKind == null) {
+                    return "";
+                }
+                return "{\"kind\":\"" + shareKind + "\",\"err\":\"" + shareErr + "\",\"total\":" + shareTotal
+                        + ",\"bad\":" + shareBad + ",\"count\":" + (shareItems == null ? 0 : shareItems.size())
+                        + ",\"max\":" + PDF_MAX_PAGES + ",\"mb\":" + (PDF_MAX_BYTES / (1024 * 1024))
+                        + ",\"tmb\":" + (ShareLimits.MAX_TOTAL_BYTES / (1024 * 1024)) + "}";
+            }
+        }
+
+        /** Ein geteiltes Bild als Base64-JPEG, leer, wenn es nicht (mehr) da ist. */
+        @JavascriptInterface
+        public String sharedMediaItem(int i) {
+            synchronized (shareLock) {
+                if (shareBusy || shareItems == null || i < 0 || i >= shareItems.size()) {
+                    return "";
+                }
+                return Base64.encodeToString(shareItems.get(i), Base64.NO_WRAP);
+            }
+        }
+
+        /** Geteilte Bilder verwerfen: nach dem Abholen, beim Löschen des Tresors. */
+        @JavascriptInterface
+        public void dropSharedMedia() {
+            dropShare(-1);
         }
 
         /** Tresor gelöscht: Zeitpunkte, Schlummern und Meldungen räumen. */
@@ -1339,13 +1729,8 @@ public class MainActivity extends Activity {
                     Uri[] pages = new Uri[n];
                     for (int i = 0; i < n; i++) {
                         try (PdfRenderer.Page page = renderer.openPage(i)) {
-                            int pw = Math.max(1, page.getWidth()), ph = Math.max(1, page.getHeight());
-                            float scale = PDF_LONG_SIDE / (float) Math.max(pw, ph);
-                            int w = Math.max(1, Math.round(pw * scale)), h = Math.max(1, Math.round(ph * scale));
-                            Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                            Bitmap bm = renderPage(page);
                             try {
-                                bm.eraseColor(Color.WHITE);
-                                page.render(bm, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
                                 File f = CaptureProvider.pdfPageFile(MainActivity.this, stamp, i);
                                 try (FileOutputStream fo = new FileOutputStream(f)) {
                                     if (!bm.compress(Bitmap.CompressFormat.JPEG, 92, fo)) {

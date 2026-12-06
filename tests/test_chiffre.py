@@ -2,7 +2,7 @@
 Automated checks for Chiffre: the web app in a real Chromium, plus checks of the Android sources.
 
 Start: bash tests/run.sh   (siehe tests/README.md / see tests/README.md)"""
-import json, os, re, sys, tempfile, datetime
+import json, os, re, sys, tempfile, datetime, shutil, subprocess
 from playwright.sync_api import sync_playwright, expect
 
 BASE = "http://127.0.0.1:%s/index.html" % os.environ.get("CHIFFRE_TEST_PORT", "8765")
@@ -2436,7 +2436,7 @@ with sync_playwright() as p:
     inside = lambda panel, sel: pt.evaluate("([p, s]) => !!document.querySelector(p + ' ' + s)", [panel, sel])
     check("Aufräumen: 'Aussehen' enthält Design, Schriftgröße und Sprache", all(inside("#themePanel", s) for s in ("#themeChips", "#fsChips", "#langChips")) and not any(inside("#themePanel", s) for s in ("#viewChips", "#sortChips", "#startChips")))
     check("Aufräumen: 'Notizenliste' enthält Ansicht, Sortierung und Start", all(inside("#listPanel", s) for s in ("#viewChips", "#sortChips", "#startChips")))
-    check("Aufräumen: 'Ans Sichern erinnern' liegt im Bereich Sicherung, direkt unter der letzten Sicherung", inside("#backup", "#bkSel") and not inside("#remindPanel", "#bkSel") and pt.is_visible("#bkSel") and pt.evaluate("document.getElementById('bkLast').nextElementSibling.contains(document.getElementById('bkSel'))"))
+    check("Aufräumen: 'Ans Sichern erinnern' liegt im Bereich Sicherung", inside("#backup", "#bkSel") and not inside("#remindPanel", "#bkSel") and (pt.is_visible("#bkSel") or pt.is_visible("#bkRemind")))
     check("Aufräumen: im Browser erklärt ein Hinweis, dass Meldungen nur die App kann", pt.is_visible("#remindWebNote") and not pt.is_visible("#remindNative"))
     pt.select_option("#bkSel", "28"); close_menu(pt)
     check("Aufräumen: Sicherungs-Erinnerung speichert weiterhin", pt.evaluate("localStorage.getItem('chiffre.backupEvery')") == "28")
@@ -2621,7 +2621,7 @@ with sync_playwright() as p:
     pi2.click("#imgNext"); pi2.wait_for_timeout(400)
     check("Bilder: Pfeil blättert weiter", pi2.inner_text("#imgCount") == "2 / 2" and pi2.evaluate("document.getElementById('imgBig').naturalWidth") == 400, pi2.evaluate("document.getElementById('imgBig').naturalWidth"))
     pi2.click("#imgBig")
-    check("Bilder: Antippen vergrößert", pi2.evaluate("document.getElementById('imgStage').classList.contains('zoom')"))
+    check("Bilder: Antippen vergrößert nicht (nur zwei Finger)", not pi2.evaluate("document.getElementById('imgStage').classList.contains('zoom')"))
     pi2.click("#imgClose")
     check("Bilder: Schließen geht", not pi2.is_visible("#imgSheet") and pi2.evaluate("document.getElementById('imgBig').getAttribute('src')") is None)
     pick(pi2, "#imgNew" if False else ":is(#soonList, #activeList) li.note.open >> text=Bild >> nth=0" if False else ":is(#soonList, #activeList) li.note.open .row button:text-is('Bild')", [wide])
@@ -2946,7 +2946,7 @@ with sync_playwright() as p:
     check("Direkt bearbeiten: Text und Titel stehen im Feld, Speichern ist oben", pdi.locator("li.note.open textarea").input_value().startswith("Direkt eins") and pdi.locator("li.note.open .note-head .btn.primary").inner_text() == "Speichern")
     check("Direkt bearbeiten: Weitere Optionen sind zugeklappt, die Erinnerungschips nicht sichtbar", not pdi.locator("li.note.open details.more").evaluate("e => e.open") and not pdi.locator("li.note.open .chips button", has_text="Morgen früh").is_visible())
     check("Direkt bearbeiten: Adresse im Text bietet auch im Editor 'Link kopieren'", pdi.locator("li.note.open .note-links .btn", has_text="Link kopieren").count() == 1)
-    check("Direkt bearbeiten: das Textfeld nutzt die Seite (mindestens 240px hoch)", pdi.locator("li.note.open textarea").bounding_box()["height"] >= 240)
+    check("Direkt bearbeiten: die Schreibfläche nutzt die Seite (mindestens 240px hoch), das Textfeld selbst ist nur so hoch wie der Text", pdi.locator("li.note.open .ta-wrap").bounding_box()["height"] >= 240 and pdi.locator("li.note.open textarea").bounding_box()["height"] < pdi.locator("li.note.open .ta-wrap").bounding_box()["height"])
     pdi.locator("li.note.open textarea").fill("Direkt eins neu")
     pdi.locator("li.note.open .note-head .btn.primary").click(); pdi.wait_for_timeout(250)
     check("Direkt bearbeiten: Speichern in der Kopfleiste speichert und schließt", pdi.locator("li.note.open").count() == 0 and pdi.evaluate("notes.find(n => n.id === 'd1').text") == "Direkt eins neu")
@@ -3517,10 +3517,46 @@ with sync_playwright() as p:
     check("Einstellungen: 'Erweiterte Funktionen' ist ein Schalter ganz oben, nicht mehr unter 'Aussehen'", psm.evaluate("(() => { const c = document.querySelector('#menuSheet .setcard'); return c.classList.contains('modecard') && !!c.querySelector('#advToggle') && !document.querySelector('#themePanel #advToggle, #modeChips'); })()"))
     check("Einstellungen: der Bereich in 'Sicherheit' heißt in Erweitert 'Notfall' (in Einfach 'Weitere Sicherheitsoptionen'), 'Erweitert' ist nur noch der Funktionsumfang", psm.evaluate("document.querySelector('#advMore > summary').textContent.includes('Notfall') && !document.querySelector('#advMore > summary').textContent.includes('Erweitert')"))
     check("Einstellung: 'Erweitert' wird gemerkt und der Schalter steht an", psm.evaluate("advMode()") is True and psm.evaluate("document.getElementById('advToggle').checked") is True)
-    psm.evaluate("refreshThemeButtons(); document.getElementById('menuSheet').hidden = false"); psm.locator("label[for=advToggle]").click(); psm.wait_for_timeout(150)
+    psm.evaluate("refreshThemeButtons(); document.getElementById('menuSheet').hidden = false"); psm.click("#modeSimple"); psm.wait_for_timeout(150)
     check("Schalter 'Erweiterte Funktionen': aus schaltet auf Einfach", psm.evaluate("advMode()") is False and psm.evaluate("localStorage.getItem('chiffre.mode')") == "simple")
-    psm.locator("label[for=advToggle]").click(); psm.wait_for_timeout(150)
-    check("Schalter 'Erweiterte Funktionen': an schaltet zurück", psm.evaluate("advMode()") is True)
+    psm.click("#modeAdv"); psm.wait_for_timeout(500)
+    ak_ = psm.evaluate("(() => { const p = document.querySelector('.act-panel'); const r = p ? p.getBoundingClientRect() : null; return [advMode(), !!p, !!document.querySelector('.act-panel #advAskOk'), !document.querySelector('.act-panel .act-done'), r ? Math.round(innerHeight - r.bottom) : -1, document.getElementById('modeAdv').getAttribute('aria-checked')]; })()")
+    check("Schalter 'Erweiterte Funktionen': einschalten fragt erst in einem Fenster von unten nach, ohne umzuschalten", ak_[0] is False and ak_[1] and ak_[2] and ak_[3] and ak_[4] <= 2 and ak_[5] == "false", ak_)
+    psm.click("#advAskNo"); psm.wait_for_timeout(500)
+    check("Schalter 'Erweiterte Funktionen': Abbrechen bleibt bei Einfach", psm.evaluate("[advMode(), !document.querySelector('.act-panel'), !document.getElementById('menuSheet').hidden]") == [False, True, True])
+    psm.click("#modeAdv"); psm.wait_for_timeout(500); psm.click("#advAskOk"); psm.wait_for_timeout(500)
+    check("Schalter 'Erweiterte Funktionen': an schaltet nach der Bestätigung zurück", psm.evaluate("advMode()") is True and psm.evaluate("document.getElementById('advToggle').checked") is True)
+    check("Schalter 'Erweiterte Funktionen': der Hinweis zeigt den Rückweg", "Zurück zu Einfach" in psm.inner_text("#advNote"), psm.inner_text("#advNote"))
+    vis_ = "(() => { document.getElementById('themePanel').open = true; const v = id => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0; }; return [v('themeChips'), v('fsChips'), v('langChips'), v('oledRow'), v('paletteRow')]; })()"
+    av_ = psm.evaluate(vis_)
+    psm.click("#modeSimple"); psm.wait_for_timeout(200)
+    sv_ = psm.evaluate(vis_)
+    psm.evaluate("setAdvMode('advanced'); refreshAdvNote(); document.getElementById('themePanel').open = false")
+    check("Aussehen: in Einfach nur Design, Schriftgröße und Sprache; Echtes Schwarz und Farbschema erst in Erweitert", sv_ == [True, True, True, False, False] and av_ == [True, True, True, True, True], [sv_, av_])
+    lv_ = "(() => { document.getElementById('listPanel').open = true; const v = e => !!e && e.getClientRects().length > 0; const row = id => document.getElementById(id).closest('#listPanel > div'); return [v(row('viewChips')), v(row('startChips')), v(document.getElementById('symRow')), v(row('tapChips')), v(row('ckChips')), v(document.getElementById('sortRow'))]; })()"
+    la_ = psm.evaluate(lv_)
+    psm.evaluate("setAdvMode('simple'); refreshAdvNote()"); psm.wait_for_timeout(100)
+    ls_ = psm.evaluate(lv_)
+    psm.evaluate("setAdvMode('advanced'); refreshAdvNote(); document.getElementById('listPanel').open = false")
+    check("Notizenliste: in Einfach nur Ansicht und Beim Öffnen zeigen; Symbole, Antippen, Checklisten und Sortieren erst in Erweitert", ls_ == [True, True, False, False, False, False] and la_[:2] == [True, True] and la_[3:5] == [True, True], [ls_, la_])
+    rv_ = "(() => { document.getElementById('remindPanel').open = true; ['remindNative', 'alarmWrap', 'morningWrap', 'morningOpts', 'remindSound', 'remindTest'].forEach(id => document.getElementById(id).hidden = false); const v = e => !!e && e.getClientRects().length > 0, g = id => document.getElementById(id); return [v(g('remindToggle')), v(g('alarmToggle')), v(g('morningToggle')), v(g('morningTime')), v(g('morningDays')), v(g('warnSel')), v(g('remindNext')), v(g('remindTest')), v(g('remindSound'))]; })()"
+    psm.evaluate("setAdvMode('simple'); refreshAdvNote()"); rs_ = psm.evaluate(rv_)
+    psm.evaluate("setAdvMode('advanced'); refreshAdvNote()"); ra_ = psm.evaluate(rv_)
+    psm.evaluate("document.getElementById('remindPanel').open = false")
+    check("Benachrichtigungen: in Einfach nur die drei Schalter und die Uhrzeit des Morgen-Überblicks, der Rest erst in Erweitert", rs_ == [True, True, True, True, False, False, False, False, False] and ra_[:6] == [True] * 6 and ra_[7:] == [True, True], [rs_, ra_])
+    aa_ = psm.evaluate("""(() => { lsSet('chiffre.wipeAfter', 10); setAdvMode('simple'); refreshAdvNote(); document.getElementById('secPanel').open = true;
+      const e = document.getElementById('advActive'), s = [e.getClientRects().length > 0, e.textContent];
+      setAdvMode('advanced'); refreshAdvNote(); const a = e.getClientRects().length > 0;
+      lsSet('chiffre.wipeAfter', 0); refreshWipeNote(); const off = e.hidden; document.getElementById('secPanel').open = false; return [s[0], s[1], a, off]; })()""")
+    check("Sicherheit: in Einfach steht sichtbar, wenn Löschen nach Fehlversuchen an ist (nur in Erweitert änderbar)", aa_[0] is True and "10 Fehlversuchen" in aa_[1] and "Erweitert" in aa_[1] and aa_[2] is False and aa_[3] is True, aa_)
+    bv_ = "(() => { document.getElementById('backup').open = true; const v = id => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0; }; return [v('bkShort'), v('bkLead'), v('expDownload'), v('bkRemind'), v('bkSel'), v('impMore')]; })()"
+    psm.evaluate("setAdvMode('simple'); refreshAdvNote()"); bs_ = psm.evaluate(bv_)
+    psm.evaluate("document.getElementById('bkRemind').click()"); off_ = psm.evaluate("backupEveryDays()")
+    psm.evaluate("document.getElementById('bkRemind').click()"); on_ = psm.evaluate("[backupEveryDays(), document.getElementById('bkRemindLbl').textContent]")
+    psm.evaluate("setAdvMode('advanced'); refreshAdvNote()"); ba_ = psm.evaluate(bv_)
+    psm.evaluate("document.getElementById('backup').open = false")
+    check("Sicherung: in Einfach kurzer Satz, Sichern, Hinzufügen und ein Erinnern-Schalter; langer Text und Abstand erst in Erweitert", bs_ == [True, False, True, True, False, True] and ba_ == [False, True, True, False, True, True], [bs_, ba_])
+    check("Sicherung: der Erinnern-Schalter schaltet aus und wieder auf alle 4 Wochen", off_ == 0 and on_[0] == 28 and "4 Wochen" in on_[1], [off_, on_])
     psm.evaluate("document.getElementById('menuSheet').hidden = true")
     psm.locator("li[data-id='s1'] .note-main").dispatch_event("contextmenu"); psm.wait_for_timeout(700)
     psm.evaluate("(() => { const e = document.querySelector('li.note.open textarea'); e.focus(); e.setSelectionRange(5, 5); e.dispatchEvent(new Event('click')); })()"); psm.wait_for_timeout(300)
@@ -4366,13 +4402,25 @@ with sync_playwright() as p:
     unlock(pcd); pcd.wait_for_selector("#appView:not([hidden])", state="attached"); pcd.wait_for_timeout(700)
     # Einfach
     pcd.evaluate("setAdvMode('simple')")
-    check("Code: im Modus Einfach ist der Bereich versteckt", pcd.evaluate("document.getElementById('codePanel').hidden") and pcd.evaluate("localStorage.getItem('chiffre.bioCode')") == "1")
+    pcd.evaluate("document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true)"); pcd.wait_for_timeout(300)
+    cs_ = pcd.evaluate("""(() => { const vis = id => { const e = document.getElementById(id); return !!e && !e.hidden && e.getClientRects().length > 0; };
+      return { panel: vis('codePanel'), pw: vis('codePw'), off: vis('codeOff'), neu: vis('codeNew'), neu2: vis('codeNew2'), go: vis('codeGo'), dz: vis('dzWrap'), lead: document.getElementById('codeLead').textContent, pwsel: vis('pwWrap'), lvl: getComputedStyle(document.getElementById('bioLevel')).display, bio: vis('bioOff'), lock: vis('lockSel') }; })()""")
+    check("Code: in Einfach bleibt ein eingeschalteter Code sichtbar, nur zum Ausschalten (Ändern und Zerstörungscode nur in Erweitert)",
+          cs_["panel"] and cs_["pw"] and cs_["off"] and not cs_["neu"] and not cs_["neu2"] and not cs_["go"] and not cs_["dz"] and "auch in Einfach" in cs_["lead"] and pcd.evaluate("localStorage.getItem('chiffre.bioCode')") == "1", cs_)
+    pcd.fill("#codePw", PW); pcd.press("#codePw", "Enter"); pcd.wait_for_timeout(800)
+    check("Code: in Einfach richtet Enter im Passwortfeld nichts ein und schaltet nichts aus", pcd.evaluate("localStorage.getItem('chiffre.bioCode')") == "1" and pcd.evaluate("document.getElementById('codeSetMsg').textContent") == "", pcd.evaluate("document.getElementById('codeSetMsg').textContent"))
+    check("Sicherheit in Einfach: Sperre und Fingerabdruck bleiben, „Passwort trotzdem abfragen“ und die Schlüsselspeicher-Zeile nur in Erweitert", cs_["lock"] and cs_["bio"] and not cs_["pwsel"] and cs_["lvl"] == "none", cs_)
+    pcd.fill("#codePw", "")
+    pcd.evaluate("document.getElementById('menuSheet').hidden = true")
     pcd.evaluate("lock()"); pcd.wait_for_timeout(500)
     pcd.evaluate("window.ChiffreNative.unlockBiometric()"); pcd.wait_for_timeout(600)
     check("Code: im Modus Einfach läuft die Code-Abfrage trotzdem weiter", not pcd.evaluate("document.getElementById('codeBox').hidden"))
     pcd.fill("#codeIn", "4827"); pcd.click("#codeOk"); pcd.wait_for_selector("#appView:not([hidden])", state="attached", timeout=8000); pcd.wait_for_timeout(500)
     pcd.evaluate("setAdvMode('advanced')")
     check("Code: zurück in Erweitert ist der Bereich wieder da", not pcd.evaluate("document.getElementById('codePanel').hidden"))
+    pcd.evaluate("document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true)"); pcd.wait_for_timeout(300)
+    check("Sicherheit in Erweitert: Code ändern und „Passwort trotzdem abfragen“ sind da", pcd.is_visible("#codeNew") and pcd.is_visible("#codeGo") and pcd.is_visible("#pwWrap") and pcd.input_value("#pwSel") == "28")
+    pcd.evaluate("document.getElementById('menuSheet').hidden = true")
     # Code ändern
     code_setup(pcd, PW, "5938", "5938")
     pcd.evaluate("lock()"); pcd.wait_for_timeout(500)
@@ -4516,7 +4564,7 @@ with sync_playwright() as p:
     cm.close()
     # --- Modus Einfach: versteckt, wirkt aber weiter
     cm, pm = dz_ctx(adv=False)
-    check("Zerstörungscode: im Modus Einfach ist der Bereich versteckt", pm.evaluate("document.getElementById('codePanel').hidden") and pm.evaluate("localStorage.getItem('chiffre.duress')") is not None)
+    check("Zerstörungscode: im Modus Einfach ist der Bereich versteckt, ein Hinweis nennt ihn", pm.evaluate("document.getElementById('dzWrap').hidden") and pm.evaluate("localStorage.getItem('chiffre.duress')") is not None and "Zerstörungscode" in pm.evaluate("document.getElementById('advActive').textContent") and not pm.evaluate("document.getElementById('advActive').hidden"))
     pm.evaluate("lock()"); pm.wait_for_timeout(500)
     pm.evaluate("window.ChiffreNative.unlockBiometric()"); pm.wait_for_timeout(600)
     pm.fill("#codeIn", "7391"); pm.click("#codeOk"); pm.wait_for_timeout(3500)
@@ -5368,6 +5416,12 @@ with sync_playwright() as p:
     check("Ohne Passwort: beim Einrichten gibt es 'Ohne Passwort starten' (nur in der App)", pn.is_visible("#nlStart"))
     pn.click("#nlStart"); nwait()
     check("Ohne Passwort: Tresor angelegt, App offen, Zufallspasswort im Schlüsselspeicher", pn.evaluate("noLock() && !!key && (window.__ks.vault || '').length >= 40"))
+    nlt_ = "(() => { const g = document.getElementById('grpNoLock'); g.open = true; const ps = [...g.querySelectorAll('section.sub.first p')]; const vis = e => e.getClientRects().length > 0; const honest = ps.find(p => p.textContent.includes('entsperrtes Handy')); const tech = ps.filter(p => p.classList.contains('adv-only')); return [!!honest && vis(honest), tech.length, tech.filter(vis).length]; })()"
+    pn.evaluate("document.getElementById('menuSheet').hidden = false; setAdvMode('simple')")
+    ns_ = pn.evaluate(nlt_)
+    pn.evaluate("setAdvMode('advanced')"); na_ = pn.evaluate(nlt_)
+    pn.evaluate("setAdvMode('simple'); document.getElementById('menuSheet').hidden = true")
+    check("Ohne Passwort: in Einfach steht kurz und ehrlich, dass das entsperrte Handy die Notizen zeigt; Technik erst in Erweitert", ns_[0] is True and ns_[2] == 0 and na_[0] is True and na_[1] == 3, [ns_, na_])
     check("Ohne Passwort: kein Sperrknopf, kein 'Tresor sperren'", pn.evaluate("document.getElementById('lockBtn').hidden"))
     pn.evaluate("window.chiffreLock()"); pn.wait_for_timeout(300)
     check("Ohne Passwort: Verlassen der App sperrt nicht", pn.evaluate("!!key"))
@@ -5377,9 +5431,18 @@ with sync_playwright() as p:
     pn.evaluate("openMenu(); document.querySelectorAll('#menuSheet details').forEach(d => d.open = true)"); pn.wait_for_timeout(300)
     vis = lambda i: pn.evaluate("(() => { const e = document.getElementById('" + i + "'); return !!e && e.getClientRects().length > 0; })()")
     check("Ohne Passwort: Sicherheit zeigt nur 'Ohne Passwort', Fingerabdruck, Passwort und Notfall sind weg", vis("grpNoLock") and not vis("grpUnlock") and not vis("grpPw") and not vis("advPanel"))
+    pre_ = pn.evaluate("advMode() ? null : document.getElementById('bkPwBox').hidden")
+    check("Ohne Passwort: vor dem ersten Sichern erklärt die Sicherung, dass dabei ein Sicherungspasswort festgelegt wird", "Beim ersten Sichern" in pn.evaluate("document.getElementById('bkShort').textContent"), pn.evaluate("document.getElementById('bkShort').textContent"))
     pn.evaluate("onExportCopy()"); pn.wait_for_timeout(300)
     check("Ohne Passwort: Sicherung erst nach Festlegen eines Sicherungspassworts", "Sicherungspasswort" in pn.evaluate("document.getElementById('toast').textContent"))
+    check("Ohne Passwort: in Einfach erscheinen die Passwortfelder erst beim Sichern", pre_ in (None, True) and pn.evaluate("!document.getElementById('bkPwBox').hidden"), pre_)
+    ask_ = pn.evaluate("(() => { const was = bkPwAsk; document.getElementById('menuSheet').hidden = false; closeMenu(); return [!!was, bkPwAsk]; })()")
+    pn.wait_for_timeout(700); pn.evaluate("openMenu(); document.getElementById('backup').open = true; onExportCopy()"); pn.wait_for_timeout(500)
+    check("Ohne Passwort: Schließen der Einstellungen beendet die Rückfrage, später startet kein Sichern von selbst", ask_ == [True, False], ask_)
     pn.fill("#bkPw1", "sicheres-backup-wort-42"); pn.fill("#bkPw2", "sicheres-backup-wort-42"); pn.click("#bkPwGo"); pn.wait_for_timeout(300)
+    check("Ohne Passwort: danach steht dort, dass die Sicherung mit dem Sicherungspasswort verschlüsselt ist", "mit deinem Sicherungspasswort verschlüsselt" in pn.evaluate("document.getElementById('bkShort').textContent"))
+    ch_ = pn.evaluate("(() => { const g = id => document.getElementById(id); const r = [g('bkPwForm').hidden, !g('bkPwBox').hidden && g('bkPwEdit').getClientRects().length > 0]; g('bkPwEdit').click(); r.push(!g('bkPwForm').hidden, g('bkPw1Lbl').textContent, g('bkPwGo').textContent, !g('bkPwCancel').hidden); g('bkPwCancel').click(); r.push(g('bkPwForm').hidden); return r; })()")
+    check("Ohne Passwort: mit festgelegtem Sicherungspasswort bleibt das Formular zu, „ändern“ öffnet es (auch in Einfach), Abbrechen schließt es", ch_ == [True, True, True, "Neues Sicherungspasswort", "Sicherungspasswort ändern", True, True], ch_)
     vx = pn.evaluate("(async () => JSON.stringify(await exportVault(true)))()")
     check("Ohne Passwort: Sicherung lässt sich mit dem Sicherungspasswort öffnen", pn.evaluate("(async v => { try { return (await openBackup(JSON.parse(v), 'sicheres-backup-wort-42')).notes.length; } catch (e) { return -1; } })", vx) == 1)
     check("Ohne Passwort: Sicherung ist nicht mit dem Zufallspasswort verschlüsselt", pn.evaluate("(async v => { try { await openBackup(JSON.parse(v), window.__ks.vault); return false; } catch (e) { return true; } })", vx))
@@ -5625,8 +5688,42 @@ with sync_playwright() as p:
     vidle()
     check("Bildansicht: die Pfeile blättern weiter, mit Bewegung", pp.evaluate("iv.i") == 1 and pp.evaluate("!!document.getElementById('imgBig').getAttribute('src')"), pp.evaluate("[iv.i, iv.busy, iv.swiped ? Date.now() - iv.swiped : -1, document.getElementById('imgStage').className, document.getElementById('imgBig').style.transform, reducedMotion()]"))
     pp.wait_for_timeout(500); pp.click("#imgBig"); pp.wait_for_timeout(200)
-    check("Bildansicht: Antippen zoomt weiterhin", pp.evaluate("document.getElementById('imgStage').classList.contains('zoom')"))
-    pp.click("#imgBig"); pp.wait_for_timeout(200)
+    check("Bildansicht: Antippen verschiebt und vergrößert nichts", not pp.evaluate("document.getElementById('imgStage').classList.contains('zoom')") and pp.evaluate("iv.i") == 1)
+    pp.evaluate("document.getElementById('imgStage').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 99, isPrimary: false, bubbles: true, clientX: 10, clientY: 10 }))")   # Finger, dessen Ende woanders lag
+    vidle(); vswipe(sb_["x"] + sb_["width"] * 0.8, sb_["x"] + sb_["width"] * 0.2)
+    check("Bildansicht: ein vergessener Finger blockiert das Blättern nicht", pp.evaluate("iv.i") == 2, pp.evaluate("iv.i"))
+    pz_ = pp.evaluate("""async () => {
+      const st = document.getElementById('imgStage'), r = st.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, out = {};
+      const P = (type, id, x, y, prim) => st.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: !!prim, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+      const i0 = iv.i;
+      P('pointerdown', 11, cx - 40, cy, true); P('pointerdown', 12, cx + 40, cy);
+      for (let k = 1; k <= 5; k++) { P('pointermove', 11, cx - 40 - k * 16, cy, true); P('pointermove', 12, cx + 40 + k * 16, cy); }
+      P('pointerup', 12, cx + 120, cy); P('pointerup', 11, cx - 120, cy, true);
+      out.s = Math.round(iv.z.s * 10) / 10; out.tf = document.getElementById('imgBig').style.transform; out.pz = st.classList.contains('pz');
+      // ein Finger verschiebt jetzt den Ausschnitt statt zu blättern
+      P('pointerdown', 13, cx, cy, true); for (let k = 1; k <= 5; k++) P('pointermove', 13, cx - k * 40, cy, true); P('pointerup', 13, cx - 200, cy, true);
+      await new Promise(r => setTimeout(r, 400));
+      out.panned = iv.z.x < 0; out.samePage = iv.i === i0;
+      // weit über den Rand gezogen: bleibt am Rand stehen
+      const f = ivFit(); out.clamped = Math.abs(iv.z.x) <= Math.max(0, (f.w * iv.z.s - f.W) / 2) + 0.5;
+      // Pfeil blättert und setzt den Zoom zurück
+      document.getElementById('imgNext').click(); await new Promise(r => setTimeout(r, 700));
+      out.reset = iv.z.s === 1 && document.getElementById('imgBig').style.transform === '' && !st.classList.contains('pz');
+      out.mvp = document.querySelector('meta[name=viewport]').content;
+      return out;
+    }""")
+    check("Bildansicht: zwei Finger vergrößern nur das Bild", pz_["s"] > 1.5 and "scale(" in pz_["tf"] and pz_["pz"] is True, pz_)
+    check("Bildansicht: vergrößert verschiebt ein Finger den Ausschnitt und blättert nicht", pz_["panned"] is True and pz_["samePage"] is True, pz_)
+    check("Bildansicht: am Rand bleibt das vergrößerte Bild stehen", pz_["clamped"] is True, pz_)
+    check("Bildansicht: beim Blättern geht es zurück auf Originalgröße", pz_["reset"] is True, pz_)
+    check("Ansicht: die App selbst lässt sich nicht vergrößern", "user-scalable=no" in pz_["mvp"] and "maximum-scale=1" in pz_["mvp"], pz_["mvp"])
+    vs0_ = pp.viewport_size
+    pp.evaluate("iv.z = { s: 3, x: 99999, y: 0 }; ivZoomApply();")
+    x1_ = pp.evaluate("iv.z.x")
+    pp.set_viewport_size({"width": max(320, vs0_["width"] - 120), "height": vs0_["height"]}); pp.wait_for_timeout(400)
+    rz_ = pp.evaluate("(() => { const f = ivFit(); return [iv.z.x, Math.max(0, (f.w * iv.z.s - f.W) / 2)]; })()")
+    pp.set_viewport_size(vs0_); pp.wait_for_timeout(300); pp.evaluate("ivZoomReset()")
+    check("Bildansicht: nach dem Drehen passt sich der vergrößerte Ausschnitt an den Rand an", rz_[0] <= rz_[1] + 0.5 and rz_[0] < x1_, [x1_, rz_])
     pp.evaluate("closeViewer && closeViewer()"); pp.wait_for_timeout(600)
     check("Bildansicht: Schließen gibt die vorgeladenen Seiten frei", pp.evaluate("iv.pre.size") == 0 and pp.evaluate("iv.url") == "")
     check("Bildansicht: nach dem Schließen ist die Vorschau wieder voll sichtbar", pp.evaluate("[...document.querySelectorAll('img.th[data-imgids]')].every(x => { const t = x.closest('.pdfst') || x; return getComputedStyle(t).opacity === '1' && t.getAnimations().length === 0; })") and pp.evaluate("document.getElementById('imgSheet').hidden"))
@@ -5800,6 +5897,288 @@ with sync_playwright() as p:
     pl_ = pq2.evaluate("[window.__made.length, window.__made.every(u => window.__revoked.has(u)), (window.__cleared || []).length, key === null, newImgs.length]")
     check("PDF: wird beim Einlesen gesperrt, sind alle schon erzeugten Vorschaubilder freigegeben und die Zwischendateien gelöscht", pl_[0] >= 1 and pl_[1] is True and pl_[2] >= 1 and pl_[3] is True and pl_[4] == 0, pl_)
     cpl.close()
+    # Teilen aus anderen Apps (1.45.77): Bilder und PDFs liegen bis zum Entsperren nur im Arbeitsspeicher von Android
+    csh = browser.new_context(viewport={"width": 400, "height": 850}, locale="de-DE")
+    csh.add_init_script("""window.__sh = { info: '', items: [], drops: 0 };
+      window.ChiffreNative = { setBars() {}, pdfSupported() { return true; },
+        sharedMedia() { return window.__sh.info; },
+        sharedMediaItem(i) { return window.__sh.items[i] || ''; },
+        dropSharedMedia() { window.__sh.drops++; window.__sh.info = ''; window.__sh.items = []; } };""")
+    psh = csh.new_page(); psh.goto(BASE)
+    psh.fill("#pw", PW); psh.fill("#pw2", PW); psh.click("#lockSubmit"); psh.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000)
+    psh.evaluate("""async () => {
+      const jpg = async (c) => { const cv = document.createElement('canvas'); cv.width = 60; cv.height = 40; const x = cv.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 60, 40);
+        const b = new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/jpeg'))).arrayBuffer()); let s = ''; for (const v of b) s += String.fromCharCode(v); return btoa(s); };
+      window.__jpgs = [await jpg('#c00'), await jpg('#0c0'), await jpg('#00c')];
+      window.__setShare = (kind, n, extra) => { window.__sh.items = window.__jpgs.slice(0, n); window.__sh.info = JSON.stringify(Object.assign({ kind, err: '', total: n, bad: 0, count: n, max: 20, mb: 30 }, extra || {})); };
+    }""")
+    def share_wait(js):
+        psh.evaluate(js); psh.wait_for_timeout(1500)
+    # 1. zwei Bilder, App entsperrt
+    share_wait("window.__setShare('img', 2); window.chiffreShared();")
+    sh1_ = psh.evaluate("[curPage, newImgs.length, newImgs.every(x => x.pending && !x.g), window.__sh.drops, window.__sh.info === '']")
+    check("Teilen: zwei geteilte Bilder hängen an der neuen Notiz, Android verwirft seine Kopie", sh1_[0] == "write" and sh1_[1] == 2 and sh1_[2] is True and sh1_[3] >= 1 and sh1_[4] is True, sh1_)
+    check("Teilen: Hinweis, dass es zum Speichern bereitsteht", "Geteilt" in psh.inner_text("#toast"), psh.inner_text("#toast"))
+    psh.evaluate("newImgs.length = 0; refreshNewDraw();")
+    # 2. PDF mit drei Seiten: ein Stapel
+    share_wait("window.__setShare('pdf', 3); window.chiffreShared();")
+    sh2_ = psh.evaluate("[newImgs.length, new Set(newImgs.map(x => x.g)).size, newImgs.every(x => !!x.g)]")
+    check("Teilen: eine geteilte PDF kommt als ein Dokument mit allen Seiten an", sh2_ == [3, 1, True], sh2_)
+    psh.evaluate("newImgs.length = 0; refreshNewDraw();")
+    # 3. PDF zu viele Seiten: Meldung, nichts übernommen
+    share_wait("window.__sh.items = []; window.__sh.info = JSON.stringify({ kind: 'pdf', err: 'pages', total: 25, bad: 0, count: 0, max: 20, mb: 30 }); window.chiffreShared();")
+    sh3_ = [psh.evaluate("newImgs.length"), psh.inner_text("#toast"), psh.evaluate("window.__sh.info")]
+    check("Teilen: zu lange PDF wird mit der Seitenzahl abgelehnt und nichts übernommen", sh3_[0] == 0 and "25 Seiten" in sh3_[1] and sh3_[2] == "", sh3_)
+    # 4. Freigabe abgelaufen
+    share_wait("window.__sh.items = []; window.__sh.info = JSON.stringify({ kind: 'img', err: 'perm', total: 1, bad: 1, count: 0, max: 20, mb: 30 }); window.chiffreShared();")
+    check("Teilen: abgelaufene Freigabe meldet „noch einmal teilen“", "noch einmal teilen" in psh.inner_text("#toast"), psh.inner_text("#toast"))
+    # 5. noch beim Lesen: erst nichts, dann nach der Meldung von Android
+    share_wait("window.__sh.info = 'busy'; window.chiffreShared();")
+    sh5a_ = psh.evaluate("newImgs.length")
+    share_wait("window.__setShare('img', 1); window.chiffreShared();")
+    check("Teilen: solange Android noch liest, passiert nichts, danach kommt das Bild an", sh5a_ == 0 and psh.evaluate("newImgs.length") == 1, [sh5a_, psh.evaluate("newImgs.length")])
+    psh.evaluate("newImgs.length = 0; refreshNewDraw();")
+    # 6. gesperrt: nichts wird abgeholt, erst nach dem Entsperren
+    psh.evaluate("lock()"); psh.wait_for_timeout(300)
+    share_wait("window.__setShare('img', 2); window.chiffreShared();")
+    sh6a_ = psh.evaluate("[window.__sh.info !== '', newImgs.length]")
+    psh.fill("#pw", PW); psh.click("#lockSubmit"); psh.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); psh.wait_for_timeout(1500)
+    sh6b_ = psh.evaluate("[curPage, newImgs.length, window.__sh.info === '']")
+    check("Teilen: im gesperrten Zustand wird nichts abgeholt, nach dem Entsperren hängen die Bilder an", sh6a_ == [True, 0] and sh6b_ == ["write", 2, True], [sh6a_, sh6b_])
+    # 7. gespeichert wird verschlüsselt, wie beim normalen Anhängen
+    psh.evaluate("async () => { document.getElementById('composer').value = 'Geteilte Bilder'; await addNoteNow(); }"); psh.wait_for_timeout(1500)
+    sh7_ = psh.evaluate("""async () => { const n = notes.find(x => x.text.startsWith('Geteilte Bilder')); if (!n) return null;
+      const rec = await imgGet(n.img[0]); return [n.img.length, !!rec && !!rec.f && !!rec.f.iv, (await openImg(key, n.img[0], 'f', rec.f)).length > 0]; }""")
+    check("Teilen: beim Speichern liegen die geteilten Bilder verschlüsselt im Bildspeicher", sh7_ is not None and sh7_[0] == 2 and sh7_[2] is True, sh7_)
+    sh7b_ = psh.evaluate("(() => { const n = notes.find(x => x.text.startsWith('Geteilte Bilder')); return n ? n.img.map(id => warm.has(id)) : null; })()")
+    check("Teilen: gerade gespeicherte Bilder sind für das erste Öffnen schon vorbereitet", sh7b_ == [True, True], sh7b_)
+    # 8. Tresor löschen verwirft wartende geteilte Bilder
+    psh.evaluate("window.__setShare('img', 1); window.__sh.drops = 0; wipingNow = true; try { wipeVault(); } finally { wipingNow = false; }")
+    check("Teilen: Tresor löschen verwirft geteilte Bilder, die noch warten", psh.evaluate("[window.__sh.drops >= 1, window.__sh.info === '']") == [True, True], psh.evaluate("[window.__sh.drops, window.__sh.info]"))
+    # 9. Grenzen beim Teilen (1.45.81): Meldungen, und am bestehenden Tresor ändert sich nichts
+    psh.evaluate("lock()"); psh.wait_for_timeout(300)
+    psh.fill("#pw", PW); psh.fill("#pw2", PW); psh.click("#lockSubmit"); psh.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); psh.wait_for_timeout(800)
+    psh.evaluate("""async () => { document.getElementById('composer').value = 'Bestand vor den Grenzen'; await addNoteNow();
+      window.__sh.info = JSON.stringify({ kind: 'img', err: '', total: 1, bad: 0, count: 1, max: 20, mb: 30 }); window.__sh.items = [window.__jpgs[2]]; window.chiffreShared(); }""")
+    psh.wait_for_timeout(1500)
+    psh.evaluate("async () => { document.getElementById('composer').value = 'Bestand mit Bild'; await addNoteNow(); }"); psh.wait_for_timeout(1500)
+    snap_js = """async () => { const ser = (k, v) => v instanceof ArrayBuffer ? Array.from(new Uint8Array(v)).join(',') : (ArrayBuffer.isView(v) ? Array.from(v).join(',') : v);
+      const out = {}; for (const n of notes) { const imgs = []; for (const id of (n.img || [])) { const r = await imgGet(id); imgs.push(r ? JSON.stringify(r, ser) : null); } out[n.id] = [JSON.stringify(n), imgs.join('|')]; }
+      return { notes: out }; }"""
+    snap0 = psh.evaluate(snap_js)
+    share_wait("window.__sh.items = []; window.__sh.info = JSON.stringify({ kind: 'pdf', err: 'budget', total: 20, bad: 0, count: 0, max: 20, mb: 30, tmb: 40 }); window.chiffreShared();")
+    sh9_ = [psh.evaluate("newImgs.length"), psh.inner_text("#toast"), psh.evaluate("window.__sh.info")]
+    check("Teilen: PDF, deren Seiten zusammen über 40 MB kämen, wird abgelehnt und nichts übernommen", sh9_[0] == 0 and "zu umfangreich" in sh9_[1] and "40 MB" in sh9_[1] and sh9_[2] == "", sh9_)
+    share_wait("window.__sh.items = []; window.__sh.info = JSON.stringify({ kind: 'img', err: 'big', total: 1, bad: 1, count: 0, max: 20, mb: 30, tmb: 40 }); window.chiffreShared();")
+    sh10a_ = psh.inner_text("#toast")
+    share_wait("window.__sh.items = []; window.__sh.info = JSON.stringify({ kind: 'img', err: 'big', total: 3, bad: 3, count: 0, max: 20, mb: 30, tmb: 40 }); window.chiffreShared();")
+    sh10b_ = psh.inner_text("#toast")
+    check("Teilen: zu große Bilder (Datei, Bildpunkte, Summe) heißen „zu groß“, nicht „nicht lesbar“", sh10a_ == "Dieses Bild ist zu groß." and sh10b_ == "Diese Bilder sind zu groß." and psh.evaluate("newImgs.length") == 0, [sh10a_, sh10b_])
+    share_wait("window.__sh.items = window.__jpgs.slice(0, 2); window.__sh.info = JSON.stringify({ kind: 'img', err: '', total: 20, bad: 18, count: 2, max: 20, mb: 30, tmb: 40 }); window.chiffreShared();")
+    sh11_ = [psh.evaluate("newImgs.length"), psh.inner_text("#toast")]
+    check("Teilen: passen nicht alle Bilder ins Budget, kommen die übrigen mit dem Hinweis „18 nicht übernommen“", sh11_[0] == 2 and "18 nicht übernommen" in sh11_[1], sh11_)
+    psh.evaluate("newImgs.length = 0; refreshNewDraw();")
+    snap1 = psh.evaluate(snap_js)
+    check("Teilen: abgelehnte und gekürzte Teilvorgänge verändern bestehende Notizen, verschlüsselte Bilder und den Tresor nicht", snap0 == snap1 and len(snap0["notes"]) >= 2 and any(len(v[1]) > 100 for v in snap0["notes"].values()), [len(snap0["notes"]), snap0 == snap1])
+    en_ = psh.evaluate("[EN['Dieses Bild ist zu groß.'], EN['Diese Bilder sind zu groß.'], EN['Diese PDF ist zu umfangreich: Ihre Seiten ergäben zusammen mehr als {m} MB.']]")
+    check("Teilen: die neuen Meldungen gibt es auch auf Englisch", all(isinstance(x, str) and x for x in en_), en_)
+    csh.close()
+    # Grenzen beim Teilen in Java (1.45.81): Quellcode-Regeln und, wenn ein JDK da ist, der echte Java-Test
+    _ma3 = open(os.path.join(OUT, "app/src/main/java/app/chiffre/MainActivity.java"), encoding="utf-8").read()
+    _sl = open(os.path.join(OUT, "app/src/main/java/app/chiffre/ShareLimits.java"), encoding="utf-8").read()
+    check("Android: geteilte Bilder werden einmal und begrenzt gelesen (auch ohne Größenangabe), Maße und Bild aus denselben Bytes",
+          "ShareLimits.readAll(in, p.getStatSize(), ShareLimits.MAX_SRC_BYTES)" in _ma3 and _ma3.count("decodeByteArray(data, 0, data.length") == 2 and "BitmapFactory.decodeStream" not in _ma3 and "new ExifInterface(new ByteArrayInputStream(data))" in _ma3)
+    check("Android: Grenzen 30 MB je Datei, 100 MP, höchstens 16 MP beim Dekodieren, 40 MB für alle JPEGs zusammen",
+          "MAX_SRC_BYTES = 30L * 1024 * 1024" in _sl and "MAX_PIXELS = 100_000_000L" in _sl and "DECODE_PIXELS = 16_000_000L" in _sl and "MAX_TOTAL_BYTES = 40L * 1024 * 1024" in _sl and "synchronized boolean tryAdd" in _sl)
+    check("Android: Bilder und PDF-Seiten laufen über das Budget und lassen sich unterwegs abbrechen",
+          "ShareLimits.collectImages(" in _ma3 and "ShareLimits.collectAll(total, i -> pageToJpeg(renderer, i), budget, cancel, out)" in _ma3 and "return seq != shareSeq;" in _ma3 and "catch (ShareLimits.Cancelled e)" in _ma3)
+    check("Android: Seitenbilder werden auch bei Fehlern freigegeben", _ma3.count("bm.recycle();") >= 5 and "flat.recycle();" in _ma3)
+    _jdk = shutil.which("javac") and shutil.which("java")
+    if _jdk:
+        _jr = subprocess.run(["bash", os.path.join(OUT, "tests/java/run.sh")], capture_output=True, text=True, timeout=300)
+        _jl = [l for l in _jr.stdout.splitlines() if l.startswith("FEHLER")]
+        check("Android: Java-Test der Grenzen beim Teilen (30 MB, 100 MP, 40 MB, PDF ganz oder gar nicht, Abbruch) läuft durch", _jr.returncode == 0 and " ok, 0 Fehler" in _jr.stdout, _jl or _jr.stdout[-300:] + _jr.stderr[-300:])
+    else:
+        print("Hinweis: kein JDK gefunden, der Java-Test der Grenzen beim Teilen wird übersprungen (bash tests/java/run.sh)")
+    # Einstellungen gleiten flüssig auf und zu (Maske und Verschiebung statt Höhe Bild für Bild)
+    cgl = browser.new_context(viewport={"width": 412, "height": 915}, locale="de-DE", reduced_motion="no-preference")
+    cgl.add_init_script("window.ChiffreNative = { setBars() {} };")
+    pgl = cgl.new_page(); pgl.goto(BASE)
+    pgl.fill("#pw", PW); pgl.fill("#pw2", PW); pgl.click("#lockSubmit"); pgl.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000)
+    pgl.evaluate("openMenu()"); pgl.wait_for_timeout(800)
+    gl_ = pgl.evaluate("""async () => {
+      const w = ms => new Promise(r => setTimeout(r, ms)), d = document.getElementById('listPanel'), s = d.querySelector('summary'), nx = document.getElementById('secPanel');
+      const t0 = nx.getBoundingClientRect().top, kinds = new Set();
+      const oa = Element.prototype.animate; Element.prototype.animate = function (k, o) { (k || []).forEach(f => Object.keys(f).forEach(x => kinds.add(x))); return oa.call(this, k, o); };
+      s.click(); await w(120); const mid = [d.open, getComputedStyle(d).clipPath.startsWith('inset'), nx.getAnimations().length > 0]; await w(450);
+      const open = [d.open, getComputedStyle(d).clipPath, nx.getBoundingClientRect().top > t0 + 50, d.getAnimations().length];
+      s.click(); await w(100); s.click(); await w(500); const rev = d.open;
+      s.click(); await w(450); const closed = [d.open, Math.abs(nx.getBoundingClientRect().top - t0) < 1];
+      Element.prototype.animate = oa;
+      return { mid, open, rev, closed, height: kinds.has('height') };
+    }""")
+    check("Einstellungen: Bereiche gleiten über Maske und Verschiebung auf (keine Höhe Bild für Bild), ohne Reste danach", gl_["mid"] == [True, True, True] and gl_["open"] == [True, "none", True, 0] and gl_["height"] is False, gl_)
+    check("Einstellungen: Zurücktippen mitten im Gleiten kehrt um, Zuklappen bringt alles an den alten Platz", gl_["rev"] is True and gl_["closed"] == [False, True], gl_)
+    cgl.close()
+    # Wischen im Schreibfeld (1.45.77): übernimmt die WebView die Berührung (Lupe, touchcancel), wechselt ein deutlicher Wisch trotzdem
+    csw = browser.new_context(viewport={"width": 400, "height": 850}, locale="de-DE", has_touch=True)
+    csw.add_init_script("try { localStorage.removeItem('chiffre.classicWrite'); } catch (e) {} window.ChiffreNative = { setBars() {} };")   # die heutige Schreibseite
+    pw_ = csw.new_page(); pw_.goto(BASE)
+    pw_.fill("#pw", PW); pw_.fill("#pw2", PW); pw_.click("#lockSubmit"); pw_.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000)
+    pw_.evaluate("showPage('write')"); pw_.wait_for_timeout(500)
+    def tswipe(dx, end, slow=False, target="#composer"):
+        return pw_.evaluate("""async ([dx, end, slow, sel]) => {
+          const el = document.querySelector(sel), r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + Math.min(200, r.height / 2);
+          const T = (cx) => new Touch({ identifier: 7, target: el, clientX: cx, clientY: y });
+          const ev = (type, list, changed) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: list, targetTouches: list, changedTouches: changed }));
+          ev('touchstart', [T(x)], [T(x)]);
+          for (let k = 1; k <= 4; k++) { await new Promise(r => setTimeout(r, slow ? 150 : 20)); ev('touchmove', [T(x + dx * k / 4)], [T(x + dx * k / 4)]); }
+          if (end === 'cancel') ev('touchcancel', [], [T(x + dx)]); else ev('touchend', [], [T(x + dx)]);
+          await new Promise(r => setTimeout(r, 400));
+          return curPage;
+        }""", [dx, end, slow, target])
+    sw1_ = tswipe(-160, "cancel")
+    check("Wischen: im Schreibfeld wechselt ein schneller Wisch auch, wenn die WebView die Berührung übernimmt", sw1_ == "notes", sw1_)
+    pw_.evaluate("showPage('write')"); pw_.wait_for_timeout(500)
+    sw2_ = tswipe(-160, "end")
+    check("Wischen: im Schreibfeld wechselt ein schneller Wisch wie bisher", sw2_ == "notes", sw2_)
+    pw_.evaluate("showPage('write')"); pw_.wait_for_timeout(500)
+    sw3_ = tswipe(-160, "end", slow=True)
+    check("Wischen: langsames Ziehen im Schreibfeld bleibt dem Cursor und wechselt nicht", sw3_ == "write", sw3_)
+    sw4_ = tswipe(-40, "cancel")
+    check("Wischen: ein kurzer Zug im Schreibfeld wechselt nicht", sw4_ == "write", sw4_)
+    pv_ = pw_.evaluate("""async () => {
+      const el = document.querySelector('#composer'), r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + 150, out = [];
+      const T = (cx, cy) => new Touch({ identifier: 8, target: el, clientX: cx, clientY: cy });
+      const mv = (cx, cy) => { const e = new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [T(cx, cy)], targetTouches: [T(cx, cy)], changedTouches: [T(cx, cy)] }); el.dispatchEvent(e); return e.defaultPrevented; };
+      const st = () => el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [T(x, y)], targetTouches: [T(x, y)], changedTouches: [T(x, y)] }));
+      const en = () => el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [T(x, y)] }));
+      st(); out.push(mv(x - 30, y)); en();                       // schnell waagerecht: gehört dem Wischen
+      st(); out.push(mv(x, y + 40)); en();                       // senkrecht: Scrollen bleibt
+      st(); await new Promise(r => setTimeout(r, 420)); out.push(mv(x - 30, y)); en();   // langsam: Cursor und Markieren bleiben
+      showPage('write');
+      return out;
+    }""")
+    check("Wischen: im Schreibfeld übernimmt ein schneller waagerechter Wisch die Bewegung (keine Cursor-Lupe), Scrollen und langsames Ziehen bleiben", pv_ == [True, False, False], pv_)
+    pf_ = pw_.evaluate("""async () => {
+      showPage('write'); await new Promise(r => setTimeout(r, 400));
+      const el = document.querySelector('#composer'); el.focus();
+      const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + 150;
+      const T = (cx) => new Touch({ identifier: 9, target: el, clientX: cx, clientY: y });
+      el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [T(x)], targetTouches: [T(x)], changedTouches: [T(x)] }));
+      el.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [T(x - 30)], targetTouches: [T(x - 30)], changedTouches: [T(x - 30)] }));
+      const mid = document.activeElement === el;
+      el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [T(x - 30)] }));
+      return [mid];
+    }""")
+    check("Wischen: das Schreibfeld gibt beim schnellen Wisch sofort den Fokus ab (die Lupe der WebView verschwindet)", pf_ == [False], pf_)
+    pg_ = pw_.evaluate("""async () => { showPage('write'); await new Promise(r => setTimeout(r, 400)); document.querySelector('#composer').focus(); showPage('notes'); await new Promise(r => setTimeout(r, 400)); return document.activeElement === document.querySelector('#composer'); }""")
+    check("Wischen: in der Notizenliste hat das Schreibfeld keinen Fokus mehr", pg_ is False, pg_)
+    ps_ = pw_.evaluate("""async () => {
+      showPage('write'); await new Promise(r => setTimeout(r, 400));
+      const el = document.querySelector('#composer'); el.value = 'Ein Satz zum Markieren'; el.focus(); el.setSelectionRange(4, 9);
+      const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + 20;
+      const T = (cx) => new Touch({ identifier: 10, target: el, clientX: cx, clientY: y });
+      const ev = (type, list, ch) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: list, targetTouches: list, changedTouches: ch }));
+      ev('touchstart', [T(x)], [T(x)]);
+      for (let k = 1; k <= 4; k++) { await new Promise(r => setTimeout(r, 20)); ev('touchmove', [T(x - k * 40)], [T(x - k * 40)]); }
+      ev('touchend', [], [T(x - 160)]); await new Promise(r => setTimeout(r, 400));
+      const res = [curPage, document.activeElement === el, el.selectionStart, el.selectionEnd];
+      el.value = ''; return res;
+    }""")
+    check("Wischen: mit markiertem Text bleibt man beim Schreiben, Markierung und Fokus bleiben", ps_ == ["write", True, 4, 9], ps_)
+    ff_ = pw_.evaluate("""async () => {
+      showPage('write'); await new Promise(r => setTimeout(r, 1000));
+      const ta = document.getElementById('composer'), lab = document.querySelector('label.field[for=composer]');
+      ta.value = 'Zeile eins\\nZeile zwei'; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.blur(); ta.setSelectionRange(0, 0);
+      document.getElementById('pageWrite').scrollTop = 0;
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const tr0 = ta.getBoundingClientRect(), lr = lab.getBoundingClientRect(), y = Math.min(lr.bottom - 4, tr0.bottom + 20);
+      const diag = [curPage, Math.round(tr0.height), Math.round(lr.height), ta.scrollHeight, ta.clientHeight, getComputedStyle(ta).minHeight, Math.round(ta.getBoundingClientRect().width)];
+      const out = [tr0.bottom + 12 < lr.bottom && ta.scrollHeight <= ta.clientHeight + 2];
+      const hit = document.elementFromPoint(lr.left + 50, y); out.push(hit === lab);
+      lab.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: lr.left + 50, clientY: y }));
+      out.push(document.activeElement === ta, ta.selectionStart === ta.value.length);
+      const cm = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); lab.dispatchEvent(cm); out.push(cm.defaultPrevented);
+      ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true }));
+      out.push(diag);
+      return out;
+    }""")
+    check("Editor: das Schreibfeld ist nur so hoch wie der Text, die Fläche darunter gehört nicht dazu", ff_[0] is True and ff_[1] is True, ff_)
+    check("Editor: Antippen der leeren Fläche setzt den Cursor ans Textende", ff_[2] is True and ff_[3] is True, ff_)
+    check("Editor: langes Halten auf der leeren Fläche markiert nichts", ff_[4] is True, ff_)
+    fs_ = pw_.evaluate("""async () => {
+      showPage('write'); await new Promise(r => setTimeout(r, 600));
+      const ta = document.getElementById('composer'), lab = document.querySelector('label.field[for=composer]');
+      ta.value = 'Ein Satz zum Markieren'; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); ta.setSelectionRange(4, 9);
+      const lr = lab.getBoundingClientRect(), tr0 = ta.getBoundingClientRect(), x = lr.left + lr.width / 2, y = Math.min(lr.bottom - 10, tr0.bottom + 60);
+      const run = async () => {
+        const T = (cx) => new Touch({ identifier: 12, target: lab, clientX: cx, clientY: y });
+        const ev = (type, list, ch) => lab.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: list, targetTouches: list, changedTouches: ch }));
+        ev('touchstart', [T(x)], [T(x)]);
+        for (let k = 1; k <= 4; k++) { await new Promise(r => setTimeout(r, 20)); ev('touchmove', [T(x - k * 40)], [T(x - k * 40)]); }
+        ev('touchend', [], [T(x - 160)]); await new Promise(r => setTimeout(r, 400));
+        return curPage;
+      };
+      const withSel = [await run(), ta.selectionStart, ta.selectionEnd];
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+      const noSel = await run();
+      ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true })); showPage('write');
+      return [withSel, noSel];
+    }""")
+    check("Wischen: auf der leeren Fläche unter markiertem Text bleibt man beim Schreiben", fs_[0] == ["write", 4, 9], fs_)
+    check("Wischen: auf der leeren Fläche wechselt ein schneller Wisch ohne Markierung zu den Notizen", fs_[1] == "notes", fs_)
+    # Ein offener Entwurf (1.45.80): bleibt über Sperren erhalten, nur verschlüsselt, weg nach Speichern oder Verwerfen
+    pw_.evaluate("showPage('write')"); pw_.wait_for_timeout(400)
+    pw_.fill("#titleNew", "Einkauf"); pw_.fill("#composer", "Milch und Brot geheim"); pw_.wait_for_timeout(1200)
+    dr1_ = pw_.evaluate("(() => { const r = localStorage.getItem('chiffre.draft') || ''; return [r.length > 100, !r.includes('Milch'), !r.includes('Einkauf')]; })()")
+    check("Entwurf: angefangener Text liegt nur verschlüsselt gespeichert", dr1_ == [True, True, True], dr1_)
+    pw_.evaluate("setNewColor('blue'); document.getElementById('pinNew').checked = true; lock()"); pw_.wait_for_timeout(500)
+    dr2a_ = pw_.evaluate("[document.getElementById('composer').value, document.getElementById('titleNew').value]")
+    pw_.fill("#pw", PW); pw_.click("#lockSubmit"); pw_.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); pw_.wait_for_timeout(1200)
+    dr2_ = pw_.evaluate("[curPage, document.getElementById('composer').value, document.getElementById('titleNew').value, newColor, document.getElementById('pinNew').checked]")
+    check("Entwurf: nach Sperren und Entsperren steht der angefangene Text wieder im Editor, samt Titel, Farbe und Anheften", dr2a_ == ["", ""] and dr2_[1:] == ["Milch und Brot geheim", "Einkauf", "blue", True], [dr2a_, dr2_])
+    pw_.evaluate("async () => { await addNoteNow(); }"); pw_.wait_for_timeout(1500)
+    dr3_ = pw_.evaluate("[localStorage.getItem('chiffre.draft'), notes.some(n => n.text.includes('Milch und Brot geheim'))]")
+    pw_.evaluate("lock()"); pw_.wait_for_timeout(400)
+    pw_.fill("#pw", PW); pw_.click("#lockSubmit"); pw_.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); pw_.wait_for_timeout(1200)
+    dr3b_ = pw_.evaluate("document.getElementById('composer').value")
+    check("Entwurf: nach dem Speichern ist der Entwurf weg und kommt nicht doppelt zurück", dr3_ == [None, True] and dr3b_ == "", [dr3_, dr3b_])
+    pw_.fill("#composer", "Wird verworfen"); pw_.wait_for_timeout(1200)
+    pw_.evaluate("clearDraft()"); pw_.wait_for_timeout(300)
+    pw_.evaluate("lock()"); pw_.wait_for_timeout(400)
+    pw_.fill("#pw", PW); pw_.click("#lockSubmit"); pw_.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); pw_.wait_for_timeout(1200)
+    dr4_ = pw_.evaluate("[localStorage.getItem('chiffre.draft'), document.getElementById('composer').value]")
+    check("Entwurf: „Entwurf verwerfen“ entfernt ihn dauerhaft", dr4_ == [None, ""], dr4_)
+    # Zurück aus der Kamera (oder Galerie, Dateiauswahl) mit offener Notiz im Bearbeiten: nichts neu aufbauen
+    ed_ = pw_.evaluate("""async () => {
+      const w = ms => new Promise(r => setTimeout(r, ms));
+      if (!key) return 'gesperrt';
+      notes.push({ id: 'cam1', text: 'Gespeicherter Text', created: Date.now(), expires: Date.now() + 864e5, draw: { s: [{ c: 0, w: 1, p: [100, 100, 300, 260, 500, 300] }] } }); await persist(); render();
+      startEdit('cam1'); await w(400);
+      const ta = document.querySelector('li.note.editing textarea'); if (!ta) return 'kein Editor';
+      ta.value = 'Gespeicherter Text und neu getippt'; ta.dispatchEvent(new Event('input', { bubbles: true }));
+      let hid = true; Object.defineProperty(document, 'hidden', { configurable: true, get: () => hid });
+      pickerUntil = Date.now() + 60000; document.dispatchEvent(new Event('visibilitychange')); await w(50);
+      hid = false; document.dispatchEvent(new Event('visibilitychange')); await w(300);
+      delete document.hidden;
+      const ta2 = document.querySelector('li.note.editing textarea');
+      const kept = [openId, ta2 === ta && ta.isConnected, ta2 && ta2.value];
+      const pv = document.querySelector('li.note.editing .draw-box svg.draw-prev');
+      if (pv) pv.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await w(400); const drawOpen = dr.open;
+      if (dr.open) window.chiffreBack(); await w(400);
+      return [kept, !!pv, drawOpen];
+    }""")
+    check("Bearbeiten: Rückkehr aus Kamera oder Dateiauswahl baut den offenen Editor nicht neu auf, ungespeicherter Text bleibt", isinstance(ed_, list) and ed_[0] == ["cam1", True, "Gespeicherter Text und neu getippt"], ed_)
+    check("Bearbeiten: Tippen auf die Zeichnung öffnet das Zeichenblatt", isinstance(ed_, list) and ed_[1] is True and ed_[2] is True, ed_)
+    pw_.fill("#composer", "Vor dem Löschen"); pw_.wait_for_timeout(1200)
+    dr5_ = pw_.evaluate("(() => { const had = !!localStorage.getItem('chiffre.draft'); wipingNow = true; try { wipeVault(); } finally { wipingNow = false; } return [had, localStorage.getItem('chiffre.draft')]; })()")
+    fth_ = pw_.evaluate("""async () => { setView('focus'); showPage('write'); await new Promise(r => setTimeout(r, 500)); render(); await new Promise(r => setTimeout(r, 100));
+      showPage('notes'); await new Promise(r => setTimeout(r, 900)); const fb = document.getElementById('focusBar'), th = fb.querySelector('.focus-thumb'); const w = th.getBoundingClientRect().width; setView('list'); return [fb.hidden, w > 20]; }""")
+    check("Fokus-Leiste: die Markierung erscheint auch, wenn die Liste im Verborgenen aufgebaut wurde", fth_[1] is True, fth_)
+    check("Entwurf: Tresor löschen entfernt auch den Entwurf", dr5_ == [True, None], dr5_)
+    csw.close()
     # Umlaute in zwei Schreibweisen (1.45.65): eingefügte Passwörter haben manchmal die andere
     cuml = browser.new_context(viewport={"width": 360, "height": 800}, locale="de-DE")
     cuml.add_init_script("window.ChiffreNative = { setBars() {} };")

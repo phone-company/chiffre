@@ -1,0 +1,1 @@
+Angefangene Notizen bleiben erhalten (verschlüsselt). Erweitert wird erst nach einer kurzen Rückfrage eingeschaltet. Dazu: Bilder und PDFs aus anderen Apps teilen, eigener Bildzoom, Textfeld nur so hoch wie der Text. Strengere Grenzen für geteilte Dateien.

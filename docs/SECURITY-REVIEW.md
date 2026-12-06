@@ -57,3 +57,15 @@ Source: static review of the published source code (tag v1.45.75, commit 87fc101
 | Also: the service worker (browser version only) now fetches updates without the browser's HTTP cache. | note | 1.45.76 |
 
 These findings have their own automated checks, which lock during the operations or simulate write errors of the image store.
+
+## Review before 1.45.82 (December 2026)
+
+Source: a note from another AI about sharing from other apps (new in 1.45.82), together with the developer's own review with Claude. No independent human review. This affected the app's availability, not access to note contents.
+
+| Finding | Severity | Fixed in |
+|---|---|---|
+| Shared images: if the other app gave no file size, the 30 MB limit did not apply. There were also no limits on pixel count or on the total size of all generated images; a crafted image or many large images could have tied up memory and time. Each file is now read up to 30 MB at most, also without a size. Images above 100 megapixels are not decoded, at most 16 megapixels are decoded at once, and all images of one share together may be at most 40 MB (checked in one step before each image). A PDF whose pages would add up to more is rejected as a whole. | low | 1.45.82 |
+| Own review: dimensions and image were fetched in two separate reads. Another app could have delivered a different, much larger image in between and so bypassed the downscaling. Each file is now read exactly once. | low | 1.45.82 |
+| Own review: a share that was discarded or replaced by a new one kept running in the background until done. It now stops at the next image or page and releases everything. Intermediate bitmaps are released on errors too. | note | 1.45.82 |
+
+The limits have their own Java test without Android (`tests/java`) that checks real numbers: unknown size, exactly 30 MB and one byte more, above and just below 100 megapixels, 20 images over 40 MB, a PDF over the remaining budget, images and PDF together, and cancelling during the import. The app's automated checks also make sure that rejected shares do not change existing notes or encrypted images.

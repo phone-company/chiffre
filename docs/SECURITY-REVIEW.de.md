@@ -57,3 +57,15 @@ Quelle: statische Prüfung des veröffentlichten Quellcodes (Tag v1.45.75, Commi
 | Nebenbei: Der Service Worker (nur Browser-Version) holt Aktualisierungen jetzt ohne den HTTP-Speicher des Browsers. | Hinweis | 1.45.76 |
 
 Für die Befunde gibt es eigene automatische Prüfungen, die während der Vorgänge sperren beziehungsweise Schreibfehler des Bildspeichers nachstellen.
+
+## Prüfung vor 1.45.82 (Dezember 2026)
+
+Quelle: Hinweis einer weiteren KI zum Teilen aus anderen Apps (neu in 1.45.82), ergänzt durch die eigene Prüfung mit Claude. Keine unabhängige Prüfung durch Menschen von außen. Betroffen war die Verfügbarkeit der App, kein Zugriff auf Notizinhalte.
+
+| Befund | Schwere | Behoben in |
+|---|---|---|
+| Geteilte Bilder: Nannte die andere App keine Dateigröße, griff die 30-MB-Grenze nicht. Außerdem fehlten Grenzen für die Bildpunkte und für die Summe aller erzeugten Bilder; ein manipuliertes Bild oder viele große Bilder hätten Speicher und Zeit binden können. Jetzt wird jede Datei höchstens 30 MB weit gelesen, auch ohne Größenangabe. Bilder über 100 Megapixel werden nicht dekodiert, dekodiert werden höchstens 16 Megapixel auf einmal, und alle Bilder eines Teilens zusammen dürfen höchstens 40 MB groß sein (vor jedem Bild in einem Schritt geprüft). Eine PDF, deren Seiten zusammen mehr ergäben, wird ganz abgelehnt. | niedrig | 1.45.82 |
+| Eigene Prüfung: Maße und Bild wurden in zwei getrennten Lesevorgängen geholt. Eine andere App hätte dazwischen ein anderes, viel größeres Bild liefern und so die Verkleinerung umgehen können. Jetzt wird jede Datei genau einmal gelesen. | niedrig | 1.45.82 |
+| Eigene Prüfung: Ein verworfenes oder durch ein neues ersetztes Teilen lief im Hintergrund bis zum Ende weiter. Jetzt bricht es beim nächsten Bild oder der nächsten Seite ab und gibt alles frei. Zwischenbilder werden auch bei Fehlern freigegeben. | Hinweis | 1.45.82 |
+
+Für die Grenzen gibt es einen eigenen Java-Test ohne Android (`tests/java`), der echte Zahlen prüft: unbekannte Größe, genau 30 MB und ein Byte mehr, über und knapp unter 100 Megapixel, 20 Bilder über 40 MB, PDF über dem restlichen Budget, Bilder und PDF zusammen, Abbruch während des Imports. Die automatischen Prüfungen der App stellen zusätzlich sicher, dass abgelehnte Teilvorgänge bestehende Notizen und verschlüsselte Bilder nicht verändern.

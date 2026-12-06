@@ -1,0 +1,1 @@
+Unfinished notes are kept (encrypted). Advanced mode is turned on only after a short confirmation. Also: share images and PDFs from other apps, image-only pinch zoom, text field only as tall as its text. Stricter limits for shared files.

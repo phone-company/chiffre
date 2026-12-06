@@ -11,8 +11,9 @@ Encrypted notes with an expiry date. Every note gets an expiry date when you cre
 - Reminders for single notes (date and time): the app notifies you without any content, the note sits at the top when you open the app and can be moved on with "Done" or "+1 h". If you want, it repeats daily, weekly, monthly, yearly or at a custom interval ("Done" then jumps to the next date, and the note does not expire while the series is running). The notification stays until you react and has the buttons "In 15 min", "Tomorrow morning" and "Done". It vibrates strongly (three long pulses). If you want, it rings like an alarm clock, even in vibrate mode, until you respond
 - Focus view: at most four cards with what matters most (due reminders, expired notes, reminders and expiry in the next 24 hours, pinned notes); a switch at the top shows all notes. Reminders show a calm time label: amber for today, blue for this week, grey for later
 - "Paper" colour scheme (warm paper tone, soft charcoal in the dark) and symbols for labels that appear on every card
-- Sharing from other apps: articles, links or text from the share menu land in the Write screen after unlocking
+- Sharing from other apps: articles, links or text, images and PDFs from the share menu land in the Write screen after unlocking
 - Label suggestions while typing #
+- Unfinished notes are not lost: unsaved text in the Write screen is kept as an encrypted draft across locking and restarts
 - Earlier versions: up to 5 older states per note, encrypted, restorable
 - Note links (Advanced mode): the link sits in the text as "→ Title", the target note shows "Linked from"
 - Morning overview: at a time and on weekdays you choose, a notice such as “Today: 2 reminders · 1 note expires”, without content
@@ -30,7 +31,7 @@ Encrypted notes with an expiry date. Every note gets an expiry date when you cre
 - Note list as list, tiles or compact (two lines per note)
 - Note colours: six fixed colours, plus up to 12 custom ones in Advanced mode (colour wheel, brightness, hex code)
 - Optional "without password" (Android app only): Chiffre opens without asking, notes stay encrypted, the key is kept in the Android Keystore. Protects against copied files, not against someone holding your unlocked phone. Backups get their own backup password
-- "Advanced features" switch at the top of the settings: new vaults start with it off; when on, Chiffre shows additional features such as search inside a note, links between notes, locking single notes and the arrows for sub-items in checklists (marked "Advanced" in this list). Existing vaults keep everything
+- Feature set "Simple | Advanced" at the top of the settings: new vaults start with Simple, which shows only the essentials. After a short confirmation, Advanced shows additional features such as search inside a note, links between notes, locking single notes and the arrows for sub-items in checklists (marked "Advanced" in this list). Going back to Simple works at any time without confirmation. Existing vaults keep everything
 - Drawings with your finger, also without text; encrypted like the note
 - Images on notes: from the gallery or taken directly, scaled down and encrypted
 - "Expires soon" section at the top for everything that expires within the next 24 hours, clearly marked
@@ -53,7 +54,7 @@ Requires Android 8.0 (API 26) or newer.
 30:62:23:26:8B:B1:1A:DF:8F:1C:16:6B:C1:CD:DB:27:3B:54:4E:F8:75:18:8A:BC:DA:EB:30:9D:ED:7A:FC:F9
 ```
 
-You can check it with `apksigner verify --print-certs chiffre-1.45.76.apk`. It shows the same value in lowercase and without colons:
+You can check it with `apksigner verify --print-certs chiffre-1.45.82.apk`. It shows the same value in lowercase and without colons:
 
 ```
 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9
@@ -67,11 +68,12 @@ You can check it with `apksigner verify --print-certs chiffre-1.45.76.apk`. It s
 - **Biometrics (USE_BIOMETRIC):** Only for the optional fingerprint unlock.
 - **Camera:** no permission needed. "Photo" starts the device's camera app. It writes to a single short-lived file in the app's private cache (through a provider that is not exported). The photo does not end up in the gallery.
 - **PDF:** no permission needed. The system file picker hands Chiffre one PDF; Android's own PdfRenderer turns up to 20 pages into images in the same short-lived cache, Chiffre reads, encrypts and deletes them. The PDF itself is not copied.
+- **Shared images and PDFs:** no permission needed. The other app grants Chiffre read access for the shared item only. Chiffre reads it right away, re-encodes images as JPEG without metadata (such as location) and renders PDFs with the same limits; the result is held in memory only, never written to a file, until Chiffre is unlocked and encrypts it. If nobody picks it up, it is discarded after ten minutes.
 - **Internet:** none. The app cannot send or load anything.
 
 ## What Chiffre protects and what it does not
 
-Chiffre protects stored notes when someone has access to the device or its storage but does not know your password. It promises nothing more. To report vulnerabilities, see [SECURITY.md](SECURITY.md). The technical design is in [docs/SECURITY-DESIGN.md](docs/SECURITY-DESIGN.md) ([Deutsch](docs/SECURITY-DESIGN.de.md)). Findings from reviews and their fixes are listed in [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md). More than 1600 automated checks run before every release; they are in [tests/](tests/README.md) and anyone can run them.
+Chiffre protects stored notes when someone has access to the device or its storage but does not know your password. It promises nothing more. To report vulnerabilities, see [SECURITY.md](SECURITY.md). The technical design is in [docs/SECURITY-DESIGN.md](docs/SECURITY-DESIGN.md) ([Deutsch](docs/SECURITY-DESIGN.de.md)). Findings from reviews and their fixes are listed in [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md). More than 1700 automated checks run before every release; they are in [tests/](tests/README.md) and anyone can run them.
 
 - The encryption uses standard procedures from the Android WebView (Web Crypto). The one exception is Argon2id, which Web Crypto does not offer: Chiffre uses the official Argon2 reference implementation (P-H-C/phc-winner-argon2, unchanged), compiled to a small WebAssembly module. It was checked bit for bit against two independent implementations (libargon2 and Python's `cryptography`), and the app tests it on every start. There is no self-written cryptographic code. The app as a whole has not been independently audited.
 - The password cannot be reset. If you forget it, you cannot get to the notes any more. So make backups.

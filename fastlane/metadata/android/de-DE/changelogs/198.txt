@@ -1,0 +1,1 @@
+Einfach und Erweitert neu sortiert: Einfach zeigt nur das Nötige, Erweitert kommt nach einer kurzen Rückfrage. Angefangene Notizen bleiben erhalten (verschlüsselt). Dazu: Bilder und PDFs aus anderen Apps teilen (mit strengen Grenzen), eigener Bildzoom, Textfeld nur so hoch wie der Text.

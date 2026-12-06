@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Chiffre</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="Verschlüsselte Notizen mit Ablaufdatum. Alles bleibt auf deinem Gerät.">
@@ -215,15 +215,13 @@ svg.i { width: 24px; height: 24px; fill: currentColor; flex: none; }
 .imgv-top { display: flex; align-items: center; gap: 8px; padding: 4px max(12px, env(safe-area-inset-left, 0px)); min-height: 56px; }
 .imgv-top .btn.icon { color: #fff; }
 #imgCount { font-size: calc(15px*var(--fs)); font-variant-numeric: tabular-nums; }
-.imgv-stage { flex: 1; min-height: 0; overflow: auto; display: flex; touch-action: pan-x pan-y pinch-zoom; }
-.imgv-stage:not(.zoom) { overflow: hidden; touch-action: pan-y pinch-zoom; }
+.imgv-stage { flex: 1; min-height: 0; overflow: hidden; display: flex; touch-action: none; }   /* Wischen und Zoomen übernimmt Chiffre selbst */
 .imgv-stage { position: relative; }
 .imgv-stage img.side { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; object-fit: contain; pointer-events: none; }
-.imgv-stage.zoom img.side { display: none; }   /* ungezoomt gehört das seitliche Wischen dem Blättern */
+.imgv-stage.pz img.side { visibility: hidden; }   /* vergrößert: keine Nachbarseiten, das Wischen verschiebt den Ausschnitt */
 .imgv-stage img { will-change: transform; -webkit-user-drag: none; user-select: none; }
-.imgv-stage img { margin: auto; max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; }
-.imgv-stage.zoom img { max-width: none; max-height: none; width: 250%; cursor: zoom-out; }
-.imgv-stage:not(.zoom) #imgBig { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; }   /* füllt die Fläche: auch eine kleine Vorschau steht in voller Größe da, nichts springt */
+.imgv-stage img { margin: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
+.imgv-stage #imgBig { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; }   /* füllt die Fläche: auch eine kleine Vorschau steht in voller Größe da, nichts springt */
 .imgv-nav { display: flex; justify-content: space-between; padding: 8px max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-bottom, 0px)); }
 .imgv-nav .btn { color: #fff; border-color: rgba(255,255,255,0.5); font-size: calc(22px*var(--fs)); }
 .draw-prev { display: block; width: 100%; max-height: 150px; color: var(--on-surface); }
@@ -353,7 +351,8 @@ body.nav .toast { bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
 .sym-list { display: grid; gap: 4px; }
 .sym-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 4px 0 12px; border: 0; border-radius: 14px; background: var(--sc-low); color: inherit; font: inherit; cursor: pointer; text-align: left; }
 .sym-item svg { width: 20px; height: 20px; fill: currentColor; }
-html.simple .adv-only { display: none !important; }   /* nur mit erweiterten Funktionen */
+html.simple .adv-only { display: none !important; }
+html:not(.simple) .simple-only { display: none !important; }   /* nur im einfachen Modus */   /* nur mit erweiterten Funktionen */
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }   /* nur für Screenreader, z. B. der Sicherungsstand, der schon in der Zusammenfassung steht */
 .sym-open { width: 100%; }   /* eine Zeile in den Einstellungen, die Liste liegt im Fenster dahinter */
 .sym-sheet .sym-title { margin: 0 0 10px; }
@@ -471,6 +470,17 @@ body.kb .savebar { bottom: 0; }
 /* Gleichmäßiger Umbruch: Überschriften ausbalanciert, Fließtext ohne einzelnes Wort in der letzten Zeile */
 h1, h2, h3, summary { text-wrap: balance; }
 #menuSheet p, #lockView p, .sheet p, .warnbox, .sublabel { text-wrap: pretty; }
+.modecard .mode-label { margin: 0 0 6px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 8px; }   /* Umschalter Einfach | Erweitert, im Stil der übrigen Auswahlknöpfe */
+.seg-b { font: 500 calc(14px*var(--fs))/1 var(--font-body); min-height: 40px; border-radius: 12px; border: 1px solid var(--outline); background: transparent; color: var(--on-surface-variant); cursor: pointer; }
+.seg-b:active { box-shadow: inset 0 0 0 999px var(--state); }
+.seg-b[aria-checked="true"] { background: var(--secondary-container); border-color: transparent; color: var(--on-secondary-container); }
+.seg-b[aria-checked="true"]::before { content: "\2713"; margin-right: 8px; font-weight: 700; }
+.adv-ask { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
+.adv-ask h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 2px; font-size: calc(18px*var(--fs)); font-weight: 500; }
+.adv-ask p { margin: 0; text-wrap: pretty; }
+.adv-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.adv-btns .btn { min-height: 46px; justify-content: center; }
 .warnbox { font-size: calc(14px*var(--fs)); color: var(--on-surface-variant); border-left: 4px solid var(--warn); background: var(--sc-low); border-radius: 4px 12px 12px 4px; padding: 10px 12px; }
 details.panel > summary { cursor: pointer; font-family: var(--font-display); font-weight: 500; font-size: calc(18px*var(--fs)); list-style: none; display: flex; justify-content: space-between; align-items: center; min-height: 32px; }
 details.panel > summary::-webkit-details-marker { display: none; }
@@ -566,8 +576,8 @@ body.tidy #pageWrite .legacy { display: none; }
 body.tidy #pageWrite > .panel { flex: 1 1 auto; background: transparent; border-radius: 0; padding: 6px max(18px, env(safe-area-inset-right, 0px)) 0 max(18px, env(safe-area-inset-left, 0px)); gap: 10px; }
 body.tidy #pageWrite .title-wrap .pen { display: none; }
 body.tidy #pageWrite input[type="text"].title-in { padding-right: 0; border-bottom-color: var(--outline-variant); }
-body.tidy #pageWrite label.field[for="composer"] { font-size: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 0; }
-body.tidy #pageWrite textarea#composer { flex: 1 1 auto; min-height: max(240px, 42vh); border: 0; background: transparent; box-shadow: none; padding: 4px 0; resize: none; font-size: calc(17px*var(--fs)); line-height: 1.5; outline: none; }
+body.tidy #pageWrite label.field[for="composer"] { font-size: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: text; }   /* die leere Fläche unter dem Text: Antippen setzt den Cursor ans Ende, langes Halten markiert nichts */
+body.tidy #pageWrite textarea#composer { flex: 0 0 auto; field-sizing: content; min-height: calc(1.5em * 3 + 8px); -webkit-user-select: text; user-select: text; border: 0; background: transparent; box-shadow: none; padding: 4px 0; resize: none; font-size: calc(17px*var(--fs)); line-height: 1.5; outline: none; }
 /* Farbe der neuen Notiz: die ganze Seite nimmt sie sofort an */
 body.tidy #pageWrite[data-c="red"] { --nb: var(--c-red-bg); --na: var(--c-red-ac); --ni: var(--c-red-ink); }
 body.tidy #pageWrite[data-c="orange"] { --nb: var(--c-orange-bg); --na: var(--c-orange-ac); --ni: var(--c-orange-ink); }
@@ -603,6 +613,8 @@ body.tidy #pageWrite[data-c] .w-meta-part[aria-pressed="true"] { color: var(--ni
 .note.editing .note-main > .note-text { display: none; }
 .note.editing textarea:not(.mono) { min-height: max(240px, 42vh); flex: 1 1 auto; border: 0; background: transparent; box-shadow: none; padding: 4px 0; resize: none; font-size: calc(17px*var(--fs)); line-height: 1.5; }
 .note.editing textarea:not(.mono):focus-visible { box-shadow: none; outline: none; }
+.note.editing .ta-wrap { flex: 1 1 auto; display: flex; flex-direction: column; min-height: max(240px, 42vh); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: text; }   /* Textfeld nur so hoch wie der Text, darunter die Fläche zum Antippen */
+.note.editing .ta-wrap textarea:not(.mono) { flex: 0 0 auto; field-sizing: content; min-height: calc(1.5em * 3 + 8px); -webkit-user-select: text; user-select: text; }
 .note.editing .note-body { flex: 1 1 auto; border-top: 0; padding-top: 6px; }
 .note.editing .title-wrap .pen { display: none; }
 .note.editing input[type="text"].title-in { padding-right: 0; border-bottom-color: var(--outline-variant); }
@@ -980,7 +992,6 @@ html.simple .grp > summary { display: none; }
 html.simple .grp > .more-body { padding-top: 0; gap: 0; }
 html.simple .grp > .more-body > .sub { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--outline-variant); }
 html.simple .grp > .more-body > .sub.first { margin-top: 0; padding-top: 0; border-top: 0; }
-html.simple #grpPw > .more-body > #pwWrap { margin-top: 12px; }
 #bkDirWrap > .more-body > .lead { margin: 0; }
 
 html:not(.simple) .ico > summary { grid-template-columns: 24px 1fr auto; column-gap: 12px; }
@@ -1217,8 +1228,13 @@ html.oled { --bar-glass: 88%; }
       <h2 id="menuTitle">Einstellungen</h2>
     </header>
         <div class="setcard modecard">
-          <label class="check" for="advToggle"><input type="checkbox" id="advToggle"> Erweiterte Funktionen</label>
-          <p class="sublabel">Zeigt zusätzliche Funktionen, etwa die Suche in einer Notiz, Verweise und das Sperren einzelner Notizen.</p>
+          <p class="sublabel mode-label">Funktionsumfang</p>
+          <div class="seg" id="modeSeg" role="radiogroup" aria-label="Funktionsumfang">
+            <button class="seg-b" type="button" role="radio" id="modeSimple" aria-checked="true">Einfach</button>
+            <button class="seg-b" type="button" role="radio" id="modeAdv" aria-checked="false">Erweitert</button>
+          </div>
+          <input type="checkbox" id="advToggle" hidden aria-hidden="true" tabindex="-1">
+          <p class="sublabel" id="advNote">Zeigt zusätzliche Funktionen, etwa die Suche in einer Notiz, Verweise und das Sperren einzelner Notizen.</p>
         </div>
         <div class="setcard">
         <details class="panel" id="themePanel">
@@ -1231,7 +1247,7 @@ html.oled { --bar-glass: 88%; }
               <button class="chip" type="button" data-mode="dark" aria-pressed="false">Dunkel</button>
             </div>
           </div>
-          <div id="oledRow">
+          <div id="oledRow" class="adv-only">
             <p class="sublabel" style="margin-bottom:8px">Dunkler Hintergrund</p>
             <div class="chips" id="oledChips" role="group" aria-label="Dunkler Hintergrund">
               <button class="chip" type="button" data-oled="0" aria-pressed="true">Standard</button>
@@ -1239,7 +1255,7 @@ html.oled { --bar-glass: 88%; }
             </div>
             <p class="sublabel" style="margin-top:8px">Echtes Schwarz wirkt nur im dunklen Modus und spart bei OLED-Bildschirmen Strom.</p>
           </div>
-          <div id="paletteRow">
+          <div id="paletteRow" class="adv-only">
             <p class="sublabel" style="margin-bottom:8px">Farbschema</p>
             <div class="chips" id="paletteChips" role="group" aria-label="Farbschema">
               <button class="chip" type="button" data-pal="dynamic" aria-pressed="true" hidden>Hintergrundbild</button>
@@ -1279,25 +1295,25 @@ html.oled { --bar-glass: 88%; }
             </div>
             <p class="sublabel" style="margin-top:8px" id="viewNote" hidden>Fokus zeigt nur das Wichtigste: fällige Erinnerungen, Abgelaufenes, Erinnerungen und Ablauf in den nächsten 24 Stunden, und Angeheftetes. Höchstens vier Karten.</p>
           </div>
-          <div id="symRow">
+          <div id="symRow" class="adv-only">
             <button class="sym-item sym-open" type="button" id="symOpen"><span>Symbole für Etiketten</span><span class="sym-none" id="symCount"></span></button>
             <p class="sublabel" style="margin-top:8px" id="symNote">Ein Symbol erscheint auf jeder Karte mit diesem Etikett. Die Zuordnung ist verschlüsselt und bleibt auf diesem Gerät.</p>
           </div>
-          <div>
+          <div class="adv-only">
             <p class="sublabel" style="margin-bottom:8px">Beim Antippen einer Notiz</p>
             <div class="chips" id="tapChips" role="group" aria-label="Beim Antippen einer Notiz">
               <button class="chip" type="button" data-tap="edit" aria-pressed="true">Bearbeiten</button>
               <button class="chip" type="button" data-tap="read" aria-pressed="false">Lesen</button>
             </div>
           </div>
-          <div>
+          <div class="adv-only">
             <p class="sublabel" style="margin-bottom:8px">Erledigte Punkte in Checklisten</p>
             <div class="chips" id="ckChips" role="group" aria-label="Erledigte Punkte in Checklisten">
               <button class="chip" type="button" data-cks="bottom" aria-pressed="true">Unten sammeln</button>
               <button class="chip" type="button" data-cks="keep" aria-pressed="false">Stehen lassen</button>
             </div>
           </div>
-          <div id="sortRow">
+          <div id="sortRow" class="adv-only">
             <p class="sublabel" style="margin-bottom:8px">Sortieren nach</p>
             <div class="chips" id="sortChips" role="group" aria-label="Sortieren nach">
               <button class="chip" type="button" data-sort="edited" aria-pressed="true">Zuletzt bearbeitet</button>
@@ -1314,13 +1330,17 @@ html.oled { --bar-glass: 88%; }
         </details>
         <details class="panel" id="secPanel">
           <summary><span class="si" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg></span><span class="stx"><span class="st">Sicherheit</span><span class="sublabel ss" id="sumSec"></span></span></summary>
+          <p class="warnbox simple-only" id="advActive" hidden></p>
           <details class="more grp ico" id="grpNoLock">
             <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm6-9h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6h1.9c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm0 12H6V10h12v10z"/></svg><span>Ohne Passwort</span><span class="sublabel">Chiffre öffnet sich ohne Abfrage</span></summary>
             <div class="more-body">
             <section class="sub first">
-              <p class="lead">Chiffre öffnet sich ohne Passwort. Die Notizen bleiben verschlüsselt, der Schlüssel liegt im Schlüsselspeicher dieses Geräts (Android-Keystore). Das schützt, wenn jemand die Dateien der App ausliest, aber nicht vor jemandem, der dein entsperrtes Handy in der Hand hat.</p>
-              <p class="sublabel key-level" id="nlLevel" hidden></p>
-              <p class="lead">Mit einem Passwort sind Sperre, Fingerabdruck, Code und Zerstörungscode wieder verfügbar.</p>
+              <p class="lead"><strong>Deine Notizen sind verschlüsselt</strong></p>
+              <p class="lead">Chiffre verschlüsselt deine Notizen mit einem Schlüssel, der geschützt in diesem Gerät liegt. Andere Apps kommen nicht an sie heran. Wer dein entsperrtes Handy in der Hand hat, kann sie aber lesen.</p>
+              <p class="sublabel adv-only">Der Schlüssel liegt im Schlüsselspeicher dieses Geräts (Android-Keystore). Das schützt, wenn jemand die Dateien der App ausliest.</p>
+              <p class="sublabel key-level adv-only" id="nlLevel" hidden></p>
+              <p class="sublabel adv-only">Mit einem Passwort sind Sperre, Fingerabdruck, Code und Zerstörungscode wieder verfügbar.</p>
+              <p class="lead"><strong>Möchtest du Chiffre zusätzlich mit einem Passwort sperren?</strong></p>
               <form id="nlPwForm" class="panel plain" autocomplete="off">
                 <label class="field" for="nlNew">Neues Passwort
                   <input type="password" id="nlNew" autocomplete="new-password">
@@ -1364,7 +1384,7 @@ html.oled { --bar-glass: 88%; }
         <section class="sub" id="bioPanel" hidden>
           <h3>Fingerabdruck</h3>
           <p class="lead" id="bioLead"></p>
-          <p class="sublabel key-level" id="bioLevel" hidden></p>
+          <p class="sublabel key-level adv-only" id="bioLevel" hidden></p>
           <button class="btn" type="button" id="bioStart" hidden>Fingerabdruck einrichten</button>
           <form id="bioForm" class="panel plain" autocomplete="off">
             <label class="field" for="bioPw">Passwort zur Bestätigung
@@ -1382,13 +1402,13 @@ html.oled { --bar-glass: 88%; }
             <label class="field" for="codePw">Passwort zur Bestätigung
               <input type="password" id="codePw" autocomplete="off">
             </label>
-            <label class="field" for="codeNew">Code (4 bis 8 Ziffern)
+            <label class="field adv-only" for="codeNew">Code (4 bis 8 Ziffern)
               <input type="password" inputmode="numeric" id="codeNew" maxlength="8" autocomplete="off">
             </label>
-            <label class="field" for="codeNew2">Code wiederholen
+            <label class="field adv-only" for="codeNew2">Code wiederholen
               <input type="password" inputmode="numeric" id="codeNew2" maxlength="8" autocomplete="off">
             </label>
-            <button class="btn primary" type="submit" id="codeGo">Code einrichten</button>
+            <button class="btn primary adv-only" type="submit" id="codeGo">Code einrichten</button>
           </form>
           <button class="btn" type="button" id="codeOff" hidden>Code ausschalten</button>
           <p class="msg" id="codeSetMsg" role="alert"></p>
@@ -1398,7 +1418,7 @@ html.oled { --bar-glass: 88%; }
           <details class="more grp ico" id="grpPw">
             <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></svg><span>Passwort</span><span class="sublabel" id="grpPwSum"></span></summary>
             <div class="more-body">
-            <div id="pwWrap" hidden>
+            <div id="pwWrap" class="adv-only" hidden>
               <label class="field" for="pwSel">Passwort trotzdem abfragen
                 <select id="pwSel">
                   <option value="0">Nie</option>
@@ -1440,7 +1460,8 @@ html.oled { --bar-glass: 88%; }
             <summary><span>Ohne Passwort öffnen</span></summary>
             <div class="more-body">
               <p class="lead">Chiffre öffnet sich dann ohne Abfrage. Die Notizen bleiben verschlüsselt, der Schlüssel liegt im Schlüsselspeicher dieses Geräts. Wer dein entsperrtes Handy hat, kann sie lesen.</p>
-              <p class="lead">Fingerabdruck, Code, Zerstörungscode und das Löschen nach Fehlversuchen werden dabei ausgeschaltet. Sicherungen bekommen ein eigenes Sicherungspasswort.</p>
+              <p class="lead adv-only">Fingerabdruck, Code, Zerstörungscode und das Löschen nach Fehlversuchen werden dabei ausgeschaltet. Sicherungen bekommen ein eigenes Sicherungspasswort.</p>
+              <p class="lead simple-only">Der Fingerabdruck und weitere Schutzfunktionen werden dabei ausgeschaltet. Sicherungen bekommen ein eigenes Sicherungspasswort.</p>
               <form id="nlOnForm" class="panel plain" autocomplete="off">
                 <label class="field" for="nlOnPw">Aktuelles Passwort
                   <input type="password" id="nlOnPw" autocomplete="current-password">
@@ -1508,23 +1529,23 @@ html.oled { --bar-glass: 88%; }
           <label class="check" for="remindToggle"><input type="checkbox" id="remindToggle"> Benachrichtigungen bei Erinnerung und Ablauf</label>
           <div id="alarmWrap" hidden>
             <label class="check" for="alarmToggle"><input type="checkbox" id="alarmToggle"> Erinnerungen wie ein Wecker</label>
-            <p class="sublabel" style="margin-top:6px">Klingelt auch im Vibrationsmodus und wiederholt sich, bis du reagierst. „Nicht stören“ gilt weiter, außer du erlaubst dort Wecker.</p>
+            <p class="sublabel adv-only" style="margin-top:6px">Klingelt auch im Vibrationsmodus und wiederholt sich, bis du reagierst. „Nicht stören“ gilt weiter, außer du erlaubst dort Wecker.</p>
           </div>
-          <button class="btn small" type="button" id="remindSound" hidden>Ton und Vibration ändern</button>
+          <button class="btn small adv-only" type="button" id="remindSound" hidden>Ton und Vibration ändern</button>
           <div id="morningWrap" class="stack" hidden>
             <label class="check" for="morningToggle"><input type="checkbox" id="morningToggle"> Morgen-Überblick</label>
             <div id="morningOpts" class="stack" hidden>
               <label class="field" for="morningTime">Uhrzeit
                 <input type="time" id="morningTime" value="07:30" step="300">
               </label>
-              <p class="sublabel" id="morningNext"></p>
-              <div class="chips" id="morningDays" role="group" aria-label="Wochentage">
+              <p class="sublabel adv-only" id="morningNext"></p>
+              <div class="chips adv-only" id="morningDays" role="group" aria-label="Wochentage">
                 <button class="chip" type="button" data-d="0">Mo</button><button class="chip" type="button" data-d="1">Di</button><button class="chip" type="button" data-d="2">Mi</button><button class="chip" type="button" data-d="3">Do</button><button class="chip" type="button" data-d="4">Fr</button><button class="chip" type="button" data-d="5">Sa</button><button class="chip" type="button" data-d="6">So</button>
               </div>
             </div>
-            <p class="sublabel" style="margin-top:6px">Eine kurze Benachrichtigung, was heute ansteht, etwa „Heute: 2 Erinnerungen · 1 Notiz läuft ab“. Ohne Inhalt, und nur wenn etwas ansteht.</p>
+            <p class="sublabel adv-only" style="margin-top:6px">Eine kurze Benachrichtigung, was heute ansteht, etwa „Heute: 2 Erinnerungen · 1 Notiz läuft ab“. Ohne Inhalt, und nur wenn etwas ansteht.</p>
           </div>
-          <label class="field" for="warnSel">Vorwarnung vor dem automatischen Löschen
+          <label class="field adv-only" for="warnSel">Vorwarnung vor dem automatischen Löschen
             <select id="warnSel">
               <option value="1">1 Stunde vorher</option>
               <option value="6">6 Stunden vorher</option>
@@ -1532,26 +1553,31 @@ html.oled { --bar-glass: 88%; }
               <option value="24">1 Tag vorher</option>
             </select>
           </label>
-          <p class="lead">Die Benachrichtigungen sind neutral: „Eine Notiz ist abgelaufen“ und, bei Notizen mit automatischem Löschen, „Eine Notiz wird bald gelöscht“. Der Text der Notiz steht nie darin.</p>
-          <p class="lead" id="remindNext" aria-live="polite"></p>
-          <button class="btn small" type="button" id="remindTest" hidden>Test in 1 Minute</button>
+          <p class="lead adv-only">Die Benachrichtigungen sind neutral: „Eine Notiz ist abgelaufen“ und, bei Notizen mit automatischem Löschen, „Eine Notiz wird bald gelöscht“. Der Text der Notiz steht nie darin.</p>
+          <p class="lead adv-only" id="remindNext" aria-live="polite"></p>
+          <button class="btn quiet small adv-only" type="button" id="remindTest" hidden>Benachrichtigung testen</button>
           </div>
         </details>
 
         <details class="panel" id="backup">
           <summary><span class="si" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5L6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z"/></svg></span><span class="stx"><span class="st">Sicherung</span><span class="sublabel ss" id="sumBackup"></span></span></summary>
-          <p class="lead" id="bkLead">Die Sicherung ist so verschlüsselt wie dein Tresor und nur mit deinem Passwort lesbar. Sie enthält die Notizen zum Zeitpunkt des Exports, auch wenn sie später ablaufen. Lösche alte Sicherungen, wenn sie nicht mehr gebraucht werden. Sicherungen aus früheren Versionen sind schwächer geschützt (PBKDF2). Ersetze sie durch neue.</p>
+          <p class="sublabel sr-only" id="bkLast" aria-live="polite"></p>
+          <p class="lead simple-only" id="bkShort">Die Sicherung ist verschlüsselt. Zum Wiederherstellen brauchst du dein Passwort.</p>
+          <p class="lead adv-only" id="bkLead">Die Sicherung ist so verschlüsselt wie dein Tresor und nur mit deinem Passwort lesbar. Sie enthält die Notizen zum Zeitpunkt des Exports, auch wenn sie später ablaufen. Lösche alte Sicherungen, wenn sie nicht mehr gebraucht werden. Sicherungen aus früheren Versionen sind schwächer geschützt (PBKDF2). Ersetze sie durch neue.</p>
           <div id="bkPwBox" class="stack" hidden>
             <p class="sublabel" id="bkPwState"></p>
-            <button class="btn small" type="button" id="bkPwEdit">Sicherungspasswort ändern</button>
+            <button class="btn small quiet" type="button" id="bkPwEdit">Sicherungspasswort ändern</button>
             <form id="bkPwForm" class="panel plain" autocomplete="off">
-              <label class="field" for="bkPw1">Sicherungspasswort
+              <label class="field" for="bkPw1"><span id="bkPw1Lbl">Sicherungspasswort</span>
                 <input type="password" id="bkPw1" autocomplete="new-password">
               </label>
-              <label class="field" for="bkPw2">Sicherungspasswort wiederholen
+              <label class="field" for="bkPw2"><span id="bkPw2Lbl">Sicherungspasswort wiederholen</span>
                 <input type="password" id="bkPw2" autocomplete="new-password">
               </label>
-              <button class="btn primary" type="submit" id="bkPwGo">Sicherungspasswort festlegen</button>
+              <div class="row">
+                <button class="btn primary" type="submit" id="bkPwGo">Sicherungspasswort festlegen</button>
+                <button class="btn quiet" type="button" id="bkPwCancel" hidden>Abbrechen</button>
+              </div>
               <p class="msg" id="bkPwMsg" role="alert"></p>
             </form>
           </div>
@@ -1559,8 +1585,8 @@ html.oled { --bar-glass: 88%; }
             <button class="btn small" type="button" id="expDownload">Als Datei sichern</button>
             <button class="btn small adv-only" type="button" id="expCopy">Text kopieren</button>
           </div>
-          <p class="sublabel sr-only" id="bkLast" aria-live="polite"></p>
-          <label class="field" for="bkSel">Ans Sichern erinnern
+          <label class="check simple-only" for="bkRemind"><input type="checkbox" id="bkRemind"> <span id="bkRemindLbl">Ans Sichern erinnern · alle 4 Wochen</span></label>
+          <label class="field adv-only" for="bkSel">Ans Sichern erinnern
             <select id="bkSel">
               <option value="0">Nie</option>
               <option value="14">Alle 2 Wochen</option>
@@ -1568,7 +1594,7 @@ html.oled { --bar-glass: 88%; }
               <option value="90">Alle 3 Monate</option>
             </select>
           </label>
-          <details class="more ico" id="bkDirWrap" hidden>
+          <details class="more ico adv-only" id="bkDirWrap" hidden>
             <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg><span>Sicherungsordner</span><span class="sublabel" id="bkDirSum"></span></summary>
             <div class="more-body">
             <p class="lead">Chiffre legt die verschlüsselte Sicherung selbst in einem Ordner ab, den du wählst. Es ist eine einzige Datei, sie wird jedes Mal überschrieben. Am meisten bringt ein Ordner außerhalb des Handys, etwa eine SD-Karte, ein USB-Stick oder ein Ordner, den du mit dem Computer abgleichst.</p>
@@ -1584,7 +1610,7 @@ html.oled { --bar-glass: 88%; }
             </div>
             </div>
           </details>
-          <details class="more ico" id="txtExpWrap" hidden>
+          <details class="more ico adv-only" id="txtExpWrap" hidden>
             <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg><span>Als Klartext exportieren</span></summary>
             <div class="more-body">
           <form id="txtExpForm" class="panel plain" autocomplete="off">

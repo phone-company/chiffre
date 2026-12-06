@@ -11,8 +11,9 @@ Verschlüsselte Notizen mit Ablaufdatum. Jede Notiz bekommt beim Anlegen ein Abl
 - Erinnerung an einzelne Notizen (Datum und Uhrzeit): Die App meldet sich ohne Inhalt, die Notiz steht beim Öffnen ganz oben und lässt sich mit „Erledigt“ oder „+1 Std.“ weiterschieben. Auf Wunsch wiederholt sie sich täglich, wöchentlich, monatlich, jährlich oder in einem eigenen Abstand („Erledigt“ springt dann zum nächsten Termin, und solange die Serie läuft, läuft die Notiz nicht ab). Die Meldung bleibt stehen, bis du reagierst, und hat die Knöpfe „In 15 Min.“, „Morgen früh“ und „Erledigt“. Sie vibriert kräftig (drei lange Stöße). Auf Wunsch klingelt sie wie ein Wecker, auch im Vibrationsmodus, bis du reagierst
 - Fokus-Ansicht: höchstens vier Karten mit dem Wichtigsten (fällige Erinnerungen, Abgelaufenes, Erinnerungen und Ablauf in den nächsten 24 Stunden, Angeheftetes); ein Umschalter oben zeigt bei Bedarf alle Notizen. Erinnerungen zeigen ein ruhiges Zeit-Etikett: Bernstein für heute, Blau für diese Woche, Grau für später
 - Farbschema „Papier“ (warmer Papierton, im Dunkeln weiches Anthrazit) und Symbole für Etiketten, die auf jeder Karte erscheinen
-- Teilen aus anderen Apps: Artikel, Links oder Text aus dem Teilen-Menü landen nach dem Entsperren im Schreiben-Bildschirm
+- Teilen aus anderen Apps: Artikel, Links oder Text, Bilder und PDFs aus dem Teilen-Menü landen nach dem Entsperren im Schreiben-Bildschirm
 - Etiketten-Vorschläge beim Tippen von #
+- Angefangene Notizen gehen nicht verloren: Ungespeicherter Text im Schreiben-Bildschirm bleibt über Sperren und Neustart als verschlüsselter Entwurf erhalten
 - Frühere Fassungen: bis zu 5 ältere Stände pro Notiz, verschlüsselt, wiederherstellbar
 - Notizen verlinken (Modus Erweitert): der Verweis steht als „→ Titel“ an der Textstelle, die Ziel-Notiz zeigt „Verlinkt von“
 - Morgen-Überblick: zur gewählten Uhrzeit und an gewählten Wochentagen eine Meldung wie „Heute: 2 Erinnerungen · 1 Notiz läuft ab“, ohne Inhalt
@@ -30,7 +31,7 @@ Verschlüsselte Notizen mit Ablaufdatum. Jede Notiz bekommt beim Anlegen ein Abl
 - Notizenliste als Liste, Kacheln oder kompakt (zwei Zeilen je Notiz)
 - Notizfarben: sechs feste Farben, im Modus „Erweitert“ dazu bis zu 12 eigene (Farbrad, Helligkeit, Hex-Code)
 - Wahlweise „Ohne Passwort“ (nur Android-App): Chiffre öffnet sich ohne Abfrage, die Notizen bleiben verschlüsselt, der Schlüssel liegt im Android-Keystore. Schützt gegen ausgelesene Dateien, nicht gegen jemanden mit deinem entsperrten Handy. Sicherungen bekommen ein eigenes Sicherungspasswort
-- Schalter „Erweiterte Funktionen“ ganz oben in den Einstellungen: Neue Tresore starten ohne, eingeschaltet blendet Chiffre zusätzliche Funktionen ein, etwa Suche in der Notiz, Verweise zwischen Notizen, das Sperren einzelner Notizen und die Pfeile für Unterpunkte in Checklisten (in dieser Liste mit „Erweitert“ markiert). Bestehende Tresore behalten alles
+- Funktionsumfang „Einfach | Erweitert“ ganz oben in den Einstellungen: Neue Tresore starten mit Einfach, das nur das Nötige zeigt. Erweitert blendet nach einer kurzen Rückfrage zusätzliche Funktionen ein, etwa Suche in der Notiz, Verweise zwischen Notizen, das Sperren einzelner Notizen und die Pfeile für Unterpunkte in Checklisten (in dieser Liste mit „Erweitert“ markiert). Zurück zu Einfach geht jederzeit ohne Rückfrage. Bestehende Tresore behalten alles
 - Zeichnungen mit dem Finger, auch ohne Text; verschlüsselt wie die Notiz
 - Bilder an Notizen: aus der Galerie oder direkt aufgenommen, verkleinert und verschlüsselt
 - Bereich „Läuft bald ab“ oben in den Notizen für alles, was in den nächsten 24 Stunden abläuft, deutlich markiert
@@ -53,7 +54,7 @@ Voraussetzung: Android 8.0 (API 26) oder neuer.
 30:62:23:26:8B:B1:1A:DF:8F:1C:16:6B:C1:CD:DB:27:3B:54:4E:F8:75:18:8A:BC:DA:EB:30:9D:ED:7A:FC:F9
 ```
 
-Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.76.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
+Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.82.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
 
 ```
 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9
@@ -67,11 +68,12 @@ Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.76.apk`. 
 - **Biometrie (USE_BIOMETRIC):** Nur für das optionale Entsperren per Fingerabdruck.
 - **Kamera:** keine Berechtigung nötig. „Foto“ startet die Kamera-App des Geräts. Sie schreibt in eine einzelne, kurzlebige Datei im privaten App-Cache (über einen nicht exportierten Provider). Das Foto landet nicht in der Galerie.
 - **PDF:** keine Berechtigung nötig. Die Dateiauswahl des Systems gibt Chiffre eine PDF; Androids eigener PdfRenderer wandelt bis zu 20 Seiten in Bilder im selben kurzlebigen Cache um, Chiffre liest sie ein, verschlüsselt sie und löscht sie. Die PDF selbst wird nicht kopiert.
+- **Geteilte Bilder und PDFs:** keine Berechtigung nötig. Die andere App gibt Chiffre nur das geteilte Stück zum Lesen frei. Chiffre liest es sofort, kodiert Bilder neu als JPEG ohne Metadaten (etwa den Ort) und wandelt PDFs mit denselben Grenzen um. Das Ergebnis liegt nur im Arbeitsspeicher, nie in einer Datei, bis Chiffre entsperrt ist und es verschlüsselt. Holt es niemand ab, wird es nach zehn Minuten verworfen.
 - **Internet:** keine. Die App kann nichts senden oder laden.
 
 ## Was Chiffre schützt und was nicht
 
-Chiffre schützt gespeicherte Notizen, wenn jemand Zugriff auf das Gerät oder seinen Speicher hat, aber dein Passwort nicht kennt. Mehr verspricht es nicht. Meldungen zu Schwachstellen: siehe [SECURITY.md](SECURITY.md). Der technische Aufbau steht in [docs/SECURITY-DESIGN.de.md](docs/SECURITY-DESIGN.de.md) ([English](docs/SECURITY-DESIGN.md)). Befunde aus Prüfungen und ihre Behebung stehen in [docs/SECURITY-REVIEW.de.md](docs/SECURITY-REVIEW.de.md). Vor jeder Veröffentlichung laufen über 1600 automatische Prüfungen; sie liegen in [tests/](tests/README.md), und jeder kann sie selbst starten.
+Chiffre schützt gespeicherte Notizen, wenn jemand Zugriff auf das Gerät oder seinen Speicher hat, aber dein Passwort nicht kennt. Mehr verspricht es nicht. Meldungen zu Schwachstellen: siehe [SECURITY.md](SECURITY.md). Der technische Aufbau steht in [docs/SECURITY-DESIGN.de.md](docs/SECURITY-DESIGN.de.md) ([English](docs/SECURITY-DESIGN.md)). Befunde aus Prüfungen und ihre Behebung stehen in [docs/SECURITY-REVIEW.de.md](docs/SECURITY-REVIEW.de.md). Vor jeder Veröffentlichung laufen über 1700 automatische Prüfungen; sie liegen in [tests/](tests/README.md), und jeder kann sie selbst starten.
 
 - Die Verschlüsselung nutzt Standardverfahren aus dem Android-WebView (WebCrypto). Die eine Ausnahme ist Argon2id, das WebCrypto nicht anbietet: Chiffre nutzt dafür die offizielle Argon2-Referenzimplementierung (P-H-C/phc-winner-argon2, unverändert), zu einem kleinen WebAssembly-Modul übersetzt. Sie wurde Bit für Bit mit zwei unabhängigen Umsetzungen verglichen (libargon2 und Pythons `cryptography`) und wird von der App bei jedem Start getestet. Selbst geschriebenen Krypto-Code gibt es nicht. Die App als Ganzes wurde nicht unabhängig geprüft.
 - Das Passwort lässt sich nicht zurücksetzen. Wer es vergisst, kommt nicht mehr an die Notizen. Lege deshalb Sicherungen an.

@@ -1,0 +1,1 @@
+Simple and Advanced re-sorted: Simple shows only the essentials, Advanced comes after a short confirmation. Unfinished notes are kept (encrypted). Also: share images and PDFs from other apps (with strict limits), image-only pinch zoom, text field only as tall as its text.
