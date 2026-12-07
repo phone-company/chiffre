@@ -25,7 +25,7 @@ A full run takes about 15 to 20 minutes. At the end it prints the number of pass
 
 The port of the local server can be changed with `CHIFFRE_TEST_PORT=8800 bash tests/run.sh`.
 
-The limits for files shared from other apps (`ShareLimits.java`) also have a plain Java test that needs no Android: `bash tests/java/run.sh` (a JDK is enough). The full run starts it automatically if `javac` is installed.
+The limits for files shared from other apps (`ShareLimits.java`) and the replacement of the backup in the backup folder (`BackupSwap.java`, with injected faults) also have plain Java tests that need no Android: `bash tests/java/run.sh` (a JDK is enough). The full run starts it automatically if `javac` is installed.
 
 ## What the tests do not cover
 
@@ -58,7 +58,7 @@ Ein vollständiger Durchlauf dauert etwa 15 bis 20 Minuten. Am Ende stehen die Z
 
 Den Port des lokalen Servers ändert `CHIFFRE_TEST_PORT=8800 bash tests/run.sh`.
 
-Die Grenzen für Dateien, die andere Apps teilen (`ShareLimits.java`), haben zusätzlich einen reinen Java-Test, der ohne Android auskommt: `bash tests/java/run.sh` (ein JDK genügt). Der vollständige Lauf startet ihn selbst, wenn `javac` installiert ist.
+Die Grenzen für Dateien, die andere Apps teilen (`ShareLimits.java`), und der Austausch der Sicherung im Sicherungsordner (`BackupSwap.java`, mit eingestreuten Fehlern) haben zusätzlich reine Java-Tests, die ohne Android auskommen: `bash tests/java/run.sh` (ein JDK genügt). Der vollständige Lauf startet ihn selbst, wenn `javac` installiert ist.
 
 ## Was die Tests nicht abdecken
 

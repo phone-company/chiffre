@@ -67,7 +67,7 @@ public final class ShareLimitsTest {
 
     private static String readErr(long size, long hint) {
         try {
-            byte[] d = ShareLimits.readAll(new Source(size), hint, ShareLimits.MAX_SRC_BYTES);
+            byte[] d = ShareLimits.readAll(new Source(size), hint, ShareLimits.MAX_SRC_BYTES, unlimited(), NEVER);
             if (d.length != size) {
                 return "len " + d.length;
             }
@@ -85,6 +85,80 @@ public final class ShareLimitsTest {
     }
 
     private static final ShareLimits.Cancel NEVER = () -> false;
+
+    private static String readErrWith(long size, long hint, ShareLimits.Budget read) {
+        try {
+            byte[] d = ShareLimits.readAll(new Source(size), hint, ShareLimits.MAX_SRC_BYTES, read, () -> false);
+            return d.length == size ? "" : "len";
+        } catch (ShareLimits.TooBig e) {
+            return e.getMessage();
+        } catch (IOException e) {
+            return "io";
+        }
+    }
+
+    private static ShareLimits.Budget unlimited() {
+        return new ShareLimits.Budget(Long.MAX_VALUE / 4);
+    }
+
+    /** Ein Lesen, das hängt, bis jemand den Strom schließt (wie eine fremde App, die nichts liefert). */
+    private static final class Blocking extends InputStream {
+        private boolean closed;
+        volatile boolean wasClosed;
+
+        @Override
+        public synchronized int read() throws IOException {
+            while (!closed) {
+                try {
+                    wait();
+                } catch (InterruptedException e) {
+                    throw new java.io.InterruptedIOException();
+                }
+            }
+            throw new IOException("geschlossen");
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            return read();
+        }
+
+        @Override
+        public synchronized void close() {
+            closed = true;
+            wasClosed = true;
+            notifyAll();
+        }
+    }
+
+    /** Liest in einem eigenen Faden und gibt zurück, wie es endete ("ok", Fehlertext) und nach wie vielen ms. */
+    private static Object[] readInThread(InputStream in, ShareLimits.Job job, long timeoutMs, Runnable meanwhile) throws Exception {
+        final Object[] res = { "läuft", 0L };
+        long t0 = System.currentTimeMillis();
+        Thread th = new Thread(() -> {
+            try {
+                job.attach(in, timeoutMs);
+                try {
+                    ShareLimits.readAll(in, -1, ShareLimits.MAX_SRC_BYTES, unlimited(), job);
+                    res[0] = "ok";
+                } finally {
+                    job.detach(in);
+                }
+            } catch (ShareLimits.Cancelled e) {
+                res[0] = "abgebrochen";
+            } catch (IOException e) {
+                res[0] = "fehler";
+            }
+            res[1] = System.currentTimeMillis() - t0;
+        });
+        th.start();
+        if (meanwhile != null) {
+            Thread.sleep(200);
+            meanwhile.run();
+        }
+        th.join(5000);
+        return res;
+    }
 
     private static ShareLimits.Item sized(long... sizes) {
         return i -> new byte[(int) sizes[i]];
@@ -116,7 +190,7 @@ public final class ShareLimitsTest {
         check("big".equals(readErr(200 * MB, -1)), "unbekannte Größe, 200 MB: abgelehnt");
         Source s200 = new Source(200 * MB);
         try {
-            ShareLimits.readAll(s200, -1, max);
+            ShareLimits.readAll(s200, -1, max, unlimited(), NEVER);
         } catch (ShareLimits.TooBig e) {
             // erwartet
         }
@@ -126,7 +200,7 @@ public final class ShareLimitsTest {
         check("big".equals(readErr(max + 1, max + 1)), "30 MB + 1 Byte mit Größenangabe: abgelehnt");
         Source pre = new Source(max + 1);
         try {
-            ShareLimits.readAll(pre, max + 1, max);
+            ShareLimits.readAll(pre, max + 1, max, unlimited(), NEVER);
         } catch (ShareLimits.TooBig e) {
             // erwartet
         }
@@ -148,30 +222,34 @@ public final class ShareLimitsTest {
         long d99 = (long) Math.ceil(11500.0 / s99) * (long) Math.ceil(8600.0 / s99);
         check(s99 > 0 && d99 <= ShareLimits.DECODE_PIXELS, "Bild knapp unter der Grenze (98,9 MP): erlaubt, dekodiert " + d99 / 1_000_000.0 + " MP");
         check(ShareLimits.sampleFor(0, 100, 2560) == 0 && ShareLimits.sampleFor(100, -1, 2560) == 0, "ungültige Maße: kein Bild");
-        boolean same = true;
+        boolean enough = true;
         int[][] usual = {{4080, 3072}, {3072, 4080}, {8160, 6144}, {4000, 3000}, {1920, 1080}, {1080, 2400},
-            {12000, 8000}, {2560, 2560}, {5119, 3000}, {640, 480}, {1, 1}, {9000, 300}};
+            {12000, 8000}, {2560, 2560}, {5119, 3000}, {640, 480}, {1, 1}, {9000, 300}, {4608, 3456}, {5712, 4284}};
         for (int[] d : usual) {
-            int a = ShareLimits.sampleFor(d[0], d[1], 2560);
-            int b = oldSample(d[0], d[1], 2560);
-            if (a != b) {
-                same = false;
-                System.out.println("        anders bei " + d[0] + "×" + d[1] + ": " + a + " statt " + b);
+            int sm = ShareLimits.sampleFor(d[0], d[1], 2560);
+            long lng = (Math.max(d[0], d[1]) + (long) sm - 1) / sm;
+            if (lng < Math.min(Math.max(d[0], d[1]), 1280)) {
+                enough = false;
+                System.out.println("        zu klein bei " + d[0] + "×" + d[1] + ": " + lng + " px");
             }
         }
-        check(same, "übliche Fotos (Pixel 12,5 MP und 50 MP, 12 MP, Full HD …): dieselbe Verkleinerung wie bisher");
+        check(enough, "übliche Fotos (Pixel 12,5 und 50 MP, iPhone 24 MP, 16 MP, Full HD …): dekodiert immer mindestens 1280 px, so groß wird gespeichert");
         long worst = 0;
+        long smallest = Long.MAX_VALUE;
         Random r = new Random(1);
         for (int k = 0; k < 200000; k++) {
             int w = 1 + r.nextInt(20000), h = 1 + r.nextInt(20000);
             int s = ShareLimits.sampleFor(w, h, 2560);
             if (s > 0) {
                 worst = Math.max(worst, ((w + (long) s - 1) / s) * ((h + (long) s - 1) / s));
+                long lng = (Math.max(w, h) + (long) s - 1) / s;
+                smallest = Math.min(smallest, lng - Math.min(Math.max(w, h), 1280));
             } else if (s == 0 || (long) w * h <= ShareLimits.MAX_PIXELS) {
                 worst = Long.MAX_VALUE;
             }
         }
-        check(worst <= ShareLimits.DECODE_PIXELS, "200.000 zufällige Maße: nie mehr als 16 MP im Speicher (höchstens " + worst / 1_000_000.0 + " MP)");
+        check(ShareLimits.DECODE_PIXELS == 12_000_000L && worst <= ShareLimits.DECODE_PIXELS, "200.000 zufällige Maße: nie mehr als 12 MP im Speicher (höchstens " + worst / 1_000_000.0 + " MP)");
+        check(smallest >= 0, "200.000 zufällige Maße: die lange Seite reicht immer für die gespeicherten 1280 px");
 
         System.out.println("— Summe aller JPEGs (40 MB), atomar");
         long[] three = new long[20];
@@ -198,6 +276,25 @@ public final class ShareLimitsTest {
         out.clear();
         res = ShareLimits.collectImages(25, 20, sized(many), new ShareLimits.Budget(ShareLimits.MAX_TOTAL_BYTES), NEVER, out);
         check(out.size() == 20 && res.skipped == 5, "25 kleine Bilder: höchstens 20 übernommen, 5 gezählt");
+        AtomicInteger tried = new AtomicInteger();
+        out.clear();
+        res = ShareLimits.collectImages(25, 20, i -> {
+            tried.incrementAndGet();
+            if (i < 5) {
+                throw new IOException("kein Bild");
+            }
+            return new byte[1000];
+        }, new ShareLimits.Budget(ShareLimits.MAX_TOTAL_BYTES), NEVER, out);
+        check(tried.get() == 20 && out.size() == 15 && res.skipped == 10, "25 Dateien, die ersten 5 unlesbar: nur 20 versucht, 15 übernommen, 10 gezählt");
+        tried.set(0);
+        out.clear();
+        ShareLimits.Budget full = new ShareLimits.Budget(ShareLimits.MAX_TOTAL_BYTES);
+        full.tryAdd(ShareLimits.MAX_TOTAL_BYTES - 10 * 1024);
+        res = ShareLimits.collectImages(10, 20, i -> {
+            tried.incrementAndGet();
+            return new byte[1000];
+        }, full, NEVER, out);
+        check(tried.get() == 0 && res.skipped == 10 && res.big, "Budget fast voll (weniger als 64 KB frei): keine Datei wird mehr gelesen");
         ShareLimits.Budget shared = new ShareLimits.Budget(ShareLimits.MAX_TOTAL_BYTES);
         AtomicInteger wins = new AtomicInteger();
         CountDownLatch go = new CountDownLatch(1);
@@ -301,6 +398,147 @@ public final class ShareLimitsTest {
             return new byte[1000];
         }, new ShareLimits.Budget(ShareLimits.MAX_TOTAL_BYTES), NEVER, mix);
         check(res.perm && res.skipped == 2, "abgelaufene Freigabe und Speichermangel: übersprungen, es geht weiter");
+
+        System.out.println("— Gesamtmenge des Gelesenen (120 MB)");
+        ShareLimits.Budget readAllB = new ShareLimits.Budget(ShareLimits.MAX_READ_TOTAL);
+        int okFiles = 0;
+        String stop = "";
+        for (int k = 0; k < 5; k++) {
+            try {
+                ShareLimits.readAll(new Source(max), -1, max, readAllB, NEVER);
+                okFiles++;
+            } catch (ShareLimits.TooBig e) {
+                stop = e.getMessage();
+                break;
+            }
+        }
+        check(okFiles == 4 && "read".equals(stop) && readAllB.used() <= ShareLimits.MAX_READ_TOTAL, "5 Dateien à 30 MB: nach 120 MB Gelesenem ist Schluss (" + okFiles + " gelesen)");
+        ShareLimits.Budget readSome = new ShareLimits.Budget(ShareLimits.MAX_READ_TOTAL);
+        readSome.tryAdd(ShareLimits.MAX_READ_TOTAL - 1024);
+        Source tail = new Source(10 * MB);
+        stop = "";
+        try {
+            ShareLimits.readAll(tail, 10 * MB, max, readSome, NEVER);
+        } catch (ShareLimits.TooBig e) {
+            stop = e.getMessage();
+        }
+        check("read".equals(stop) && tail.served <= 1024 + 256 * 1024, "Rest der Gesamtmenge zu klein: das Lesen hört gleich auf (" + tail.served + " Bytes)");
+
+        ShareLimits.Budget used110 = new ShareLimits.Budget(ShareLimits.MAX_READ_TOTAL);
+        used110.tryAdd(110 * MB);
+        Source s30 = new Source(30 * MB);
+        stop = "";
+        try {
+            ShareLimits.readAll(s30, -1, max, used110, NEVER);
+        } catch (ShareLimits.TooBig e) {
+            stop = e.getMessage();
+        }
+        check("read".equals(stop) && 110 * MB + s30.served <= ShareLimits.MAX_READ_TOTAL + 1,
+                "110 MB verbraucht, Datei ohne Größenangabe mit 30 MB: höchstens 120 MB + 1 Byte gelesen (" + (110 * MB + s30.served) + " Bytes)");
+        ShareLimits.Budget rest10 = new ShareLimits.Budget(ShareLimits.MAX_READ_TOTAL);
+        rest10.tryAdd(110 * MB);
+        String ex = readErrWith(10 * MB, -1, rest10);
+        check(ex.isEmpty() && rest10.left() == 0, "genau der Rest (10 MB) passt noch, ohne Größenangabe");
+        ShareLimits.Budget exact2 = new ShareLimits.Budget(ShareLimits.MAX_READ_TOTAL);
+        exact2.tryAdd(110 * MB);
+        check("read".equals(readErrWith(10 * MB + 1, -1, exact2)), "ein Byte über den Rest: abgelehnt");
+
+        System.out.println("— Abbruch und Zeitlimit beim Lesen");
+        ShareLimits.Job jobA = new ShareLimits.Job();
+        Blocking bA = new Blocking();
+        Object[] ra = readInThread(bA, jobA, 30_000, jobA::cancel);
+        check(bA.wasClosed && !"läuft".equals(ra[0]) && (long) ra[1] < 2000, "hängendes Lesen: Abbrechen schließt die Datei, das Lesen endet sofort (" + ra[0] + ", " + ra[1] + " ms)");
+        ShareLimits.Job jobB = new ShareLimits.Job();
+        Blocking bB = new Blocking();
+        Object[] rb = readInThread(bB, jobB, 300, null);
+        check(bB.wasClosed && "fehler".equals(rb[0]) && (long) rb[1] < 2000 && !jobB.cancelled(), "hängendes Lesen: nach dem Zeitlimit scheitert nur diese Datei (" + rb[1] + " ms), der Vorgang läuft weiter");
+        ShareLimits.Job jobC = new ShareLimits.Job();
+        jobC.cancel();
+        Blocking bC = new Blocking();
+        boolean refused = false;
+        try {
+            jobC.attach(bC, 30_000);
+        } catch (ShareLimits.Cancelled e) {
+            refused = true;
+        }
+        check(refused && bC.wasClosed, "schon abgebrochen: eine neue Datei wird gar nicht erst gelesen, sondern gleich geschlossen");
+        ShareLimits.Job jobD = new ShareLimits.Job();
+        Blocking bD = new Blocking();
+        jobD.attach(bD, 300);
+        jobD.detach(bD);
+        Thread.sleep(600);
+        check(!bD.wasClosed, "fertig gelesen: das Zeitlimit schließt danach nichts mehr");
+        // PDF: nach Abbruch oder Zeitlimit zählt nicht mehr, was der Renderer noch liefert (holds)
+        ShareLimits.Job jobH = new ShareLimits.Job();
+        Blocking bH = new Blocking();
+        jobH.attach(bH, 300);
+        boolean heldBefore = jobH.holds(bH);
+        Thread.sleep(600);
+        check(heldBefore && !jobH.holds(bH) && bH.wasClosed && !jobH.cancelled(), "PDF: nach dem Zeitlimit ist die Datei zu und zählt nicht mehr (holds)");
+        ShareLimits.Job jobI = new ShareLimits.Job();
+        Blocking bI = new Blocking();
+        jobI.attach(bI, 30_000);
+        jobI.cancel();
+        check(!jobI.holds(bI) && bI.wasClosed, "PDF: nach Abbruch zählt die Datei nicht mehr");
+        ShareLimits.Job jobJ = new ShareLimits.Job();
+        Blocking bJ = new Blocking();
+        Blocking other = new Blocking();
+        jobJ.attach(bJ, 30_000);
+        boolean wrong = jobJ.holds(other) || jobJ.holds(null);
+        jobJ.detach(bJ);
+        check(!wrong && !jobJ.holds(bJ) && !bJ.wasClosed, "PDF: nur die gerade offene Datei zählt; nach dem Fertiglesen keine mehr");
+        // PDF-Plätze: höchstens zwei, auch wenn viele gleichzeitig wollen; frei erst nach release
+        ShareLimits.Slots slots = new ShareLimits.Slots(2);
+        AtomicInteger got = new AtomicInteger();
+        List<Thread> slotThreads = new ArrayList<>();
+        java.util.concurrent.CountDownLatch slotGo = new java.util.concurrent.CountDownLatch(1);
+        for (int k = 0; k < 50; k++) {
+            Thread t = new Thread(() -> {
+                try {
+                    slotGo.await();
+                } catch (InterruptedException e) {
+                    return;
+                }
+                if (slots.tryTake()) {
+                    got.incrementAndGet();
+                }
+            });
+            slotThreads.add(t);
+            t.start();
+        }
+        slotGo.countDown();
+        for (Thread t : slotThreads) {
+            t.join();
+        }
+        check(got.get() == 2 && slots.used() == 2 && !slots.tryTake(), "PDF-Plätze: von 50 gleichzeitigen Versuchen bekommen genau zwei einen Platz");
+        // ein aufgegebener Vorgang, dessen Faden noch hängt, gibt seinen Platz nicht frei; erst wenn der Faden endet
+        ShareLimits.Job hung = new ShareLimits.Job();
+        hung.cancel();
+        boolean stillFull = !slots.tryTake();
+        slots.release();
+        boolean oneFree = slots.tryTake() && !slots.tryTake();
+        slots.release();
+        slots.release();
+        slots.release();   // zu oft freigegeben: bleibt bei null
+        check(stillFull && oneFree && slots.used() == 0 && slots.tryTake() && slots.tryTake() && !slots.tryTake(),
+                "PDF-Plätze: aufgegeben heißt nicht frei; frei wird ein Platz erst, wenn sein Faden endet");
+        check(ShareLimits.PDF_GIVE_UP_MS > ShareLimits.READ_TIMEOUT_MS + ShareLimits.PDF_TIMEOUT_MS
+                && ShareLimits.PDF_GIVE_UP_MS <= 120_000L, "PDF: aufgegeben wird erst nach Öffnen und PDF-Zeitlimit, spätestens nach 2 Minuten");
+        ShareLimits.Job jobE = new ShareLimits.Job();
+        AtomicInteger madeE = new AtomicInteger();
+        List<byte[]> outE = new ArrayList<>();
+        boolean cancelledE = false;
+        try {
+            ShareLimits.collectImages(10, 20, i -> {
+                if (madeE.incrementAndGet() == 3) {
+                    jobE.cancel();
+                }
+                return new byte[1000];
+            }, new ShareLimits.Budget(ShareLimits.MAX_TOTAL_BYTES), jobE, outE);
+        } catch (ShareLimits.Cancelled e) {
+            cancelledE = true;
+        }
+        check(cancelledE && outE.isEmpty() && madeE.get() == 3, "neues Teilen bricht das alte ab: nach dem laufenden Bild ist Schluss, nichts bleibt übrig");
 
         System.out.println("— Abbruch während des Imports");
         AtomicInteger made = new AtomicInteger();

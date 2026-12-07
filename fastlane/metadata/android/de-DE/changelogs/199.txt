@@ -1,0 +1,1 @@
+Aufgeräumte Menüs in den Notizen: In Einfach fehlen doppelte und selten gebrauchte Einträge, überall steht „Ablauf ändern“ zuerst. Sicherheit: strengere Grenzen beim Einlesen von Sicherungen, Bildern, PDFs und geteilten Dateien; eine hängende PDF lässt sich abbrechen. Der Sicherungsordner ersetzt Sicherungen jetzt, ohne dass zwischendurch keine vollständige da ist.

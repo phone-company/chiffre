@@ -29,6 +29,7 @@ import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
@@ -62,6 +63,7 @@ import android.window.SplashScreenView;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.Closeable;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -71,8 +73,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Chiffre: zeigt die mitgelieferte Web-App in einem WebView.
@@ -101,8 +107,6 @@ public class MainActivity extends Activity {
     private static final int PDF_LONG_SIDE = 2000;
     private static final long PDF_MAX_BYTES = 30L * 1024 * 1024;
     private static final String PREFS_BK = "chiffre_bk";
-    private static final String BK_FILE = "chiffre-sicherung.json";
-    private static final String BK_TMP = "chiffre-sicherung-neu.json";
 
     /** Größte Sicherung, die gespeichert wird (Zeichen). */
     private static final int MAX_SAVE_CHARS = 32 * 1024 * 1024;
@@ -189,8 +193,21 @@ public class MainActivity extends Activity {
     /**
      * Geteilter Text aus einer anderen App. Er bleibt nur im Arbeitsspeicher, bis die Web-App ihn nach dem
      * Entsperren abholt (takeShared) und als verschlüsselte Notiz speichert; er wird nie unverschlüsselt abgelegt.
+     * Wie geteilte Bilder: Holt ihn niemand ab, wird er nach zehn Minuten verworfen, ebenso beim Löschen des Tresors.
      */
     private volatile String pendingShare = null;
+    private volatile long pendingShareAt = 0L;
+
+    private void keepShare(String text) {
+        pendingShare = text;
+        final long at = SystemClock.elapsedRealtime();
+        pendingShareAt = at;
+        clipHandler.postDelayed(() -> {
+            if (pendingShareAt == at) {
+                pendingShare = null;   // nur dieser Text, nicht ein später geteilter
+            }
+        }, SHARE_KEEP_MS);
+    }
     private static final int SHARE_MAX = 20000;
 
     private boolean takeShareIntent(Intent intent) {
@@ -199,7 +216,7 @@ public class MainActivity extends Activity {
         if (type == null || !type.startsWith("text/")) return false;
         String text = shareText(intent);
         if (text.isEmpty()) return false;
-        pendingShare = text;
+        keepShare(text);
         // Nicht noch einmal übernehmen, wenn Android die Activity mit demselben Intent neu aufbaut
         intent.setAction(Intent.ACTION_MAIN);
         return true;
@@ -224,6 +241,15 @@ public class MainActivity extends Activity {
     private int shareTotal = 0;
     private int shareBad = 0;
     private List<byte[]> shareItems = null;
+    private ShareLimits.Job shareJob = null;   // der laufende Vorgang; ein neues Teilen bricht ihn ab
+    private volatile ShareLimits.Job pdfJob = null;   // laufendes Anhängen einer PDF (Dateiauswahl)
+    private static final int SHARE_THREADS_MAX = 2;
+    // PDF-Vorgänge (Anhängen und Teilen zusammen). Ein Faden, der nach dem Aufgeben noch in Androids Renderer hängt, zählt
+    // weiter mit: Der Renderer lässt sich nicht von außen beenden, und weitere PDFs würden ohnehin auf ihn warten.
+    private static final int PDF_THREADS_MAX = 2;
+    private final ShareLimits.Slots pdfSlots = new ShareLimits.Slots(PDF_THREADS_MAX);
+    private final Set<ShareLimits.Job> pdfJobs = Collections.synchronizedSet(new HashSet<>());   // alle laufenden PDF-Vorgänge
+    private final AtomicInteger shareThreads = new AtomicInteger();
 
     /** Nur fremde Inhalte: content-Adressen anderer Apps, nie file:// und nie Dateien von Chiffre selbst. */
     private boolean foreignUri(Uri u) {
@@ -288,76 +314,130 @@ public class MainActivity extends Activity {
         // Text, den die andere App mitschickt (Bildunterschrift, Link): kommt wie geteilter Text in die neue Notiz
         String caption = shareText(intent);
         if (!caption.isEmpty()) {
-            pendingShare = caption;
+            keepShare(caption);
         }
         final int seq;
+        final ShareLimits.Job job = new ShareLimits.Job();
+        final boolean tooMany;
+        final boolean pdfFull;
         synchronized (shareLock) {
             seq = ++shareSeq;
-            shareBusy = true;
+            if (shareJob != null) {
+                shareJob.cancel();   // ein älteres Teilen hört sofort auf, auch mitten im Lesen
+            }
+            shareJob = job;
+            // Hängen schon zwei frühere Vorgänge in einer fremden App, startet kein weiterer: Meldung statt neuem Faden
+            tooMany = shareThreads.get() >= SHARE_THREADS_MAX;
+            // eine PDF braucht außerdem einen PDF-Platz (gemeinsam mit dem Anhängen, hängende Fäden zählen mit)
+            pdfFull = !tooMany && pdf && !pdfSlots.tryTake();
+            shareBusy = !tooMany && !pdfFull;
             shareKind = pdf ? "pdf" : "img";
-            shareErr = "";
+            shareErr = tooMany ? "busy" : pdfFull ? "pdfbusy" : "";
             shareTotal = 0;
             shareBad = 0;
             shareItems = null;
         }
+        if (tooMany || pdfFull) {
+            job.cancel();
+            if (web != null) {
+                web.evaluateJavascript("window.chiffreShared && window.chiffreShared();", null);
+            }
+            clipHandler.postDelayed(() -> dropShare(seq), SHARE_KEEP_MS);
+            return true;
+        }
         final List<Uri> src = ok;
-        // Verworfen (dropShare) oder durch ein neues Teilen ersetzt: dann bricht die Arbeit beim nächsten Bild ab
-        final ShareLimits.Cancel cancel = () -> {
-            synchronized (shareLock) {
-                return seq != shareSeq;
-            }
-        };
+        shareThreads.incrementAndGet();
+        if (pdf) {
+            pdfJobs.add(job);
+        }
         new Thread(() -> {
-            List<byte[]> out = new ArrayList<>();
-            ShareLimits.Budget budget = new ShareLimits.Budget(ShareLimits.MAX_TOTAL_BYTES);
-            String err = "";
-            int total = 0;
-            int bad = 0;
             try {
+                runShare(seq, job, pdf, src);
+            } finally {
+                shareThreads.decrementAndGet();
                 if (pdf) {
-                    try {
-                        total = pdfToJpegs(src.get(0), out, budget, cancel);
-                    } catch (ShareLimits.Cancelled e) {
-                        throw e;
-                    } catch (PdfLimit | ShareLimits.TooBig e) {
-                        err = e.getMessage();   // "budget": die Seiten ergäben zusammen zu viel
-                    } catch (IOException | RuntimeException | OutOfMemoryError e) {
-                        err = "bad";
-                    }
-                    if (!err.isEmpty()) {
-                        out.clear();
-                    }
-                } else {
-                    total = src.size();
-                    ShareLimits.Images r = ShareLimits.collectImages(src.size(), SHARE_IMG_MAX,
-                            i -> imageToJpeg(src.get(i)), budget, cancel, out);
-                    bad = r.skipped;
-                    if (out.isEmpty()) {
-                        err = r.perm ? "perm" : r.big ? "big" : "bad";
-                    }
+                    pdfJobs.remove(job);
+                    pdfSlots.release();   // erst wenn der Faden wirklich endet
                 }
-            } catch (ShareLimits.Cancelled e) {
-                out.clear();
-                return;   // nichts melden: das Teilen gibt es nicht mehr
             }
-            synchronized (shareLock) {
-                if (seq != shareSeq) {
-                    return;   // inzwischen verworfen oder neu geteilt
-                }
-                shareBusy = false;
-                shareErr = err;
-                shareTotal = total;
-                shareBad = bad;
-                shareItems = out.isEmpty() ? null : out;
-            }
-            runOnUiThread(() -> {
-                if (web != null) {
-                    web.evaluateJavascript("window.chiffreShared && window.chiffreShared();", null);
-                }
-                clipHandler.postDelayed(() -> dropShare(seq), SHARE_KEEP_MS);
-            });
         }).start();
+        if (pdf) {
+            clipHandler.postDelayed(() -> giveUpShare(seq, job), ShareLimits.PDF_GIVE_UP_MS);
+        }
         return true;
+    }
+
+    /**
+     * Hängt eine geteilte PDF in Androids Renderer, lässt sich das von außen nicht beenden. Dann gibt Chiffre auf:
+     * Fehler melden, den Vorgang abbrechen und verwerfen, was der Faden später noch liefert.
+     */
+    private void giveUpShare(int seq, ShareLimits.Job job) {
+        synchronized (shareLock) {
+            if (seq != shareSeq || !shareBusy) {
+                return;   // längst fertig, verworfen oder neu geteilt
+            }
+            job.cancel();
+            shareBusy = false;
+            shareErr = "slow";
+            shareItems = null;
+        }
+        if (web != null) {
+            web.evaluateJavascript("window.chiffreShared && window.chiffreShared();", null);
+        }
+        clipHandler.postDelayed(() -> dropShare(seq), SHARE_KEEP_MS);
+    }
+
+    /** Liest die geteilten Dateien (im eigenen Faden). job bricht ab, sobald das Teilen verworfen oder ersetzt wird. */
+    private void runShare(int seq, ShareLimits.Job job, boolean pdf, List<Uri> src) {
+        List<byte[]> out = new ArrayList<>();
+        ShareLimits.Budget budget = new ShareLimits.Budget(ShareLimits.MAX_TOTAL_BYTES);
+        ShareLimits.Budget read = new ShareLimits.Budget(ShareLimits.MAX_READ_TOTAL);
+        String err = "";
+        int total = 0;
+        int bad = 0;
+        try {
+            if (pdf) {
+                try {
+                    total = pdfToJpegs(src.get(0), out, budget, job);
+                } catch (ShareLimits.Cancelled e) {
+                    throw e;
+                } catch (PdfLimit | ShareLimits.TooBig e) {
+                    err = e.getMessage();   // "budget": die Seiten ergäben zusammen zu viel
+                } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                    err = "bad";
+                }
+                if (!err.isEmpty()) {
+                    out.clear();
+                }
+            } else {
+                total = src.size();
+                ShareLimits.Images r = ShareLimits.collectImages(src.size(), SHARE_IMG_MAX,
+                        i -> imageToJpeg(src.get(i), job, read), budget, job, out);
+                bad = r.skipped;
+                if (out.isEmpty()) {
+                    err = r.perm ? "perm" : r.big ? "big" : "bad";
+                }
+            }
+        } catch (ShareLimits.Cancelled e) {
+            out.clear();
+            return;   // nichts melden: das Teilen gibt es nicht mehr
+        }
+        synchronized (shareLock) {
+            if (seq != shareSeq || job.cancelled()) {
+                return;   // inzwischen verworfen, neu geteilt oder aufgegeben
+            }
+            shareBusy = false;
+            shareErr = err;
+            shareTotal = total;
+            shareBad = bad;
+            shareItems = out.isEmpty() ? null : out;
+        }
+        runOnUiThread(() -> {
+            if (web != null) {
+                web.evaluateJavascript("window.chiffreShared && window.chiffreShared();", null);
+            }
+            clipHandler.postDelayed(() -> dropShare(seq), SHARE_KEEP_MS);
+        });
     }
 
     private void dropShare(int seq) {
@@ -366,6 +446,10 @@ public class MainActivity extends Activity {
                 return;
             }
             shareSeq++;
+            if (shareJob != null) {
+                shareJob.cancel();
+                shareJob = null;
+            }
             shareBusy = false;
             shareKind = null;
             shareErr = "";
@@ -379,14 +463,25 @@ public class MainActivity extends Activity {
      * Ein geteiltes Bild: einmal lesen (höchstens 30 MB, auch ohne Größenangabe), Bildpunkte prüfen, verkleinert
      * dekodieren, nach der Kamera-Angabe drehen und als JPEG ohne Metadaten neu kodieren.
      */
-    private byte[] imageToJpeg(Uri u) throws IOException {
+    private byte[] imageToJpeg(Uri u, ShareLimits.Job job, ShareLimits.Budget read) throws IOException {
         byte[] data;
-        ParcelFileDescriptor p = getContentResolver().openFileDescriptor(u, "r");
+        ParcelFileDescriptor p = openForJob(u, job);
         if (p == null) {
             throw new IOException("keine Datei");
         }
-        try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(p)) {
-            data = ShareLimits.readAll(in, p.getStatSize(), ShareLimits.MAX_SRC_BYTES);
+        InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(p);
+        try {
+            job.attach(in, ShareLimits.READ_TIMEOUT_MS);
+            try {
+                data = ShareLimits.readAll(in, p.getStatSize(), ShareLimits.MAX_SRC_BYTES, read, job);
+            } finally {
+                job.detach(in);
+            }
+        } finally {
+            ShareLimits.closeQuietly(in);
+        }
+        if (job.cancelled()) {
+            throw new ShareLimits.Cancelled();
         }
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
@@ -404,6 +499,9 @@ public class MainActivity extends Activity {
                     .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
         } catch (IOException | RuntimeException e) {
             // ohne Angabe: so lassen
+        }
+        if (job.cancelled()) {
+            throw new ShareLimits.Cancelled();
         }
         BitmapFactory.Options opts = new BitmapFactory.Options();
         opts.inSampleSize = sample;
@@ -462,11 +560,11 @@ public class MainActivity extends Activity {
      * Eine geteilte PDF: dieselben Grenzen wie beim Anhängen, die Seiten als JPEG im Arbeitsspeicher. Ganz oder gar
      * nicht, auch beim Budget: ergäben die Seiten zusammen mehr als 40 MB, wird die PDF abgelehnt ("budget").
      */
-    private int pdfToJpegs(Uri src, List<byte[]> out, ShareLimits.Budget budget, ShareLimits.Cancel cancel)
+    private int pdfToJpegs(Uri src, List<byte[]> out, ShareLimits.Budget budget, ShareLimits.Job job)
             throws IOException {
         ParcelFileDescriptor opened;
         try {
-            opened = getContentResolver().openFileDescriptor(src, "r");
+            opened = openForJob(src, job);
         } catch (SecurityException e) {
             throw new PdfLimit("perm");   // Freigabe der anderen App ist abgelaufen
         }
@@ -474,30 +572,70 @@ public class MainActivity extends Activity {
             throw new IOException("keine Datei");
         }
         try (ParcelFileDescriptor pfd = opened) {
-            long size = pfd.getStatSize();
-            if (size < 0) {
-                throw new PdfLimit("size");
-            }
-            if (size > PDF_MAX_BYTES) {
-                throw new PdfLimit("big");
-            }
-            PdfRenderer opener;
+            // Abbruch oder Zeitlimit schließen die Datei: hängt das Lesen in der fremden App, scheitert das Rendern
+            job.attach(pfd, ShareLimits.PDF_TIMEOUT_MS);
             try {
-                opener = new PdfRenderer(pfd);
-            } catch (SecurityException e) {
-                throw new PdfLimit("locked");   // mit Passwort geschützt
+                return pdfPagesToJpegs(pfd, out, budget, job);
+            } finally {
+                job.detach(pfd);
             }
-            try (PdfRenderer renderer = opener) {
-                int total = renderer.getPageCount();
-                if (total < 1) {
-                    throw new IOException("leer");
-                }
-                if (total > PDF_MAX_PAGES) {
-                    throw new PdfLimit("pages");
-                }
-                ShareLimits.collectAll(total, i -> pageToJpeg(renderer, i), budget, cancel, out);
-                return total;
+        }
+    }
+
+    private int pdfPagesToJpegs(ParcelFileDescriptor pfd, List<byte[]> out, ShareLimits.Budget budget, ShareLimits.Job job)
+            throws IOException {
+        long size = pfd.getStatSize();
+        if (size < 0) {
+            throw new PdfLimit("size");
+        }
+        if (size > PDF_MAX_BYTES) {
+            throw new PdfLimit("big");
+        }
+        PdfRenderer opener;
+        try {
+            opener = new PdfRenderer(pfd);
+        } catch (SecurityException e) {
+            throw new PdfLimit("locked");   // mit Passwort geschützt
+        }
+        try (PdfRenderer renderer = opener) {
+            int total = renderer.getPageCount();
+            if (total < 1) {
+                throw new IOException("leer");
             }
+            if (total > PDF_MAX_PAGES) {
+                throw new PdfLimit("pages");
+            }
+            ShareLimits.collectAll(total, i -> {
+                stillOpen(job, pfd);
+                return pageToJpeg(renderer, i);
+            }, budget, job, out);
+            stillOpen(job, pfd);   // auch die letzte Seite muss vor dem Zeitlimit fertig sein
+            return total;
+        }
+    }
+
+    /**
+     * Vor jeder Seite und am Ende: Nach Abbruch oder Zeitlimit ist die PDF geschlossen, und was der Renderer danach
+     * liefert, wird nicht übernommen. Abbruch bleibt still, das Zeitlimit wird gemeldet ("slow").
+     */
+    private static void stillOpen(ShareLimits.Job job, ParcelFileDescriptor pfd) throws IOException {
+        if (job.cancelled()) {
+            throw new ShareLimits.Cancelled();
+        }
+        if (!job.holds(pfd)) {
+            throw new PdfLimit("slow");
+        }
+    }
+
+    /** Öffnet eine fremde Datei so, dass Abbruch und Zeitlimit auch ein Öffnen beenden, das in der anderen App hängt. */
+    private ParcelFileDescriptor openForJob(Uri u, ShareLimits.Job job) throws IOException {
+        CancellationSignal sig = new CancellationSignal();
+        Closeable stop = sig::cancel;
+        job.attach(stop, ShareLimits.READ_TIMEOUT_MS);
+        try {
+            return getContentResolver().openFileDescriptor(u, "r", sig);
+        } finally {
+            job.detach(stop);
         }
     }
 
@@ -1007,12 +1145,21 @@ public class MainActivity extends Activity {
             return s == null ? "" : s;
         }
 
-        /** Geteilten Text abholen (danach leer). */
+        /** Geteilten Text abholen (danach leer). Älter als zehn Minuten: verworfen, auch wenn der Zeitgeber nicht lief. */
         @JavascriptInterface
         public String takeShared() {
             String s = pendingShare;
             pendingShare = null;
+            if (s != null && SystemClock.elapsedRealtime() - pendingShareAt >= SHARE_KEEP_MS) {
+                s = null;
+            }
             return s == null ? "" : s;
+        }
+
+        /** Geteilten Text verwerfen, der noch auf das Entsperren wartet (beim Löschen des Tresors). */
+        @JavascriptInterface
+        public void dropShared() {
+            pendingShare = null;
         }
 
         /** Geteilte Bilder oder PDF: "" (nichts), "busy" (wird noch gelesen) oder JSON mit Art, Fehler und Anzahl. */
@@ -1189,6 +1336,18 @@ public class MainActivity extends Activity {
             return Biometrics.isEnabled(MainActivity.this);
         }
 
+        /**
+         * Die Sprache, die die Web-App gerade zeigt ("de" oder "en"). Benachrichtigungen, Kanalnamen, Morgen-Überblick,
+         * Fingerabdruck-Fenster und kurze Meldungen folgen ihr statt der Systemsprache. Bei einem Wechsel bekommen die
+         * Benachrichtigungskanäle gleich ihre neuen Namen.
+         */
+        @JavascriptInterface
+        public void setLanguage(String lang) {
+            if (Lang.set(MainActivity.this, lang)) {
+                Reminders.ensureChannels(MainActivity.this);
+            }
+        }
+
         /** Merkt das Passwort, geschützt durch den Fingerabdruck. Das Passwort bleibt auf dem Gerät. */
         @JavascriptInterface
         public void enableBiometric(String password) {
@@ -1323,6 +1482,9 @@ public class MainActivity extends Activity {
                     tellBio(Biometrics.isEnabled(MainActivity.this), "lockout", detail);
                 } else if (kind == Biometrics.KIND_ERROR) {
                     tellBio(Biometrics.isEnabled(MainActivity.this), "error", detail);
+                } else if (kind == Biometrics.KIND_RESEAL) {
+                    // Schlüssel unbrauchbar, obwohl das Gerät entsperrt ist: nach der nächsten Passworteingabe neu einrichten
+                    tellBio(Biometrics.isEnabled(MainActivity.this), "reseal", detail);
                 }
                 // Abbruch durch dich oder gesperrtes Gerät: keine Meldung, das Passwort bleibt möglich.
             }
@@ -1512,6 +1674,24 @@ public class MainActivity extends Activity {
         return null;
     }
 
+    /** Alle Dateien im Ordner, deren Name so beginnt. */
+    private List<Uri> bkFindAll(Uri tree, String prefix) {
+        List<Uri> out = new ArrayList<>();
+        Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+        try (Cursor c = getContentResolver().query(kids, new String[] {
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME }, null, null, null)) {
+            while (c != null && c.moveToNext()) {
+                String name = c.getString(1);
+                if (name != null && name.startsWith(prefix)) {
+                    out.add(DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0)));
+                }
+            }
+        } catch (RuntimeException e) {
+            // nicht lesbar: dann wird eben nichts aufgeräumt
+        }
+        return out;
+    }
+
     private void bkDelete(Uri doc) {
         if (doc == null) {
             return;
@@ -1523,7 +1703,56 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Schreibt zuerst eine neue Datei und ersetzt die alte erst danach: bricht das Schreiben ab, bleibt die letzte Sicherung heil. */
+    /* Der Sicherungsordner als Speicherort für BackupSwap: der Android-Dokumentanbieter (SAF). */
+    private BackupSwap.Store<Uri> bkStore(final Uri tree) {
+        return new BackupSwap.Store<Uri>() {
+            @Override
+            public Uri find(String name) {
+                return bkFind(tree, name);
+            }
+
+            @Override
+            public List<Uri> findAll(String prefix) {
+                return bkFindAll(tree, prefix);
+            }
+
+            @Override
+            public Uri create(String name) throws IOException {
+                return DocumentsContract.createDocument(getContentResolver(), bkDirUri(tree), "application/json", name);
+            }
+
+            @Override
+            public boolean write(Uri doc, byte[] bytes) throws IOException {
+                try (OutputStream out = getContentResolver().openOutputStream(doc, "wt")) {
+                    if (out == null) {
+                        return false;
+                    }
+                    out.write(bytes);
+                    out.flush();
+                }
+                return true;
+            }
+
+            @Override
+            public long size(Uri doc) {
+                try (Cursor c = getContentResolver().query(doc, new String[] { DocumentsContract.Document.COLUMN_SIZE }, null, null, null)) {
+                    return c != null && c.moveToFirst() && !c.isNull(0) ? c.getLong(0) : -1;
+                }
+            }
+
+            @Override
+            public InputStream open(Uri doc) throws IOException {
+                return getContentResolver().openInputStream(doc);
+            }
+
+            @Override
+            public void delete(Uri doc) {
+                bkDelete(doc);
+            }
+        };
+    }
+
+    /** Ersetzt die Sicherung im Ordner, ohne dass dort zwischendurch keine vollständige liegt (Ablauf in BackupSwap). */
     private synchronized String bkWrite(String text) {
         Uri tree = bkTree();
         if (tree == null) {
@@ -1535,41 +1764,7 @@ public class MainActivity extends Activity {
         if (bkDirName(tree) == null) {
             return "away";
         }
-        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        Uri tmp = null;
-        try {
-            bkDelete(bkFind(tree, BK_TMP));
-            tmp = DocumentsContract.createDocument(getContentResolver(), bkDirUri(tree), "application/json", BK_TMP);
-            if (tmp == null) {
-                return "away";
-            }
-            try (OutputStream out = getContentResolver().openOutputStream(tmp, "wt")) {
-                if (out == null) {
-                    bkDelete(tmp);
-                    return "away";
-                }
-                out.write(bytes);
-                out.flush();
-            }
-            try (Cursor c = getContentResolver().query(tmp, new String[] { DocumentsContract.Document.COLUMN_SIZE }, null, null, null)) {
-                if (c != null && c.moveToFirst() && !c.isNull(0) && c.getLong(0) != bytes.length) {
-                    bkDelete(tmp);
-                    return "err";
-                }
-            }
-            bkDelete(bkFind(tree, BK_FILE));
-            try {
-                DocumentsContract.renameDocument(getContentResolver(), tmp, BK_FILE);
-            } catch (Exception e) {
-                // Umbenennen geht nicht überall; die neue Datei ist trotzdem eine vollständige Sicherung
-            }
-            return "ok";
-        } catch (SecurityException e) {
-            return "perm";
-        } catch (IOException | RuntimeException e) {
-            bkDelete(tmp);
-            return "away";
-        }
+        return BackupSwap.replace(bkStore(tree), text.getBytes(StandardCharsets.UTF_8));
     }
 
     private void startPickTree() {
@@ -1581,7 +1776,7 @@ public class MainActivity extends Activity {
             startActivityForResult(intent, REQ_TREE);
         } catch (ActivityNotFoundException e) {
             skipLockOnce = false;
-            Toast.makeText(this, R.string.backup_failed, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Lang.of(this).getString(R.string.backup_failed), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -1598,7 +1793,7 @@ public class MainActivity extends Activity {
         } catch (ActivityNotFoundException e) {
             skipLockOnce = false;
             pendingSave = null;
-            Toast.makeText(this, export ? R.string.export_failed : R.string.backup_failed, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Lang.of(this).getString(export ? R.string.export_failed : R.string.backup_failed), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -1635,7 +1830,7 @@ public class MainActivity extends Activity {
                         web.evaluateJavascript("window.chiffreBackupDir && window.chiffreBackupDir();", null);
                     }
                 } catch (SecurityException e) {
-                    Toast.makeText(this, R.string.backup_failed, Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, Lang.of(this).getString(R.string.backup_failed), Toast.LENGTH_LONG).show();
                 }
             }
         } else if (requestCode == REQ_PICK) {
@@ -1698,16 +1893,77 @@ public class MainActivity extends Activity {
     }
 
     private void renderPdf(final Uri src, final ValueCallback<Uri[]> cb) {
+        // höchstens zwei PDF-Vorgänge (Anhängen und Teilen zusammen); ein Faden, der nach dem Aufgeben noch in Androids
+        // Renderer hängt, belegt seinen Platz weiter, bis er wirklich endet
+        if (!pdfSlots.tryTake()) {
+            if (cb != null) {
+                cb.onReceiveValue(null);
+            }
+            if (web != null) {
+                web.evaluateJavascript("window.chiffrePdf && window.chiffrePdf('pdfbusy', 0, " + PDF_MAX_PAGES + ", "
+                        + (PDF_MAX_BYTES / (1024 * 1024)) + ", " + (ShareLimits.MAX_TOTAL_BYTES / (1024 * 1024)) + ");", null);
+            }
+            return;
+        }
         final long importId = CaptureProvider.nextId();
         final String prefix = "pdf-" + importId + "-";
-        new Thread(() -> {
-            Uri[] out = null;
-            String err = "";
-            int total = 0;
-            try (ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(src, "r")) {
-                if (pfd == null) {
-                    throw new IOException("keine Datei");
+        final ShareLimits.Job job = new ShareLimits.Job();
+        final Object files = new Object();   // Seitenbilder dieses Imports: Schreiben und Aufräumen nie gleichzeitig
+        pdfJobs.add(job);
+        ShareLimits.Job before = pdfJob;
+        if (before != null) {
+            before.cancel();
+        }
+        pdfJob = job;
+        // Hängt der Renderer selbst, gibt Chiffre auf: Auswahl beenden, Fehler melden, Seitenbilder löschen, später
+        // Geliefertes verwerfen
+        final AtomicBoolean answered = new AtomicBoolean(false);
+        final Runnable giveUp = () -> {
+            if (!answered.compareAndSet(false, true)) {
+                return;
+            }
+            job.cancel();   // zuerst: danach legt der Faden keine Seitenbilder mehr an
+            if (pdfJob == job) {
+                pdfJob = null;
+            }
+            new Thread(() -> {
+                synchronized (files) {
+                    CaptureProvider.cleanImport(MainActivity.this, prefix);
                 }
+            }).start();
+            if (web == null) {
+                return;   // App beendet
+            }
+            if (cb != null) {
+                cb.onReceiveValue(null);
+            }
+            web.evaluateJavascript("window.chiffrePdf && window.chiffrePdf('slow', 0, " + PDF_MAX_PAGES + ", "
+                    + (PDF_MAX_BYTES / (1024 * 1024)) + ", " + (ShareLimits.MAX_TOTAL_BYTES / (1024 * 1024)) + ");", null);
+        };
+        clipHandler.postDelayed(giveUp, ShareLimits.PDF_GIVE_UP_MS);
+        new Thread(() -> {
+            try {
+                renderPdfRun(src, cb, job, importId, prefix, files, answered, giveUp);
+            } finally {
+                pdfJobs.remove(job);
+                pdfSlots.release();   // erst jetzt ist der Platz frei
+            }
+        }).start();
+    }
+
+    /** Der Faden von renderPdf: Seiten rendern, ausliefern oder nach dem Aufgeben verwerfen. */
+    private void renderPdfRun(Uri src, ValueCallback<Uri[]> cb, ShareLimits.Job job, long importId, String prefix,
+            Object files, AtomicBoolean answered, Runnable giveUp) {
+        Uri[] out = null;
+        String err = "";
+        int total = 0;
+        try (ParcelFileDescriptor pfd = openForJob(src, job)) {
+            if (pfd == null) {
+                throw new IOException("keine Datei");
+            }
+            // wie beim Teilen: Abbruch oder Zeitlimit schließen die Datei, ein hängendes Rendern scheitert dann
+            job.attach(pfd, ShareLimits.PDF_TIMEOUT_MS);
+            try {
                 long size = pfd.getStatSize();
                 if (size < 0) {
                     throw new PdfLimit("size");   // Größe unbekannt: lieber ablehnen, die Grenze soll immer greifen
@@ -1726,52 +1982,79 @@ public class MainActivity extends Activity {
                     int n = total;
                     CaptureProvider.cleanStale(MainActivity.this);   // nur alte Reste, nie einen laufenden Import
                     long stamp = importId;
+                    // dieselbe Grenze wie beim Teilen: alle Seitenbilder zusammen höchstens 40 MB, sonst ganz abgelehnt
+                    ShareLimits.Budget budget = new ShareLimits.Budget(ShareLimits.MAX_TOTAL_BYTES);
                     Uri[] pages = new Uri[n];
                     for (int i = 0; i < n; i++) {
+                        stillOpen(job, pfd);   // Abbruch oder Zeitlimit: nicht weiter rendern
                         try (PdfRenderer.Page page = renderer.openPage(i)) {
                             Bitmap bm = renderPage(page);
                             try {
-                                File f = CaptureProvider.pdfPageFile(MainActivity.this, stamp, i);
-                                try (FileOutputStream fo = new FileOutputStream(f)) {
-                                    if (!bm.compress(Bitmap.CompressFormat.JPEG, 92, fo)) {
-                                        throw new IOException("jpeg");
+                                // Schreiben und Aufräumen nie gleichzeitig: nach dem Aufgeben entsteht keine Datei mehr
+                                synchronized (files) {
+                                    if (job.cancelled()) {
+                                        throw new ShareLimits.Cancelled();
                                     }
+                                    File f = CaptureProvider.pdfPageFile(MainActivity.this, stamp, i);
+                                    try (FileOutputStream fo = new FileOutputStream(f)) {
+                                        if (!bm.compress(Bitmap.CompressFormat.JPEG, 92, fo)) {
+                                            throw new IOException("jpeg");
+                                        }
+                                    }
+                                    if (!budget.tryAdd(f.length())) {
+                                        throw new PdfLimit("budget");
+                                    }
+                                    pages[i] = CaptureProvider.uriFor(MainActivity.this, f);
                                 }
-                                pages[i] = CaptureProvider.uriFor(MainActivity.this, f);
                             } finally {
                                 bm.recycle();
                             }
                         }
                     }
+                    stillOpen(job, pfd);   // auch die letzte Seite muss vor dem Zeitlimit fertig sein
                     out = pages;
                 }
-            } catch (PdfLimit e) {
-                err = e.getMessage();
-                out = null;
-            } catch (SecurityException e) {
-                err = "locked";   // mit Passwort geschützte PDF
-                out = null;
-            } catch (IOException | RuntimeException | OutOfMemoryError e) {
-                err = "bad";
-                out = null;
+            } finally {
+                job.detach(pfd);
             }
-            if (out == null) {
+        } catch (PdfLimit e) {
+            err = e.getMessage();
+            out = null;
+        } catch (SecurityException e) {
+            err = "locked";   // mit Passwort geschützte PDF
+            out = null;
+        } catch (IOException | RuntimeException | OutOfMemoryError e) {
+            err = "bad";
+            out = null;
+        }
+        final boolean late = !answered.compareAndSet(false, true);   // schon aufgegeben: nichts mehr ausliefern
+        if (out == null || late) {
+            synchronized (files) {
                 CaptureProvider.cleanImport(MainActivity.this, prefix);   // nur die eigenen, halb fertigen Seiten
             }
-            final Uri[] result = out;
-            final String error = err;
-            final int pages = total;
-            runOnUiThread(() -> {
-                if (cb != null) {
-                    cb.onReceiveValue(result);
-                }
-                if (web != null) {
-                    web.evaluateJavascript("window.chiffrePdf && window.chiffrePdf('" + error + "', " + pages + ", "
-                            + PDF_MAX_PAGES + ", " + (PDF_MAX_BYTES / (1024 * 1024)) + ");", null);
-                }
-                clipHandler.postDelayed(() -> CaptureProvider.cleanImport(MainActivity.this, prefix), 120_000L);
-            });
-        }).start();
+        }
+        if (late) {
+            return;
+        }
+        clipHandler.removeCallbacks(giveUp);
+        final Uri[] result = out;
+        final String error = err;
+        final int pages = total;
+        final boolean quiet = job.cancelled();   // abgebrochen (neue PDF gewählt, App beendet): keine Meldung
+        if (pdfJob == job) {
+            pdfJob = null;
+        }
+        runOnUiThread(() -> {
+            if (cb != null) {
+                cb.onReceiveValue(result);
+            }
+            if (web != null && !quiet) {
+                web.evaluateJavascript("window.chiffrePdf && window.chiffrePdf('" + error + "', " + pages + ", "
+                        + PDF_MAX_PAGES + ", " + (PDF_MAX_BYTES / (1024 * 1024)) + ", "
+                        + (ShareLimits.MAX_TOTAL_BYTES / (1024 * 1024)) + ");", null);
+            }
+            clipHandler.postDelayed(() -> CaptureProvider.cleanImport(MainActivity.this, prefix), 120_000L);
+        });
     }
 
     private void writeText(final Uri uri, final String text, final boolean export) {
@@ -1788,9 +2071,9 @@ public class MainActivity extends Activity {
             }
             final boolean done = ok;
             runOnUiThread(() -> {
-                Toast.makeText(this,
+                Toast.makeText(this, Lang.of(this).getString(
                         export ? (done ? R.string.export_saved : R.string.export_failed)
-                                : (done ? R.string.backup_saved : R.string.backup_failed),
+                                : (done ? R.string.backup_saved : R.string.backup_failed)),
                         Toast.LENGTH_SHORT).show();
                 if (done && !export && web != null) {
                     web.evaluateJavascript("window.chiffreSaved && window.chiffreSaved();", null);
@@ -1935,6 +2218,18 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        // laufende Importe abbrechen: offene fremde Dateien werden geschlossen, Ergebnisse danach verworfen
+        synchronized (shareLock) {
+            if (shareJob != null) {
+                shareJob.cancel();
+            }
+        }
+        // alle PDF-Vorgänge, auch aufgegebene, die noch in Androids Renderer hängen
+        synchronized (pdfJobs) {
+            for (ShareLimits.Job pj : pdfJobs) {
+                pj.cancel();
+            }
+        }
         if (web != null) {
             web.destroy();
             web = null;

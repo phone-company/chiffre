@@ -187,10 +187,10 @@ final class Reminders {
         }
         if (rem == 0 && exp == 0) return "";
         StringBuilder t = new StringBuilder();
-        if (rem > 0) t.append(rem == 1 ? c.getString(R.string.morning_remind_one) : c.getString(R.string.morning_remind_many, rem));
+        if (rem > 0) t.append(rem == 1 ? Lang.of(c).getString(R.string.morning_remind_one) : Lang.of(c).getString(R.string.morning_remind_many, rem));
         if (exp > 0) {
             if (t.length() > 0) t.append(" · ");
-            t.append(exp == 1 ? c.getString(R.string.morning_exp_one) : c.getString(R.string.morning_exp_many, exp));
+            t.append(exp == 1 ? Lang.of(c).getString(R.string.morning_exp_one) : Lang.of(c).getString(R.string.morning_exp_many, exp));
         }
         return t.toString();
     }
@@ -219,7 +219,7 @@ final class Reminders {
         Intent open = openNotesIntent(c);   // Antippen zeigt die Notizen, nicht den Schreiben-Bildschirm
         Notification.Builder b = new Notification.Builder(c, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_chiffre)
-                .setContentTitle(c.getString(R.string.morning_title))
+                .setContentTitle(Lang.of(c).getString(R.string.morning_title))
                 .setContentText(text)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setAutoCancel(true);
@@ -289,16 +289,17 @@ final class Reminders {
     static void ensureChannels(Context c) {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
+        Context t = Lang.of(c);   // Kanalnamen in der Sprache von Chiffre; beim Sprachwechsel neu gesetzt
         nm.createNotificationChannel(new NotificationChannel(CHANNEL_ID,
-                c.getString(R.string.notif_channel), NotificationManager.IMPORTANCE_DEFAULT));
+                t.getString(R.string.notif_channel), NotificationManager.IMPORTANCE_DEFAULT));
         NotificationChannel r = new NotificationChannel(CHANNEL_REMIND,
-                c.getString(R.string.notif_channel_remind), NotificationManager.IMPORTANCE_HIGH);
+                t.getString(R.string.notif_channel_remind), NotificationManager.IMPORTANCE_HIGH);
         r.enableVibration(true);
         r.setVibrationPattern(VIBRATE);
         nm.createNotificationChannel(r);
         if (alarmMode(c)) {
             NotificationChannel a = new NotificationChannel(CHANNEL_ALARM,
-                    c.getString(R.string.notif_channel_alarm), NotificationManager.IMPORTANCE_HIGH);
+                    t.getString(R.string.notif_channel_alarm), NotificationManager.IMPORTANCE_HIGH);
             a.enableVibration(true);
             a.setVibrationPattern(VIBRATE);
             Uri tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
@@ -638,8 +639,8 @@ final class Reminders {
 
         Notification.Builder b = new Notification.Builder(c, remind ? (alarm ? CHANNEL_ALARM : CHANNEL_REMIND) : CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_chiffre)
-                .setContentTitle(c.getString(R.string.app_name))
-                .setContentText(c.getString(textRes))
+                .setContentTitle(Lang.of(c).getString(R.string.app_name))
+                .setContentText(Lang.of(c).getString(textRes))
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setAutoCancel(true);
         // Als Erinnerung gekennzeichnet darf sie auch durch "Nicht stören" mit der Ausnahme "Erinnerungen".
@@ -666,6 +667,6 @@ final class Reminders {
                 .putExtra(ReminderReceiver.EXTRA_MODE, mode);
         PendingIntent pi = PendingIntent.getBroadcast(c, req, i,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Action.Builder(null, c.getString(label), pi).build();
+        return new Notification.Action.Builder(null, Lang.of(c).getString(label), pi).build();
     }
 }

@@ -1,0 +1,1 @@
+New: sort notes A–Z (Advanced). Tidier menus in notes, "Change expiry" comes first everywhere. Notifications follow the language set in Chiffre. If Android stops accepting the fingerprint, Chiffre sets it up again after the next password entry. Security: stricter limits when reading backups, images, PDFs and shared files; the backup folder is never left without a complete backup.

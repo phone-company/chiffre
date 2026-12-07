@@ -43,11 +43,17 @@ def unlock(page, pw=PW):
     page.fill("#pw", pw)
     page.click("#lockSubmit")
 
+def wait_js(pg, expr, ms):
+    """Wartet, bis expr in der Seite wahr ist (höchstens ms). Ersatz für wait_for_function: Das wertet Text als Skript aus,
+    was die CSP der App verbietet; es scheiterte dann sofort, sobald es nicht gleich beim ersten Mal stimmte."""
+    for _ in range(max(1, ms // 50)):
+        if pg.evaluate(expr): return True
+        pg.wait_for_timeout(50)
+    return bool(pg.evaluate(expr))
 def addclick(pg, stay=True):
     """Speichern klicken. Die App springt danach zu den Notizen; für Tests, die weiterschreiben, geht es zurück."""
     pg.click("#addBtn")
-    try: pg.wait_for_function("curPage === 'notes'", timeout=1500)
-    except Exception: pass
+    wait_js(pg, "curPage === 'notes'", 1500)
     if stay and pg.evaluate("curPage") == "notes": pg.click("#tabWrite")
 
 def add_note(page, text, chip, skew_ms=0):
@@ -67,6 +73,9 @@ def close_sheet(page):
         if page.locator("ul li.note.open").count():
             page.locator("ul li.note.open .note-head > .btn.icon").first.click()
 
+def caret_end(pg, sel):
+    # Schreibmarke ans Ende des Feldes. Plattformunabhängig: Control+End tut das unter macOS nicht.
+    pg.eval_on_selector(sel, "t => { t.focus(); t.setSelectionRange(t.value.length, t.value.length); }")
 def go(page, name):
     close_sheet(page)
     page.click("#tabWrite" if name == "write" else "#tabNotes")
@@ -1594,7 +1603,43 @@ with sync_playwright() as p:
     pso.click("#viewChips [data-view=focus]"); pso.wait_for_timeout(200)
     check("Fokus: Zusammenfassung nur 'Fokus', 'Sortieren nach' ausgeblendet", pso.inner_text("#sumList") == "Fokus" and not pso.is_visible("#sortRow"))
     pso.click("#viewChips [data-view=list]"); pso.wait_for_timeout(200); close_menu(pso); go(pso, "notes")
-    check("Sortierung: nur zwei Möglichkeiten (Bearbeitet, Ablauf)", pso.evaluate("[...document.querySelectorAll('#sortChips .chip')].map(b => b.dataset.sort).join(',')") == "edited,expiry")
+    check("Sortierung: drei Möglichkeiten (Bearbeitet, Ablauf, A–Z)", pso.evaluate("[...document.querySelectorAll('#sortChips .chip')].map(b => b.dataset.sort + ':' + b.textContent).join(',')") == "edited:Zuletzt bearbeitet,expiry:Ablauf,alpha:A–Z")
+    # A–Z (1.45.84): nach Titel oder Textanfang, Umlaute und Zahlen richtig, Angeheftete oben, Erledigte unten
+    pso.evaluate("""notes.length = 0; const n = Date.now(), e = n + 9 * 86400000;
+      notes.push({ id: 'z1', text: '# Zebra\\nStreifen', created: n - 1000, expires: e },
+                 { id: 'z2', text: 'äpfel kaufen', created: n - 2000, expires: e },
+                 { id: 'z3', text: '# Apfelbaum', created: n - 3000, expires: e },
+                 { id: 'z4', text: '# Liste 10', created: n - 4000, expires: e },
+                 { id: 'z5', text: '# Liste 2', created: n - 5000, expires: e },
+                 { id: 'z6', text: '[ ] Banane\\n[ ] Brot', created: n - 6000, expires: e },
+                 { id: 'z7', text: '# Xylophon', created: n - 7000, expires: e, pinned: true },
+                 { id: 'z8', text: '# Aal', created: n - 8000, expires: e, done: true },
+                 { id: 'z9', text: 'mango', created: n - 500, expires: e });
+      render();""")
+    open_menu(pso); pso.click("#sortChips [data-sort=alpha]")
+    check("A–Z: Wahl markiert, Hinweis und Kurzinfo folgen", pso.get_attribute("#sortChips [data-sort=alpha]", "aria-pressed") == "true" and "alphabetisch" in pso.inner_text("#sortHint") and pso.inner_text("#sumList") == "Liste · A–Z",
+          [pso.inner_text("#sortHint"), pso.inner_text("#sumList")])
+    close_menu(pso); go(pso, "notes")
+    _az = pso.evaluate("[...document.querySelectorAll('#activeList li.note')].map(li => li.dataset.id)")
+    check("A–Z: Angeheftete oben, dann Titel oder Textanfang (ohne Kästchen), Umlaute an ihrem Platz, 2 vor 10, Erledigte unten",
+          _az == ["z7", "z2", "z3", "z6", "z5", "z4", "z9", "z1", "z8"], _az)
+    _em = pso.evaluate("(() => { const t = Date.now(), b = { created: t, expires: t + 1 }; return [{ ...b, id: 'e1', text: '' }, { ...b, id: 'e2', text: 'Zug' }, { ...b, id: 'e3', text: 'apfel' }].sort(noteCompare).map(n => n.id); })()")
+    check("A–Z: Notizen ohne Text (nur Bild oder Zeichnung) stehen am Ende, nicht am Anfang", _em == ["e3", "e2", "e1"], _em)
+    pso.evaluate("startEdit('z1')"); pso.wait_for_timeout(150)
+    pso.locator("li[data-id='z1'] .btn.primary", has_text="Speichern").click(); pso.wait_for_timeout(350)
+    check("A–Z: eine bearbeitete Notiz bleibt an ihrem Platz im Alphabet", pso.evaluate("[...document.querySelectorAll('#activeList li.note')].map(li => li.dataset.id)") == _az)
+    pso.evaluate("setLang('en')"); pso.wait_for_timeout(100)
+    check("A–Z: Hinweis auch auf Englisch", "alphabetical" in pso.inner_text("#sortHint"), pso.inner_text("#sortHint"))
+    pso.evaluate("setLang('de')"); pso.wait_for_timeout(100)
+    pso.evaluate("setAdvMode('simple')"); pso.wait_for_timeout(100); open_menu(pso)
+    check("A–Z: in Einfach keine Sortierwahl, die Kurzinfo nennt aber, dass A–Z gilt", not pso.is_visible("#sortRow") and pso.inner_text("#sumList") == "Liste · A–Z", pso.inner_text("#sumList"))
+    pso.evaluate("setAdvMode('advanced')"); pso.wait_for_timeout(100); close_menu(pso)
+    pso.evaluate("""notes.length = 0; const n = Date.now();
+      notes.push({ id: 'a', text: 'Alpha blau lang', created: n - 3000, expires: n + 9 * 86400000, color: 'blue' },
+                 { id: 'b', text: 'Beta rot kurz', created: n - 2000, expires: n + 2 * 86400000, color: 'red' },
+                 { id: 'c', text: 'Gamma ohne mittel', created: n - 1000, expires: n + 5 * 86400000 },
+                 { id: 'd', text: 'Delta gelb angeheftet', created: n - 9000, expires: n + 20 * 86400000, color: 'yellow', pinned: true });
+      render();""")
     open_menu(pso); pso.click("#sortChips [data-sort=edited]"); close_menu(pso); go(pso, "notes")
     check("Bearbeitet: ohne Bearbeitung gilt die Anlegezeit, Angeheftete oben", firsts(pso) == ["Delta", "Gamma", "Beta", "Alpha"], firsts(pso))
     check("Bearbeitet: Hinweis folgt der Wahl", "zuletzt bearbeitet" in pso.inner_text("#sortHint"), pso.inner_text("#sortHint"))
@@ -1770,7 +1815,7 @@ with sync_playwright() as p:
     pl.click("#ckNew")
     check("Gemischt: Checklisten-Knopf wandelt nur den Absatz am Cursor um", pl.input_value("#composer") == "Einleitung zum Gerät\n\n[ ] Filter\n[ ] Druck", repr(pl.input_value("#composer")))
     pl.fill("#composer", "Einleitung\n\n")
-    pl.focus("#composer"); pl.keyboard.press("Control+End"); pl.click("#ckNew")
+    caret_end(pl, "#composer"); pl.click("#ckNew")
     check("Gemischt: auf einer leeren Zeile beginnt der Knopf einen neuen Punkt", pl.input_value("#composer") == "Einleitung\n\n[ ] ", repr(pl.input_value("#composer")))
     pl.fill("#composer", "Zeile eins\nZeile zwei\nZeile drei")
     pl.evaluate("(() => { const t = document.getElementById('composer'); t.focus(); t.setSelectionRange(11, 20); })()")
@@ -1827,8 +1872,9 @@ with sync_playwright() as p:
     li.locator(".ck .ckt").nth(1).dispatch_event("contextmenu")
     check("Checkliste: langes Drücken öffnet die Notiz zum Bearbeiten", pq.locator(":is(#soonList, #activeList) li.note.open textarea").count() == 1 and pq.locator(":is(#soonList, #activeList) li.note.reading").count() == 0)
     pq.click(":is(#soonList, #activeList) li.note.open textarea")
-    pq.keyboard.press("Control+End"); pq.keyboard.type("\n[ ] Hammer")
-    check("Checkliste: in das Feld lässt sich tippen, nichts wird abgehakt", pq.input_value(":is(#soonList, #activeList) li.note.open textarea").endswith("[ ] Hammer") and pq.locator(":is(#soonList, #activeList) li.note.open .ck.done").count() == 0, pq.input_value(":is(#soonList, #activeList) li.note.open textarea"))
+    caret_end(pq, ":is(#soonList, #activeList) li.note.open textarea"); pq.keyboard.type("\nHammer")   # die neue Zeile bekommt ihr Kästchen selbst
+    _ckv = pq.input_value(":is(#soonList, #activeList) li.note.open textarea")
+    check("Checkliste: in das Feld lässt sich tippen (neue Zeile mit Kästchen), nichts wird abgehakt", _ckv.endswith("[ ] Dübel\n[ ] Hammer") and "[ ] [ ]" not in _ckv and pq.locator(":is(#soonList, #activeList) li.note.open .ck.done").count() == 0, _ckv)
     pq.locator(":is(#soonList, #activeList) li.note.open").get_by_role("button", name="Speichern").click()
     li = pq.locator(":is(#soonList, #activeList) li.note", has_text="Baumarkt")
     check("Checkliste: Änderung gespeichert (4 Kästchen)", li.locator(".ck").count() == 4, li.locator(".ck").count())
@@ -2707,7 +2753,7 @@ with sync_playwright() as p:
     go(pg_, "write")
     pg_.fill("#composer", "Springt danach zu den Notizen")
     exp_click(pg_, "1 Woche"); pg_.click("#addBtn")
-    pg_.wait_for_function("curPage === 'notes'", timeout=3000)
+    wait_js(pg_, "curPage === 'notes'", 3000)
     check("Speichern: springt danach zu den Notizen", pg_.is_visible("#pageNotes") and not pg_.is_visible("#pageWrite") and pg_.get_attribute("#tabNotes", "aria-selected") == "true")
     check("Speichern: neue Notiz ist dort zu sehen, Meldung erscheint", "Springt danach" in pg_.inner_text("#activeList") and "gespeichert" in pg_.inner_text("#toast"), pg_.inner_text("#toast"))
     go(pg_, "write")
@@ -2849,7 +2895,7 @@ with sync_playwright() as p:
     check("Kopfleiste: erneutes Tippen löst es wieder", pvs.evaluate("notes.find(n => n.id === 'v2').pinned !== true"))
     pvs.locator("li.note.open [aria-label=Mehr]").click()
     items = pvs.locator(".act-item").all_inner_texts()
-    check("Aktionsliste (Lesen): Einträge", items == ["Bearbeiten", "Farbe ändern", "Ablauf ändern", "In Notiz suchen", "Kopieren", "Notiz sperren", "Tresor sperren", "Löschen"], items)
+    check("Aktionsliste (Lesen): Einträge", items == ["Bearbeiten", "Ablauf ändern", "Farbe ändern", "In Notiz suchen", "Kopieren", "Notiz sperren", "Tresor sperren", "Löschen"], items)
     pvs.keyboard.press("Escape")
     check("Aktionsliste: Escape schließt zuerst die Liste, nicht die Notiz", pvs.locator(".act").count() == 0 and pvs.locator("li.note.open").count() == 1)
     pvs.locator("li.note.open [aria-label=Mehr]").click()
@@ -2885,7 +2931,7 @@ with sync_playwright() as p:
     pvs.evaluate("startEdit('v3')"); pvs.wait_for_timeout(100)
     pvs.locator("li.note.open [aria-label=Mehr]").click()
     items = pvs.locator(".act-item").all_inner_texts()
-    check("Aktionsliste (Bearbeiten): Einträge", items == ["Farbe ändern", "Ablauf ändern", "In Notiz suchen", "Kopieren", "Notiz sperren", "Tresor sperren", "Löschen"], items)
+    check("Aktionsliste (Bearbeiten): Einträge", items == ["Ablauf ändern", "Farbe ändern", "In Notiz suchen", "Kopieren", "Notiz sperren", "Tresor sperren", "Löschen"], items)
     pvs.keyboard.press("Escape"); pvs.wait_for_timeout(150)
     pvs.locator("li.note.open .note-bar [aria-label=Checkliste]").click(); pvs.wait_for_timeout(100)
     check("Aktionsliste (Bearbeiten): Checkliste wandelt den Text um, Editor bleibt offen", pvs.locator("li.note.open textarea").input_value().startswith("[ ] ") and pvs.locator("li.note.open.editing").count() == 1)
@@ -2917,7 +2963,7 @@ with sync_playwright() as p:
     pvs.evaluate("setLang('en')"); pvs.wait_for_timeout(100)
     pvs.locator("li.note.open [aria-label=More]").click()
     en_items = pvs.locator(".act-item").all_inner_texts()
-    check("Aktionsliste: englische Beschriftung", en_items in (["Edit", "Change color", "Change expiry", "Find in note", "Copy", "Lock note", "Lock vault", "Delete"], ["Edit", "Change color", "Change expiry", "Find in note", "Copy", "Lock vault", "Delete"]), en_items)
+    check("Aktionsliste: englische Beschriftung", en_items in (["Edit", "Change expiry", "Change color", "Find in note", "Copy", "Lock note", "Lock vault", "Delete"], ["Edit", "Change expiry", "Change color", "Find in note", "Copy", "Lock vault", "Delete"]), en_items)
     pvs.keyboard.press("Escape")
     check("Kopfleiste: englische Beschriftung", all(pvs.locator("li.note.open .note-head [aria-label='%s']" % l).count() == 1 for l in ["Back", "Reminder", "Pin to top"]) and all(pvs.locator("li.note.open .note-bar [aria-label='%s']" % l).count() == 1 for l in ["Edit", "More"]))
     pvs.evaluate("setLang('de')"); pvs.wait_for_timeout(100)
@@ -4601,8 +4647,20 @@ with sync_playwright() as p:
     check("Argon2id: das Modul besteht den Selbsttest beim Start", pk.evaluate("argonReady()") is True and pk.evaluate("argonState") == 1)
     check("Argon2id: bekannter Wert (Python-cryptography) wird richtig entschlüsselt", pk.evaluate("""async (v) => { const o = JSON.parse(v); const k = await keyFor("correct horse battery staple", o); const d = await unseal(k, o); return d[0].text; }""", '{"v":2,"kdf":"argon2id","m":65536,"t":3,"p":1,"salt":"AAECAwQFBgcICQoLDA0ODw==","iv":"oKGio6Slpqeoqaqr","ct":"0Q36TRknoGQWv0axYZahDhJCwLeCXER9nNx2NEel0Tz4sKhGU/VZFM8LhK0OlYRNciRoFLCI+G3Ab/ZU9NA5QCNyO+44WtxseS2Q7l8g1VFTzhuhQZftYeGFl80lWl4NrUm0GA=="}') == "Hallo Chiffre")
     check("Argon2id: Kopfwert geändert (m) lässt die Entschlüsselung scheitern", pk.evaluate("""async () => { const o = JSON.parse('{"v":2,"kdf":"argon2id","m":65536,"t":3,"p":1,"salt":"AAECAwQFBgcICQoLDA0ODw==","iv":"oKGio6Slpqeoqaqr","ct":"0Q36TRknoGQWv0axYZahDhJCwLeCXER9nNx2NEel0Tz4sKhGU/VZFM8LhK0OlYRNciRoFLCI+G3Ab/ZU9NA5QCNyO+44WtxseS2Q7l8g1VFTzhuhQZftYeGFl80lWl4NrUm0GA=="}'); for (const [f, v] of [["m", 32768], ["t", 2], ["salt", "AAECAwQFBgcICQoLDA0ODg=="]]) { const b = Object.assign({}, o, { [f]: v }); try { await unseal(await keyFor("correct horse battery staple", b), b); return false; } catch (e) {} } return true; }"""))
-    check("Argon2id: validVault prüft Grenzen (m, t, p, kdf, Salz)", pk.evaluate("""() => { const b = { v: 2, kdf: "argon2id", m: 65536, t: 3, p: 1, salt: "AAECAwQFBgcICQoLDA0ODw==", iv: "x", ct: "y" };
+    check("Argon2id: validVault prüft Grenzen (m, t, p, kdf, Salz)", pk.evaluate("""() => { const b = { v: 2, kdf: "argon2id", m: 65536, t: 3, p: 1, salt: "AAECAwQFBgcICQoLDA0ODw==", iv: "oKGio6Slpqeoqaqr", ct: "y" };
       return validVault(b) && !validVault({ ...b, m: 4096 }) && !validVault({ ...b, m: 400000 }) && !validVault({ ...b, t: 0 }) && !validVault({ ...b, t: 50 }) && !validVault({ ...b, p: 0 }) && !validVault({ ...b, p: 9 }) && !validVault({ ...b, kdf: "scrypt" }) && !validVault({ ...b, salt: "AA==" }) && !validVault({ ...b, v: 3 }) && !validVault({ v: 1, iter: 5, salt: "a", iv: "b", ct: "c" }); }"""))
+    check("Sicherung: Salz nur 8 bis 64 Bytes, IV genau 12 Bytes, gültiges Base64; PBKDF2 höchstens 600.000 Durchläufe", pk.evaluate("""() => { const b = { v: 2, kdf: "argon2id", m: 65536, t: 6, p: 1, salt: "AAECAwQFBgcICQoLDA0ODw==", iv: "oKGio6Slpqeoqaqr", ct: "y" };
+      const s = n => btoa(String.fromCharCode(...new Uint8Array(n)));
+      const v1 = { v: 1, iter: 600000, salt: s(16), iv: s(12), ct: "y" };
+      return validVault(b) && validVault({ ...b, salt: s(8) }) && validVault({ ...b, salt: s(64) }) && !validVault({ ...b, salt: s(7) }) && !validVault({ ...b, salt: s(65) })
+        && !validVault({ ...b, salt: "A".repeat(4 * 1024 * 1024) }) && !validVault({ ...b, salt: "AAEC!wQFBgcICQoLDA0ODw==" }) && !validVault({ ...b, iv: s(16) }) && !validVault({ ...b, iv: s(11) })
+        && validVault(v1) && validVault({ ...v1, iter: 1000 }) && !validVault({ ...v1, iter: 600001 }) && !validVault({ ...v1, iter: 2000000 }) && !validVault({ ...v1, salt: s(65) }); }"""))
+    sl_ = pk.evaluate("""async () => { await argonReady(); const w0 = workerOk; const r = []; for (const n of [7, 65, 100000]) { let e = ''; try { argonRun(argonMod, enc.encode('pw'), new Uint8Array(n), 8, 1, 1); } catch (x) { e = x.message; } r.push(e); }
+      let k = ''; try { await keyFor('pw', { v: 2, kdf: 'argon2id', m: 65536, t: 6, p: 1, salt: btoa('x'.repeat(65)) }); } catch (x) { k = x.message; }
+      return [r, k, workerOk === w0]; }""")
+    check("Argon2: ein Salz unter 8 oder über 64 Bytes wird abgelehnt, bevor Speicher wächst; der Zustand des Threads bleibt unverändert", sl_[0] == ["argon2-eingabe"] * 3 and sl_[1] == "argon2-salz" and sl_[2] is True, sl_)
+    check("Argon2id: Sicherungen nur mit Chiffres eigenen Werten (64 MiB, 1 Lane, 6 oder 3 Durchläufe), nicht 128 MiB, 10 Durchläufe oder 4 Lanes", pk.evaluate("""() => { const b = { v: 2, kdf: "argon2id", m: 65536, t: 6, p: 1, salt: "AAECAwQFBgcICQoLDA0ODw==", iv: "oKGio6Slpqeoqaqr", ct: "y" };
+      return validVault(b) && validVault({ ...b, t: 3 }) && !validVault({ ...b, m: 131072 }) && !validVault({ ...b, t: 10 }) && !validVault({ ...b, p: 4 }) && !validVault({ ...b, m: 131072, t: 10, p: 4 }) && !validVault({ ...b, t: 4 }) && !validVault({ ...b, m: 32768 }) && !validVault({ ...b, t: "6" }); }"""))
     check("Argon2id: sehr langes Passwort (über 4096 Byte) lässt sich ableiten", pk.evaluate("""async () => { const m = await freshMeta(); const k1 = await keyFor("ä".repeat(3000), m); const k2 = await keyFor("ä".repeat(3000), m); const s = await seal(k1, [1], m); return JSON.stringify(await unseal(k2, s)) === "[1]"; }"""))
     ck.close()
 
@@ -4834,6 +4892,15 @@ with sync_playwright() as p:
         pk.fill("#pw", PW); pk.click("#lockSubmit")
         check(f"Rückfall ({nm}): Entsperren klappt", wait_key(pk))
         ck.close()
+    # Zeitüberschreitung im Thread (1.45.83): nicht noch einmal auf der Seite rechnen, sondern mit Meldung abbrechen
+    ck, pk = kdf_ctx(WK); pk.goto(BASE)
+    to_ = pk.evaluate("""async () => { await argonReady(); workerOk = null; await keyFor('probe', { v: 2, kdf: 'argon2id', m: 8192, t: 1, p: 1, salt: b64(new Uint8Array(16)) });
+      const RealW = window.Worker; window.Worker = class { constructor() {} postMessage() {} terminate() {} }; argonWorkerMs = 300;
+      const m = { v: 2, kdf: 'argon2id', m: 65536, t: 6, p: 1, salt: b64(new Uint8Array(16).map((_, i) => i)) };
+      let msg = ''; kdfVia = ''; try { await keyFor('Zeitprobe', m); } catch (e) { msg = e.message; }
+      window.Worker = RealW; argonWorkerMs = 60000; return [msg, kdfVia, workerOk]; }""")
+    check("Worker: nach einer Zeitüberschreitung kein Rückfall auf die Hauptseite, sondern Abbruch mit Meldung", "zu lange gedauert" in to_[0] and to_[1] != "main" and to_[2] is True, to_)
+    ck.close()
     # bekannter Wert aus Python wird auch über den Thread richtig entschlüsselt (Tresor v2 mit t=3)
     ck, pk = kdf_ctx(WK); pk.goto(BASE)
     r_ = pk.evaluate("""async (v) => { const o = JSON.parse(v); const k = await keyFor("correct horse battery staple", o); const d = await unseal(k, o); return [d[0].text, kdfVia]; }""", '{"v":2,"kdf":"argon2id","m":65536,"t":3,"p":1,"salt":"AAECAwQFBgcICQoLDA0ODw==","iv":"oKGio6Slpqeoqaqr","ct":"0Q36TRknoGQWv0axYZahDhJCwLeCXER9nNx2NEel0Tz4sKhGU/VZFM8LhK0OlYRNciRoFLCI+G3Ab/ZU9NA5QCNyO+44WtxseS2Q7l8g1VFTzhuhQZftYeGFl80lWl4NrUm0GA=="}')
@@ -4892,6 +4959,61 @@ with sync_playwright() as p:
     pk.evaluate("window.chiffreBioUnlock(btoa('falsch-gemerkt-123'))"); pk.wait_for_timeout(1500)
     check("Fingerabdruck: falsches gemerktes Passwort schaltet weiter ab", "disable" in pk.evaluate("window.__log") and "passt nicht mehr" in pk.inner_text("#lockMsg"), pk.inner_text("#lockMsg"))
     ck.close()
+    # Fingerabdruck: Android nimmt den Schlüssel nicht mehr ("reseal", 1.45.84): nach dem Passwort neu einrichten
+    RS = """window.__log = []; window.ChiffreNative = { _pw: null, biometricStatus() { return 2; }, biometricEnabled() { return this._pw !== null; },
+      enableBiometric(pw) { window.__log.push(['enable', pw]); this._pw = pw; setTimeout(() => window.chiffreBioState(true, ''), 10); },
+      disableBiometric() { window.__log.push('disable'); this._pw = null; setTimeout(() => window.chiffreBioState(false, ''), 10); },
+      unlockBiometric() { window.__log.push('unlock'); } };"""
+    ck, pk = kdf_ctx(RS); pk.goto(BASE)
+    pk.fill("#pw", PW); pk.fill("#pw2", PW); pk.click("#lockSubmit"); wait_key(pk); pk.wait_for_timeout(300)
+    pk.evaluate("(pw) => { window.ChiffreNative._pw = pw; window.__log.length = 0; }", PW)
+    pk.evaluate("lock()"); pk.wait_for_timeout(200)
+    pk.evaluate("window.chiffreBioState(true, 'reseal', 'init:UserNotAuthenticatedException')"); pk.wait_for_timeout(100)
+    check("Fingerabdruck nicht mehr angenommen: Hinweis aufs Passwort, Fehlercode klein darunter, nichts abgeschaltet",
+          "Danach geht der Fingerabdruck wieder" in pk.inner_text("#lockMsg") and "UserNotAuthenticated" in pk.inner_text("#lockDiag") and pk.evaluate("lsGet('chiffre.bioReseal')") == "1" and "disable" not in pk.evaluate("window.__log"),
+          [pk.inner_text("#lockMsg"), pk.inner_text("#lockDiag")])
+    pk.fill("#pw", PW); pk.click("#lockSubmit"); wait_key(pk); pk.wait_for_timeout(600)
+    lg_ = pk.evaluate("window.__log")
+    check("Fingerabdruck nicht mehr angenommen: nach dem Passwort wird er mit genau diesem Passwort neu eingerichtet und meldet sich",
+          ["enable", PW] in lg_ and pk.evaluate("lsGet('chiffre.bioReseal')") == "" and "eingerichtet" in pk.inner_text("#toast"), [lg_, pk.inner_text("#toast")])
+    pk.evaluate("lock()"); pk.wait_for_timeout(200); pk.evaluate("window.__log.length = 0")
+    pk.fill("#pw", PW); pk.click("#lockSubmit"); wait_key(pk); pk.wait_for_timeout(400)
+    check("Fingerabdruck: ohne Hinweis von Android wird beim Entsperren nichts neu eingerichtet", not any(isinstance(x, list) for x in pk.evaluate("window.__log")), pk.evaluate("window.__log"))
+    pk.evaluate("lock()"); pk.wait_for_timeout(200); pk.evaluate("window.__log.length = 0; lsSet('chiffre.bioCode', '1')")
+    pk.evaluate("window.chiffreBioState(true, 'reseal', 'init:UserNotAuthenticatedException')"); pk.wait_for_timeout(100)
+    pk.fill("#pw", PW); pk.click("#lockSubmit"); wait_key(pk); pk.wait_for_timeout(400)
+    check("Fingerabdruck mit Code: kein stilles Neueinrichten (der Code fehlt), stattdessen ein Hinweis",
+          not any(isinstance(x, list) for x in pk.evaluate("window.__log")) and "neu ein" in pk.inner_text("#toast") and pk.evaluate("lsGet('chiffre.bioReseal')") == "",
+          [pk.evaluate("window.__log"), pk.inner_text("#toast")])
+    pk.evaluate("lock()"); pk.wait_for_timeout(200); pk.evaluate("lsDel('chiffre.bioCode'); window.chiffreBioState(true, 'reseal', 'x'); window.__log.length = 0")
+    pk.evaluate("window.ChiffreNative.disableBiometric()"); pk.wait_for_timeout(100)
+    check("Fingerabdruck ausgeschaltet: der Merker fürs Neueinrichten verschwindet", pk.evaluate("lsGet('chiffre.bioReseal')") == "")
+    pk.evaluate("lsSet('chiffre.bioReseal', '1'); window.chiffreBioUnlock(btoa('egal'))"); pk.wait_for_timeout(150)
+    check("Fingerabdruck klappt wieder von selbst: der Merker fürs Neueinrichten verschwindet", pk.evaluate("lsGet('chiffre.bioReseal')") == "")
+    ck.close()
+    # Sprache der Android-Texte (1.45.84): die Hülle erfährt, welche Sprache Chiffre zeigt
+    ck, pk = kdf_ctx("window.__lang = []; window.ChiffreNative = { setLanguage(l) { window.__lang.push(l); }, setBars() {} };"); pk.goto(BASE); pk.wait_for_timeout(300)
+    lfirst_ = pk.evaluate("window.__lang.slice()")
+    pk.evaluate("setLang('en')"); pk.evaluate("setLang('system')"); pk.evaluate("setLang('de')")
+    lseq_ = pk.evaluate("window.__lang.slice()")
+    check("Sprache: Chiffre meldet der Android-Hülle beim Start und bei jedem Wechsel die angezeigte Sprache (bei System aufgelöst)",
+          lfirst_[:1] == ["de"] and lseq_[-3:] == ["en", "de", "de"], lseq_)
+    ck.close()
+    _jv = lambda f: open(os.path.join(OUT, "app/src/main/java/app/chiffre/" + f), encoding="utf-8").read()
+    _lg, _rm, _bi, _mx = _jv("Lang.java"), _jv("Reminders.java"), _jv("Biometrics.java"), _jv("MainActivity.java")
+    check("Android: Benachrichtigungen, Kanalnamen, Morgen-Überblick, Fingerabdruck-Fenster und Meldungen nehmen die Sprache von Chiffre",
+          "static Context of(Context c)" in _lg and "cfg.setLocale(Locale.forLanguageTag(l));" in _lg and "c.getString(" not in _rm.replace("Lang.of(c).getString(", "")
+          and "Context t = Lang.of(c);" in _rm and "Lang.of(c).getString(textRes)" in _rm and "Lang.of(c).getString(label)" in _rm
+          and "a.getString(R.string." not in _bi and _bi.count("Lang.of(a).getString(R.string.") == 3
+          and "Toast.makeText(this, R.string." not in _mx and _mx.count("Lang.of(this).getString(") >= 4
+          and "if (Lang.set(MainActivity.this, lang)) {\n                Reminders.ensureChannels(MainActivity.this);" in _mx)
+    check("Android: nur de oder en wird gemerkt, alles andere heißt Systemsprache",
+          'return "de".equals(l) || "en".equals(l) ? l : "";' in _lg)
+    _ut = _bi[_bi.index("private static void unlockTry("):_bi.index("prompt(a, Lang.of(a).getString(R.string.bio_title_unlock)")]
+    check("Android: nimmt Android den Fingerabdruck-Schlüssel nicht an, wird einmal still wiederholt, dann neu eingerichtet statt gelöscht",
+          "catch (UserNotAuthenticatedException e) {" in _ut and "if (attempt == 0) {\n                new Handler(Looper.getMainLooper()).postDelayed(() -> unlockTry(a, cb, 1), RETRY_MS);" in _ut
+          and "cb.onFailure(KIND_RESEAL, \"init:\" + describe(e));" in _ut and "clear(a)" not in _ut[_ut.index("catch (UserNotAuthenticatedException e) {"):_ut.index("catch (Exception e) {")]
+          and "RETRY_MS = 600L" in _bi and "} else if (kind == Biometrics.KIND_RESEAL) {" in _mx and "tellBio(Biometrics.isEnabled(MainActivity.this), \"reseal\", detail);" in _mx)
     # Android: keine Übertragung von Gerät zu Gerät
     _th = open(os.path.join(OUT, "app/src/main/res/values-v31/themes.xml"), encoding="utf-8").read()
     _thn = open(os.path.join(OUT, "app/src/main/res/values-night-v31/themes.xml"), encoding="utf-8").read()
@@ -5107,7 +5229,9 @@ with sync_playwright() as p:
     pm.fill("#pw", PW); pm.fill("#pw2", PW); pm.click("#lockSubmit"); wait_key(pm); pm.wait_for_timeout(500)
     pm.evaluate("lock()"); pm.wait_for_timeout(400)
     pm.evaluate("window.__lr = []; new MutationObserver(() => window.__lr.push([Math.round(performance.now()), document.getElementById('lockView').className])).observe(document.getElementById('lockView'), { attributes: true, attributeFilter: ['class'] }); window.__t0 = performance.now();")
-    pm.fill("#pw", PW); pm.click("#lockSubmit"); wait_key(pm); pm.wait_for_timeout(300)
+    pm.fill("#pw", PW); pm.click("#lockSubmit"); wait_key(pm)
+    # Auf schnellen Rechnern ist der Schlüssel fertig, bevor der Ring seine Runde gedreht hat: auf das Aufleuchten warten
+    wait_js(pm, "window.__lr.some(e => e[1].includes('opened'))", 3000)
     lr = pm.evaluate("window.__lr")
     st_ = next((t for t, c in lr if "unlocking" in c), None); op_ = next((t for t, c in lr if "opened" in c), None)
     check("Sperr-Ring: läuft mindestens eine Runde und leuchtet vor dem Öffnen kurz auf", st_ is not None and op_ is not None and op_ - st_ >= 540, [st_, op_])
@@ -5181,7 +5305,7 @@ with sync_playwright() as p:
     pz.click("#wSave"); pz.wait_for_timeout(700)
     check("Zeit erkennen: gespeichert mit der Erinnerung", pz.evaluate("(() => { const n = notes.find(x => x.text.startsWith('Zahnarzt anrufen')); return !!n && toLocalInput(n.remind); })()") == want_)
     pz.evaluate("(() => { const n = notes.find(x => x.text.startsWith('Zahnarzt anrufen')); startEdit(n.id); })()"); pz.wait_for_timeout(700)
-    pz.click("li.note.open textarea:not(.mono)"); pz.keyboard.press("Control+End"); pz.keyboard.type(" Rückruf in 2 Stunden"); pz.wait_for_timeout(500)
+    pz.click("li.note.open textarea:not(.mono)"); caret_end(pz, "li.note.open textarea:not(.mono)"); pz.keyboard.type(" Rückruf in 2 Stunden"); pz.wait_for_timeout(500)
     check("Zeit erkennen: auch beim Bearbeiten", pz.locator("li.note.open .time-hint.on").count() == 1)
     pz.click("li.note.open .th-go"); pz.wait_for_timeout(300)
     ed_ = pz.evaluate("(() => { const n = notes.find(x => x.text.startsWith('Zahnarzt anrufen')); return fromLocalInput(document.getElementById('remind-' + n.id).value) - Date.now(); })()")
@@ -5395,7 +5519,7 @@ with sync_playwright() as p:
     pk_.evaluate("setView('list'); render()"); pk_.wait_for_timeout(300)
     pk_.evaluate("startEdit('kl1')"); pk_.wait_for_timeout(700)
     ta_ = "li.note.open textarea:not(.mono)"
-    pk_.click(ta_); pk_.keyboard.press("Control+End")
+    pk_.click(ta_); caret_end(pk_, ta_)
     for i in range(20): pk_.keyboard.press("Enter"); pk_.keyboard.type("[ ] Punkt %d" % i)
     pk_.wait_for_timeout(300)
     check("Bearbeiten (Tastatur offen, Liste): Zeile mit dem Cursor bleibt über den Leisten unten", pk_.evaluate(CARET_JS) <= obst_(pk_), (pk_.evaluate(CARET_JS), obst_(pk_)))
@@ -5760,6 +5884,8 @@ with sync_playwright() as p:
     pp.evaluate("chiffrePdf('big', 0, 20, 30)"); check("PDF: zu große Datei wird abgelehnt und gemeldet", "zu groß" in pp.inner_text("#toast") and "30 MB" in pp.inner_text("#toast"), pp.inner_text("#toast"))
     pp.evaluate("chiffrePdf('locked', 0, 20)"); check("PDF: geschützte PDF wird verständlich gemeldet", "Passwort geschützt" in pp.inner_text("#toast"), pp.inner_text("#toast"))
     pp.evaluate("chiffrePdf('bad', 0, 20)"); check("PDF: unlesbare PDF wird gemeldet", "kann nicht gelesen werden" in pp.inner_text("#toast"), pp.inner_text("#toast"))
+    pp.evaluate("chiffrePdf('slow', 0, 20, 30, 40)"); check("PDF: hängt das Lesen, meldet Chiffre den Abbruch", "zu lange gedauert" in pp.inner_text("#toast"), pp.inner_text("#toast"))
+    pp.evaluate("chiffrePdf('pdfbusy', 0, 20, 30, 40)"); check("PDF: sind schon zwei PDF-Vorgänge belegt, erklärt Chiffre das", "frühere PDF" in pp.inner_text("#toast") and "neu" in pp.inner_text("#toast"), pp.inner_text("#toast"))
     # Zeichenfläche: groß, auch wenn sie während des Hereingleitens (z. B. nach dem Schließen der Tastatur) neu vermessen wird
     pp.evaluate("closeViewer && closeViewer()"); pp.evaluate("openDraw(null, () => {})"); pp.wait_for_timeout(60); pp.evaluate("drawResize()")
     dw_ = pp.evaluate("parseInt(document.getElementById('drawCanvas').style.width)")
@@ -5987,19 +6113,287 @@ with sync_playwright() as p:
     _ma3 = open(os.path.join(OUT, "app/src/main/java/app/chiffre/MainActivity.java"), encoding="utf-8").read()
     _sl = open(os.path.join(OUT, "app/src/main/java/app/chiffre/ShareLimits.java"), encoding="utf-8").read()
     check("Android: geteilte Bilder werden einmal und begrenzt gelesen (auch ohne Größenangabe), Maße und Bild aus denselben Bytes",
-          "ShareLimits.readAll(in, p.getStatSize(), ShareLimits.MAX_SRC_BYTES)" in _ma3 and _ma3.count("decodeByteArray(data, 0, data.length") == 2 and "BitmapFactory.decodeStream" not in _ma3 and "new ExifInterface(new ByteArrayInputStream(data))" in _ma3)
-    check("Android: Grenzen 30 MB je Datei, 100 MP, höchstens 16 MP beim Dekodieren, 40 MB für alle JPEGs zusammen",
-          "MAX_SRC_BYTES = 30L * 1024 * 1024" in _sl and "MAX_PIXELS = 100_000_000L" in _sl and "DECODE_PIXELS = 16_000_000L" in _sl and "MAX_TOTAL_BYTES = 40L * 1024 * 1024" in _sl and "synchronized boolean tryAdd" in _sl)
-    check("Android: Bilder und PDF-Seiten laufen über das Budget und lassen sich unterwegs abbrechen",
-          "ShareLimits.collectImages(" in _ma3 and "ShareLimits.collectAll(total, i -> pageToJpeg(renderer, i), budget, cancel, out)" in _ma3 and "return seq != shareSeq;" in _ma3 and "catch (ShareLimits.Cancelled e)" in _ma3)
+          "ShareLimits.readAll(in, p.getStatSize(), ShareLimits.MAX_SRC_BYTES, read, job)" in _ma3 and _ma3.count("decodeByteArray(data, 0, data.length") == 2 and "BitmapFactory.decodeStream" not in _ma3 and "new ExifInterface(new ByteArrayInputStream(data))" in _ma3)
+    check("Android: Grenzen 30 MB je Datei, 120 MB Gelesenes, 100 MP, höchstens 12 MP beim Dekodieren, 40 MB für alle JPEGs zusammen",
+          "MAX_SRC_BYTES = 30L * 1024 * 1024" in _sl and "MAX_READ_TOTAL = 120L * 1024 * 1024" in _sl and "MAX_PIXELS = 100_000_000L" in _sl and "DECODE_PIXELS = 12_000_000L" in _sl and "MAX_TOTAL_BYTES = 40L * 1024 * 1024" in _sl and "synchronized boolean tryAdd" in _sl)
+    check("Android: Bilder und PDF-Seiten laufen über das Budget; ein neues Teilen bricht das alte sofort ab, auch mitten im Lesen",
+          "ShareLimits.collectImages(" in _ma3 and "ShareLimits.collectAll(total, i -> {\n                stillOpen(job, pfd);\n                return pageToJpeg(renderer, i);\n            }, budget, job, out);" in _ma3 and "shareJob.cancel();" in _ma3 and "catch (ShareLimits.Cancelled e)" in _ma3
+          and "job.attach(in, ShareLimits.READ_TIMEOUT_MS)" in _ma3 and "openFileDescriptor(u, \"r\", sig)" in _ma3)
+    check("Android: höchstens zwei Teilen-Vorgänge gleichzeitig, sonst Meldung statt weiterem Faden",
+          "SHARE_THREADS_MAX = 2" in _ma3 and "shareThreads.get() >= SHARE_THREADS_MAX" in _ma3 and "shareThreads.decrementAndGet()" in _ma3)
+    check("Android: normale PDF hat dieselbe 40-MB-Grenze für alle Seitenbilder (ganz oder gar nicht)",
+          "if (!budget.tryAdd(f.length())) {" in _ma3 and "throw new PdfLimit(\"budget\")" in _ma3)
+    _bs = open(os.path.join(OUT, "app/src/main/java/app/chiffre/BackupSwap.java"), encoding="utf-8").read()
+    _bkw = _ma3[_ma3.index("private synchronized String bkWrite("):_ma3.index("private void startPickTree()")]
+    _rep = _bs[_bs.index("static <D> String replace("):]
+    check("Android: Sicherungsordner ersetzt ohne Umbenennen über BackupSwap; Kopie erst nach geprüfter Hauptdatei gelöscht, frühere Kopien erst nach Erfolg",
+          "renameDocument" not in _ma3 and "BackupSwap.replace(bkStore(tree)" in _bkw
+          and _rep.index("writeChecked(s, safe, bytes)") < _rep.index("writeChecked(s, main, bytes)") < _rep.index("s.delete(safe);\n            for (D d : earlier)")
+          and "return \"err\";   // die Sicherheitskopie ist vollständig und bleibt liegen" in _rep)
+    _wc = _bs[_bs.index("static <D> boolean writeChecked("):_bs.index("static <D> String replace(")]
+    check("Android: jede Sicherung im Ordner wird vollständig zurückgelesen und Byte für Byte verglichen, auch wenn der Speicherort eine Größe meldet",
+          "if (size >= 0 && size != bytes.length) {\n            return false;" in _wc and "return sameContent(in, bytes);" in _wc and "return size == bytes.length;" not in _wc)
     check("Android: Seitenbilder werden auch bei Fehlern freigegeben", _ma3.count("bm.recycle();") >= 5 and "flat.recycle();" in _ma3)
+    _rp = _ma3[_ma3.index("private void renderPdf("):_ma3.index("private void writeText(")]
+    _pj = _ma3[_ma3.index("private int pdfToJpegs("):_ma3.index("private int pdfPagesToJpegs(")]
+    check("Android: PDFs (Teilen und Anhängen) öffnen mit Abbruchsignal, die Datei hängt mit Zeitlimit am Vorgang",
+          "openForJob(src, job)" in _rp and "job.attach(pfd, ShareLimits.PDF_TIMEOUT_MS);" in _rp and "job.detach(pfd);" in _rp and "stillOpen(job, pfd);   // Abbruch oder Zeitlimit: nicht weiter rendern" in _rp
+          and "openForJob(src, job)" in _pj and "job.attach(pfd, ShareLimits.PDF_TIMEOUT_MS);" in _pj and "openFileDescriptor(u, \"r\", sig)" in _ma3 and "PDF_TIMEOUT_MS = 60_000L" in _sl)
+    _pp = _ma3[_ma3.index("private int pdfPagesToJpegs("):_ma3.index("private static void stillOpen(")]
+    _so = _ma3[_ma3.index("private static void stillOpen("):_ma3.index("private ParcelFileDescriptor openForJob(")]
+    _tk = _ma3[_ma3.index("private boolean takeShareMedia("):_ma3.index("private void runShare(")]
+    _gu = _ma3[_ma3.index("private void giveUpShare("):_ma3.index("private void runShare(")]
+    _rs = _ma3[_ma3.index("private void runShare("):_ma3.index("private void dropShare(")]
+    check("Android: nach dem Zeitlimit zählt nichts mehr, was der PDF-Renderer liefert (vor jeder Seite und nach der letzten)",
+          "if (job.cancelled()) {\n            throw new ShareLimits.Cancelled();" in _so and "if (!job.holds(pfd)) {\n            throw new PdfLimit(\"slow\");" in _so
+          and _pp.count("stillOpen(job, pfd);") == 2 and _rp.count("stillOpen(job, pfd);") == 2 and "synchronized boolean holds(Closeable c)" in _sl)
+    check("Android: hängt der PDF-Renderer selbst, gibt Chiffre auf (Anhängen und Teilen): Auswahl beendet, Meldung, später Geliefertes verworfen",
+          "clipHandler.postDelayed(giveUp, ShareLimits.PDF_GIVE_UP_MS);" in _rp and "answered.compareAndSet(false, true)" in _rp and "cb.onReceiveValue(null);" in _rp
+          and "window.chiffrePdf('slow'" in _rp and "if (out == null || late) {" in _rp and "if (late) {\n            return;" in _rp
+          and "if (pdf) {\n            clipHandler.postDelayed(() -> giveUpShare(seq, job), ShareLimits.PDF_GIVE_UP_MS);" in _tk
+          and "if (seq != shareSeq || !shareBusy) {" in _gu and "job.cancel();" in _gu and "shareErr = \"slow\";" in _gu
+          and "if (seq != shareSeq || job.cancelled()) {" in _rs and "PDF_GIVE_UP_MS = READ_TIMEOUT_MS + PDF_TIMEOUT_MS + 5_000L" in _sl)
+    _od = _ma3[_ma3.index("protected void onDestroy()"):]
+    check("Android: beim Beenden der App werden laufende Importe abgebrochen, alle PDF-Vorgänge (auch aufgegebene)",
+          "shareJob.cancel();" in _od and "for (ShareLimits.Job pj : pdfJobs) {\n                pj.cancel();" in _od)
+    _rr = _ma3[_ma3.index("private void renderPdf("):_ma3.index("private void renderPdfRun(")]
+    _run = _ma3[_ma3.index("private void renderPdfRun("):_ma3.index("private void writeText(")]
+    check("Android: höchstens zwei PDF-Vorgänge (Anhängen und Teilen zusammen); der Platz wird erst frei, wenn der Faden wirklich endet",
+          "PDF_THREADS_MAX = 2;" in _ma3 and "new ShareLimits.Slots(PDF_THREADS_MAX)" in _ma3 and _rr.index("if (!pdfSlots.tryTake()) {") < _rr.index("final ShareLimits.Job job")
+          and "window.chiffrePdf('pdfbusy'" in _rr and "} finally {\n                pdfJobs.remove(job);\n                pdfSlots.release();" in _rr
+          and "pdfFull = !tooMany && pdf && !pdfSlots.tryTake();" in _tk and "shareErr = tooMany ? \"busy\" : pdfFull ? \"pdfbusy\" : \"\";" in _tk
+          and "if (pdf) {\n                    pdfJobs.remove(job);\n                    pdfSlots.release();" in _tk and "synchronized boolean tryTake()" in _sl)
+    check("Android: Seitenbilder werden beim Aufgeben sofort gelöscht; Schreiben und Löschen laufen nie gleichzeitig, danach entsteht keine Datei mehr",
+          _rr.index("job.cancel();   // zuerst") < _rr.index("synchronized (files) {\n                    CaptureProvider.cleanImport(MainActivity.this, prefix);")
+          and "synchronized (files) {\n                                    if (job.cancelled()) {\n                                        throw new ShareLimits.Cancelled();" in _run
+          and "synchronized (files) {\n                CaptureProvider.cleanImport(MainActivity.this, prefix);   // nur die eigenen" in _run)
     _jdk = shutil.which("javac") and shutil.which("java")
     if _jdk:
         _jr = subprocess.run(["bash", os.path.join(OUT, "tests/java/run.sh")], capture_output=True, text=True, timeout=300)
         _jl = [l for l in _jr.stdout.splitlines() if l.startswith("FEHLER")]
-        check("Android: Java-Test der Grenzen beim Teilen (30 MB, 100 MP, 40 MB, PDF ganz oder gar nicht, Abbruch) läuft durch", _jr.returncode == 0 and " ok, 0 Fehler" in _jr.stdout, _jl or _jr.stdout[-300:] + _jr.stderr[-300:])
+        check("Android: Java-Tests laufen durch (Grenzen beim Teilen; Austausch im Sicherungsordner mit eingestreuten Fehlern)", _jr.returncode == 0 and _jr.stdout.count(" ok, 0 Fehler") == 2, _jl or _jr.stdout[-300:] + _jr.stderr[-300:])
     else:
         print("Hinweis: kein JDK gefunden, der Java-Test der Grenzen beim Teilen wird übersprungen (bash tests/java/run.sh)")
+    # Sicherungen mit doppelten Kennungen und zu vielen Notizen; geteilter Text mit Zeitlimit (1.45.84)
+    cdu = browser.new_context(viewport={"width": 360, "height": 800}, locale="de-DE"); cdu.add_init_script(SKEW); cdu.set_default_timeout(8000)
+    pdu = cdu.new_page(); pdu.goto(BASE)
+    pdu.fill("#pw", PW); pdu.fill("#pw2", PW); pdu.click("#lockSubmit"); pdu.wait_for_selector("#appView:not([hidden])", timeout=15000)
+    du_ = pdu.evaluate("""() => { const t = Date.now(), b = { created: t, expires: t + 86400000 };
+      const out = cleanNotes([{ ...b, id: 'note01', text: 'erste', img: ['img_aaaaaa', 'img_bbbbbb'], pdf: [['img_aaaaaa', 'img_bbbbbb']] },
+        { ...b, id: 'note01', text: 'zweite', img: ['img_bbbbbb', 'img_cccccc'], pdf: [['img_bbbbbb', 'img_cccccc']], links: [{ i: 'note01', l: 'erste' }] },
+        { ...b, id: '', text: 'ohne Kennung' }, { ...b, id: 'note03', text: 'dritte', img: ['img_cccccc'] }]);
+      return { n: out.length, ids: new Set(out.map(x => x.id)).size, first: out[0].id, texts: out.map(x => x.text), img2: out[1].img, pdf2: out[1].pdf, img4: out[3].img || [],
+        link2: (out[1].links || []).map(l => l.i), same: out[1].id !== 'note01' && out[2].id !== '' }; }""")
+    check("Sicherung: doppelte Kennungen werden neu vergeben, kein Inhalt geht verloren; die erste Notiz behält ihre",
+          du_["n"] == 4 and du_["ids"] == 4 and du_["first"] == "note01" and du_["texts"] == ["erste", "zweite", "ohne Kennung", "dritte"] and du_["same"], du_)
+    check("Sicherung: ein Bild gehört nur einer Notiz; bei der doppelten fallen schon vergebene Bilder weg (auch in der PDF-Gruppe)",
+          du_["img2"] == ["img_cccccc"] and du_["pdf2"] == [["img_cccccc"]] and du_["img4"] == [] and du_["link2"] == ["note01"], du_)
+    cap_ = pdu.evaluate("""async () => { const ou = unsealPw; const t = Date.now();
+      unsealPw = async () => ({ k: null, pw: 'x', data: Array.from({ length: NOTES_MAX + 1 }, (_, i) => ({ id: 'c' + i, text: 'x', created: t, expires: t + 1 })) });
+      let e1 = ''; try { await openBackup({}, 'x'); } catch (e) { e1 = e.message; }
+      unsealPw = async () => ({ k: null, pw: 'x', data: Array.from({ length: NOTES_MAX }, (_, i) => ({ id: 'c' + i, text: 'x', created: t, expires: t + 1 })) });
+      let ok = 0; try { ok = (await openBackup({}, 'x')).notes.length; } catch (e) { ok = -1; }
+      unsealPw = ou; return [e1, ok, NOTES_MAX]; }""")
+    check("Sicherung: mehr als 20.000 Notizen wird abgelehnt, genau 20.000 geht noch", "mehr als 20.000 Notizen" in cap_[0] and cap_[1] == 20000 and cap_[2] == 20000, cap_)
+    sum_ = pdu.evaluate("""async () => { const t = Date.now(), before = notes.length, orb = readBackup, oob = openBackup;
+      readBackup = async () => ({}); openBackup = async () => ({ k: null, notes: Array.from({ length: NOTES_MAX - before + 1 }, (_, i) => ({ id: 'z' + i, text: 'x', created: t, expires: t + 86400000 })) });
+      document.getElementById('iPw').value = 'x';
+      await onImport(new Event('submit')); readBackup = orb; openBackup = oob;
+      return [notes.length === before, document.getElementById('iMsg').textContent]; }""")
+    check("Sicherung hinzufügen: zusammen über 20.000 Notizen wird nichts hinzugefügt, mit Meldung", sum_[0] is True and "nichts hinzugefügt" in sum_[1], sum_)
+    cdu.close()
+    _mt = open(os.path.join(OUT, "app/src/main/java/app/chiffre/MainActivity.java"), encoding="utf-8").read()
+    _ts = _mt[_mt.index("public String takeShared()"):_mt.index("public void dropShared()")]
+    check("Android: geteilter Text wird nach zehn Minuten verworfen (Zeitgeber und beim Abholen geprüft) und beim Löschen des Tresors",
+          "private void keepShare(String text) {" in _mt and "if (pendingShareAt == at) {\n                pendingShare = null;" in _mt and _mt.count("keepShare(") == 3
+          and "pendingShare = text;" in _mt[_mt.index("private void keepShare("):_mt.index("private boolean takeShareIntent(")] and "SystemClock.elapsedRealtime() - pendingShareAt >= SHARE_KEEP_MS" in _ts
+          and "public void dropShared() {\n            pendingShare = null;" in _mt and 'typeof n.dropShared === "function") n.dropShared();' in open(os.path.join(OUT, "app/src/main/assets/app.js"), encoding="utf-8").read())
+    # Notizmenüs in Einfach (1.45.83): ohne doppeltes "Bearbeiten" und ohne "Alle abhaken", überall Ablauf zuerst, Löschen zuletzt
+    ADV_MODE[0] = False; CLASSIC_WRITE[0] = False
+    cmn = browser.new_context(viewport={"width": 400, "height": 850}, locale="de-DE")
+    ADV_MODE[0] = True; CLASSIC_WRITE[0] = True
+    cmn.add_init_script("window.ChiffreNative = { setBars() {} };")
+    pmn = cmn.new_page(); pmn.goto(BASE)
+    pmn.fill("#pw", PW); pmn.fill("#pw2", PW); pmn.click("#lockSubmit"); pmn.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); pmn.wait_for_timeout(600)
+    pmn.evaluate("""async () => { const now = Date.now(); notes.unshift({ id: 'mn1', text: '# Einkauf\\n[ ] Brot\\n[x] Milch\\n[ ] Käse', created: now, expires: now + 7 * 864e5, auto: false, color: '',
+      hist: [{ t: now - 3600e3, at: now - 3600e3, text: '# Einkauf\\n[ ] Brot' }] }); await persist(); showPage('notes'); render(); }""")
+    pmn.wait_for_timeout(300)
+    MN_ITEMS = "[...document.querySelectorAll('.act:not(.closing) .act-item')].map(b => b.textContent.trim())"
+    def mn_menu(pg):
+        pg.locator("li.note.open .note-bar [aria-label=Mehr]").first.click(); pg.wait_for_timeout(350)
+        r = pg.evaluate(MN_ITEMS); pg.evaluate("closeActions()"); pg.wait_for_timeout(250); return r
+    pmn.evaluate("openId = null; readId = 'mn1'; render()"); pmn.wait_for_timeout(400)
+    mr_ = mn_menu(pmn)
+    check("Notizmenü Einfach (Lesen): kein „Bearbeiten“ (Stift unten) und kein „Alle abhaken“, Ablauf vor Farbe",
+          "Bearbeiten" not in mr_ and "Alle abhaken" not in mr_ and mr_[:2] == ["Ablauf ändern", "Farbe ändern"] and "Alle Haken entfernen" in mr_ and "Erledigte Punkte löschen" in mr_, mr_)
+    check("Notizmenü Einfach (Lesen): frühere Fassungen vor Tresor sperren, Löschen zuletzt",
+          mr_[-3:] == ["Frühere Fassungen", "Tresor sperren", "Löschen"], mr_)
+    check("Notizmenü Einfach (Lesen): der Stift unten rechts bleibt", pmn.locator("li.note.open .note-bar [aria-label=Bearbeiten]").count() == 1)
+    pmn.evaluate("startEdit('mn1')"); pmn.wait_for_timeout(500)
+    pmn.locator("li.note.open textarea").first.fill("# Einkauf\n[ ] Brot\n[x] Milch\n[ ] Käse\n[ ] Tee"); pmn.wait_for_timeout(200)
+    me_ = mn_menu(pmn)
+    check("Notizmenü Einfach (Bearbeiten): oben „Änderungen verwerfen“, dann Ablauf und Farbe, kein „Alle abhaken“, Löschen zuletzt",
+          me_[:3] == ["Änderungen verwerfen", "Ablauf ändern", "Farbe ändern"] and "Alle abhaken" not in me_ and me_[-3:] == ["Frühere Fassungen", "Tresor sperren", "Löschen"], me_)
+    pmn.evaluate("openId = null; readId = null; render(); setAdvMode('advanced'); readId = 'mn1'; render()"); pmn.wait_for_timeout(400)
+    ma_ = mn_menu(pmn)
+    check("Notizmenü Erweitert (Lesen): „Bearbeiten“ und „Alle abhaken“ sind da, danach Ablauf vor Farbe",
+          ma_[:3] == ["Bearbeiten", "Ablauf ändern", "Farbe ändern"] and "Alle abhaken" in ma_ and "In Notiz suchen" in ma_ and ma_[-1] == "Löschen", ma_)
+    pmn.evaluate("openId = null; readId = null; render(); setAdvMode('simple'); showPage('write')"); pmn.wait_for_timeout(400)
+    pmn.evaluate("localStorage.setItem('chiffre.cksort', 'keep')")
+    pmn.fill("#composer", "[x] Erledigt\n[ ] Offen"); pmn.wait_for_timeout(200)
+    pmn.locator("#wBar [aria-label=Mehr]").click(); pmn.wait_for_timeout(350)
+    mw_ = pmn.evaluate(MN_ITEMS); pmn.evaluate("closeActions()"); pmn.wait_for_timeout(250)
+    pmn.evaluate("setAdvMode('advanced')"); pmn.locator("#wBar [aria-label=Mehr]").click(); pmn.wait_for_timeout(350)
+    mw2_ = pmn.evaluate(MN_ITEMS); pmn.evaluate("closeActions()")
+    check("Neue Notiz: „Erledigte nach unten sortieren“ nur in Erweitert (wie in den Notizen), Ablauf zuerst",
+          "Erledigte nach unten sortieren" not in mw_ and mw_[:2] == ["Ablauf ändern", "Farbe ändern"] and "Erledigte nach unten sortieren" in mw2_, [mw_, mw2_])
+    cmn.close()
+    # Prüfbericht zu 1.45.82 (in 1.45.83): Grenzen beim Einlesen von Sicherungen, PDFs und Bildern
+    cpr = browser.new_context(viewport={"width": 400, "height": 850}, locale="de-DE")
+    cpr.add_init_script("window.ChiffreNative = { setBars() {} };")
+    ppr = cpr.new_page(); ppr.goto(BASE)
+    ppr.fill("#pw", PW); ppr.fill("#pw2", PW); ppr.click("#lockSubmit"); ppr.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); ppr.wait_for_timeout(500)
+    pr1 = ppr.evaluate("""async () => { const fake = { files: [] }; const big = { value: 'x'.repeat(MAX_BACKUP + 1) };
+      let a = ''; try { await readBackup(fake, big); } catch (e) { a = e.message; }
+      const crafted = JSON.stringify({ v: 2, kdf: 'argon2id', m: 131072, t: 10, p: 4, salt: 'AAECAwQFBgcICQoLDA0ODw==', iv: 'oKGio6Slpqeoqaqr', ct: 'AAAA' });
+      let b = ''; try { await readBackup(fake, { value: crafted }); } catch (e) { b = e.message; }
+      return [a, b]; }""")
+    check("Sicherung: eingefügter Text über 48 MB wird vor dem Einlesen abgelehnt", "zu groß" in pr1[0], pr1)
+    check("Sicherung: eine Datei mit 128 MiB, 10 Durchläufen und 4 Lanes wird abgelehnt, bevor gerechnet wird", "keine gültige Sicherung" in pr1[1], pr1)
+    ppr.evaluate("window.chiffrePdf('budget', 20, 20, 30, 40)"); ppr.wait_for_timeout(200)
+    pr2 = ppr.inner_text("#toast")
+    check("PDF anhängen: ergäben die Seiten zusammen über 40 MB, kommt dieselbe Meldung wie beim Teilen", "zu umfangreich" in pr2 and "40 MB" in pr2, pr2)
+    pr3 = ppr.evaluate("""async () => { let closed = 0; const od = decodeImage, os = scaleToJpeg, oi = imageDims;
+      imageDims = async () => [100, 80];
+      decodeImage = async () => ({ width: 100, height: 80, close() { closed++; } });
+      scaleToJpeg = () => { throw new Error('jpeg'); };
+      let err = ''; try { await processImage(new File([new Uint8Array(10)], 'x.jpg', { type: 'image/jpeg' })); } catch (e) { err = e.message; }
+      decodeImage = od; scaleToJpeg = os; imageDims = oi; return [closed, err]; }""")
+    check("Bilder: scheitert die Umwandlung, wird das dekodierte Bild trotzdem sofort freigegeben", pr3 == [1, "jpeg"], pr3)
+    pr4 = ppr.evaluate("""async () => {
+      const blob = (w, h, type, q) => new Promise(r => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#c33'; x.fillRect(0, 0, w, h); c.toBlob(r, type, q); });
+      const bytes = a => new File([new Uint8Array(a)], 'x');
+      const le16 = v => [v & 255, v >> 8 & 255], le32 = v => [v & 255, v >> 8 & 255, v >> 16 & 255, v >>> 24 & 255], be32 = v => [v >>> 24 & 255, v >> 16 & 255, v >> 8 & 255, v & 255];
+      const out = {};
+      out.jpeg = await imageDims(await blob(301, 157, 'image/jpeg', 0.9));
+      out.png = await imageDims(await blob(302, 158, 'image/png'));
+      out.webp = await imageDims(await blob(303, 159, 'image/webp', 0.8));
+      out.webpl = await imageDims(await blob(304, 160, 'image/webp', 1));
+      // GIF: Kopf, ein Einzelbild (Versatz 0,0), leere Bilddaten, Ende
+      const gif = (sw, sh, frames, end = true) => bytes([71, 73, 70, 56, 57, 97, ...le16(sw), ...le16(sh), 0, 0, 0,
+        ...frames.flatMap(([x, y, w, h]) => [33, 249, 4, 0, 0, 0, 0, 0, 44, ...le16(x), ...le16(y), ...le16(w), ...le16(h), 0, 2, 2, 76, 1, 0]), ...(end ? [59] : [])]);
+      out.gif = await imageDims(gif(305, 161, [[0, 0, 305, 161]]));
+      out.bmp = await imageDims(bytes([66, 77, ...new Array(16).fill(0), ...le32(306), ...le32(-162), 0, 0, 0, 0]));
+      // ISO-BMFF (HEIC, AVIF) aus Kästen zusammengesetzt
+      const asc = t => [...t].map(c => c.charCodeAt(0));
+      const box = (t, pl) => [...be32(8 + pl.length), ...asc(t), ...pl], full = (t, v, f, pl) => box(t, [v, 0, 0, f, ...pl]);
+      const ispeB = (w, h) => full('ispe', 0, 0, [...be32(w), ...be32(h)]);
+      const ipma = (v, f, entries) => full('ipma', v, f, [...be32(entries.length), ...entries.flatMap(([id, idx]) => [...(v < 1 ? [id >> 8, id & 255] : be32(id)), idx.length, ...idx.flatMap(i => f & 1 ? [i >> 8, i & 255] : [i])])]);
+      const meta = (prim, props, entries, v = 0, f = 0) => full('meta', 0, 0, [...full('hdlr', 0, 0, [0, 0, 0, 0, ...asc('pict'), ...new Array(13).fill(0)]),
+        ...full('pitm', v, 0, v < 1 ? [prim >> 8, prim & 255] : be32(prim)), ...box('iprp', [...box('ipco', props.flat()), ...ipma(v, f, entries)])]);
+      const ftyp = box('ftyp', asc('heic\0\0\0\0mif1heic'));
+      const heicOk = [...ftyp, ...meta(1, [ispeB(320, 240), ispeB(4032, 3024)], [[1, [2]], [2, [1]]]), ...box('mdat', new Array(64).fill(0))];
+      out.heic = await imageDims(bytes(heicOk));
+      // falsche kleine Angabe vorn (in einem free-Kasten), das echte meta mit 20000 × 20000 erst hinter 300 KB Bilddaten
+      const fake = box('free', [...asc('ispe'), 0, 0, 0, 0, ...be32(100), ...be32(100)]);
+      const late = [...ftyp, ...fake, ...box('mdat', new Array(300000).fill(0)), ...meta(1, [ispeB(20000, 20000)], [[1, [1]]])];
+      out.heicLate = await imageDims(bytes(late));
+      out.heicV1 = await imageDims(bytes([...ftyp, ...meta(70000, [ispeB(10, 10), ispeB(640, 480)], [[70000, [2]], [5, [1]]], 1, 1)]));   // 32-bit-Kennung, 16-bit-Verweise
+      out.heicNoIspe = await imageDims(bytes([...ftyp, ...meta(1, [ispeB(640, 480)], [[2, [1]]])]));   // Hauptbild ohne Größenangabe
+      out.heicNoMeta = await imageDims(bytes([...ftyp, ...fake, ...box('mdat', new Array(64).fill(0))]));
+      out.heicTwoMeta = await imageDims(bytes([...ftyp, ...meta(1, [ispeB(64, 48)], [[1, [1]]]), ...meta(1, [ispeB(64, 48)], [[1, [1]]])]));
+      out.heicCut = await imageDims(bytes([...ftyp, ...meta(1, [ispeB(64, 48)], [[1, [1]]])].slice(0, -3)));
+      out.heicConflict = await imageDims(bytes([...ftyp, ...meta(1, [ispeB(64, 48), ispeB(65, 48)], [[1, [1, 2]]])]));
+      out.heicOther = await imageDims(bytes([...ftyp, ...meta(1, [ispeB(640, 480), ispeB(20000, 20000)], [[1, [1]], [2, [2]]])]));   // anderes Bild (etwa Gain Map) riesig
+      out.gifBig = await imageDims(gif(10, 10, [[0, 0, 3000, 2000]]));   // Chromium zeigt das als 3000 × 2000
+      out.gifAnim = await imageDims(gif(100, 100, [[0, 0, 100, 100], [50, 50, 4000, 4000]]));
+      out.gifCut = await imageDims(gif(10, 10, [[0, 0, 640, 480]], false));
+      out.gifNone = await imageDims(bytes([71, 73, 70, 56, 57, 97, ...le16(305), ...le16(161), 0, 0, 0, 59]));
+      // echte AVIF-Dateien (libavif), eine mit Alphakanal als zweitem Bild
+      const b64f = (b, n) => new File([Uint8Array.from(atob(b), c => c.charCodeAt(0))], n, { type: 'image/avif' });
+      out.avif = await imageDims(b64f("AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAQgAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAABLQAAAJ0AAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAASm1kYXQSAAoKGCHlk40QENBoQDIyExHh4Xd0000wsAAAz8opx5T1BbUdQ0L2NONfpPB8XIfEOXVoZjE8FkhzBfKWPsRXRBw=", 'a.avif'));
+      out.avifAlpha = await imageDims(b64f("AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAGGbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAACxpbG9jAAAAAEQAAAIAAQAAAAEAAAHaAAAASwACAAAAAQAAAa4AAAAsAAAAQmlpbmYAAAAAAAIAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAABppbmZlAgAAAAACAABhdjAxQWxwaGEAAAAAGmlyZWYAAAAAAAAADmF1eGwAAgABAAEAAADDaXBycAAAAJ1pcGNvAAAAFGlzcGUAAAAAAAABLAAAAMgAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAAA5waXhpAAAAAAEIAAAADGF2MUOBABwAAAAAOGF1eEMAAAAAdXJuOm1wZWc6bXBlZ0I6Y2ljcDpzeXN0ZW1zOmF1eGlsaWFyeTphbHBoYQAAAAAeaXBtYQAAAAAAAAACAAEEAQKDBAACBAEFhgcAAAB/bWRhdBIACgYYIeV47CoyIBLAGmhAvQSe+wktc4w3neRtcqWM7vTLSk8Xcce0RqogEgAKChgh5XjtEBDQaEAyOxMR4eF3dNNNMLAAAM/KKceUNJnwg/CH8CpbqUcwLw31066zGI0jtiDAgrgB7cztKCbd13us+jOGPHGA", 'b.avif'));
+      { const r = await processImage(b64f('AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAGGbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAACxpbG9jAAAAAEQAAAIAAQAAAAEAAAHaAAAASwACAAAAAQAAAa4AAAAsAAAAQmlpbmYAAAAAAAIAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAABppbmZlAgAAAAACAABhdjAxQWxwaGEAAAAAGmlyZWYAAAAAAAAADmF1eGwAAgABAAEAAADDaXBycAAAAJ1pcGNvAAAAFGlzcGUAAAAAAAABLAAAAMgAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAAA5waXhpAAAAAAEIAAAADGF2MUOBABwAAAAAOGF1eEMAAAAAdXJuOm1wZWc6bXBlZ0I6Y2ljcDpzeXN0ZW1zOmF1eGlsaWFyeTphbHBoYQAAAAAeaXBtYQAAAAAAAAACAAEEAQKDBAACBAEFhgcAAAB/bWRhdBIACgYYIeV47CoyIBLAGmhAvQSe+wktc4w3neRtcqWM7vTLSk8Xcce0RqogEgAKChgh5XjtEBDQaEAyOxMR4eF3dNNNMLAAAM/KKceUNJnwg/CH8CpbqUcwLw31066zGI0jtiDAgrgB7cztKCbd13us+jOGPHGA', 'b.avif')); const bm = await createImageBitmap(new Blob([r.f], { type: 'image/jpeg' })); out.avifJpeg = [bm.width, bm.height]; bm.close(); }
+      out.unknown = await imageDims(bytes([73, 73, 42, 0, 8, 0, 0, 0, 1, 2, 3, 4]));
+      const bigPng = bytes([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, ...be32(20000), ...be32(20000), 8, 2, 0, 0, 0]);
+      const okPng = bytes([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, ...be32(8000), ...be32(8000), 8, 2, 0, 0, 0]);
+      let decoded = 0; const od = decodeImage; decodeImage = async (...a) => { decoded++; return od(...a); };
+      const errOf = async f => { try { await processImage(f); return 'ok'; } catch (e) { return e.message; } };
+      out.big = await errOf(bigPng); out.bigDecoded = decoded;
+      out.lateErr = await errOf(new File([new Uint8Array(late)], 'x.heic', { type: 'image/heic' }));
+      out.otherErr = await errOf(new File([new Uint8Array([...ftyp, ...meta(1, [ispeB(640, 480), ispeB(20000, 20000)], [[1, [1]], [2, [2]]])])], 'x.avif', { type: 'image/avif' }));
+      out.gifHugeErr = await errOf(new File([gif(10, 10, [[0, 0, 9000, 8000]])], 'x.gif', { type: 'image/gif' }));
+      out.mp64 = [await errOf(bytes([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, ...be32(8000), ...be32(8001), 8, 2, 0, 0, 0])), IMG_MAX_PIXELS];
+      out.lateDecoded = decoded;
+      out.unknownErr = await errOf(new File([new Uint8Array([73, 73, 42, 0, 8, 0, 0, 0, 1, 2, 3, 4])], 'x.tif', { type: 'image/tiff' }));
+      out.junkErr = await errOf(new File([new Uint8Array([100, 97, 115, 32, 105, 115, 116])], 'kaputt.png', { type: 'image/png' }));
+      out.noTypeErr = await errOf(bytes([73, 73, 42, 0, 8, 0, 0, 0, 1, 2, 3, 4]));
+      out.limitErr = await errOf(okPng);   // genau 64 MP: die Grenze lässt es durch, die (falschen) Daten scheitern erst beim Dekodieren
+      decodeImage = od;
+      const real = await processImage(new File([await blob(3000, 2000, 'image/jpeg', 0.9)], 'gross.jpg', { type: 'image/jpeg' }));
+      const bm = await createImageBitmap(new Blob([real.f], { type: 'image/jpeg' })); out.real = [bm.width, bm.height]; bm.close();
+      const tall = await processImage(new File([await blob(1200, 3000, 'image/jpeg', 0.9)], 'hoch.jpg', { type: 'image/jpeg' }));
+      const bt = await createImageBitmap(new Blob([tall.f], { type: 'image/jpeg' })); out.tall = [bt.width, bt.height]; bt.close();
+      // Breite fürs Dekodieren: beide Lesarten (gedreht oder nicht) höchstens 24 MP, nie breiter als die Datei
+      let worst = 0, wider = 0, exact = 0, cases = 0;
+      for (const [w, h] of [[4000, 1000], [90000, 1000], [1000, 90000], [8160, 6144], [6144, 8160], [1080, 20000], [20000, 1080], [1300, 1300], [100, 50], [40000, 2500], [2500, 40000], [9000, 300]]) {
+        const r = decodeWidth(w, h, 1280), ratio = Math.max(w / h, h / w); cases++;
+        // schlimmste Lesart: ganz dekodiert w×h, sonst Breite r auf das gedrehte oder ungedrehte Bild angewandt
+        worst = Math.max(worst, r === 0 ? w * h : r * r * ratio); if (r > Math.min(w, h)) wider++;
+        const long = r === 0 ? Math.min(1280, Math.max(w, h)) : w >= h ? r : r * h / w;
+        if (ratio <= 8 && Math.abs(long - Math.min(1280, Math.max(w, h))) <= 1) exact++; }
+      out.dw = [worst <= IMG_DECODE_PIXELS, wider, exact, cases];
+      return out; }""")
+    check("Bildmaße aus dem Dateikopf: JPEG, PNG, WebP (verlustbehaftet und verlustfrei), GIF, BMP, HEIC, echte AVIF; unbekanntes Format ergibt nichts",
+          pr4["jpeg"] == [301, 157] and pr4["png"] == [302, 158] and pr4["webp"] == [303, 159] and pr4["webpl"] == [304, 160] and pr4["gif"] == [305, 161] and pr4["bmp"] == [306, 162]
+          and pr4["heic"][:2] == [4032, 3024] and pr4["avif"][:2] == [301, 157] and pr4["avifAlpha"][:2] == [300, 200] and pr4["avifJpeg"] == [300, 200] and pr4["unknown"] is None, pr4)
+    check("AVIF/HEIC: die Größe des Hauptbildes kommt aus dem Aufbau der Datei (pitm, ipma, ispe), auch hinter den Bilddaten; eine falsche Angabe vorn zählt nicht",
+          pr4["heicLate"] == [20000, 20000, 400000000] and pr4["heicV1"][:2] == [640, 480] and pr4["lateErr"] == "pixels", pr4)
+    check("AVIF/HEIC: ohne Größe des Hauptbildes, ohne oder mit doppeltem meta, abgeschnitten oder widersprüchlich: abgelehnt",
+          pr4["heicNoIspe"] is None and pr4["heicNoMeta"] is None and pr4["heicTwoMeta"] is None and pr4["heicCut"] is None and pr4["heicConflict"] is None, pr4)
+    check("AVIF/HEIC: ist ein anderes Bild der Datei über der Grenze (etwa eine Gain Map), wird abgelehnt",
+          pr4["heicOther"] == [640, 480, 400000000] and pr4["otherErr"] == "pixels", pr4)
+    check("GIF: ein Einzelbild, das über den Kopf hinausragt, zählt mit (Chromium vergrößert darauf), auch bei Animationen und abgeschnittenen Dateien",
+          pr4["gifBig"] == [3000, 2000] and pr4["gifAnim"] == [4050, 4050] and pr4["gifCut"] == [640, 480] and pr4["gifNone"] is None and pr4["gifHugeErr"] == "pixels", pr4)
+    check("Bildauswahl: Grenze 64 MP; abgelehnte Bilder werden gar nicht erst dekodiert",
+          pr4["mp64"] == ["pixels", 64000000] and pr4["lateDecoded"] == 0, pr4)
+    check("Bildauswahl: über der Grenze abgelehnt, ohne zu dekodieren; anderes Format (TIFF) als Format gemeldet, kaputte Datei als nicht lesbar; genau 64 MP noch erlaubt",
+          pr4["big"] == "pixels" and pr4["bigDecoded"] == 0 and pr4["unknownErr"] == "format" and pr4["junkErr"] == "bad" and pr4["noTypeErr"] == "bad" and pr4["limitErr"] not in ("pixels", "format"), pr4)
+    check("Bildauswahl: ein großes Foto wird weiter richtig auf 1280 px gebracht (auch beim verkleinerten Dekodieren)", pr4["real"] in ([1280, 853], [1280, 854]) and pr4["tall"] in ([512, 1280], [511, 1280]), pr4)
+    check("Bildauswahl: verkleinertes Dekodieren bleibt in jeder Drehung bei höchstens 24 MP und vergrößert nie; normale Bilder treffen 1280 px",
+          pr4["dw"][0] is True and pr4["dw"][1] == 0 and pr4["dw"][2] == 5, pr4["dw"])
+    # echtes JPEG mit EXIF-Drehung 6: schmaler Streifen 9000×300 würde mit fester Breite 1280 auf 1280×38400 vergrößert
+    pr5 = ppr.evaluate("""async () => { const cv = document.createElement('canvas'); cv.width = 9000; cv.height = 300; const cx = cv.getContext('2d'); cx.fillStyle = '#c33'; cx.fillRect(0, 0, 9000, 300);
+      const jb = new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.8))).arrayBuffer());
+      // EXIF-Segment (APP1) mit Drehung 6 direkt nach dem Dateianfang einfügen
+      const app1 = [0xFF, 0xE1, 0, 34, 69, 120, 105, 102, 0, 0, 77, 77, 0, 42, 0, 0, 0, 8, 0, 1, 1, 18, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
+      const raw = new Uint8Array([...jb.slice(0, 2), ...app1, ...jb.slice(2)]); const f = new File([raw], 'dreh.jpg', { type: 'image/jpeg' });
+      const full = await createImageBitmap(f, { imageOrientation: 'from-image' }); const rotated = full.height > full.width; full.close();
+      let seen = null; const od = decodeImage; decodeImage = async (...a) => { const r = await od(...a); seen = [r.width, r.height]; return r; };
+      let res = null, err = ''; try { res = await processImage(f); } catch (e) { err = e.message; } decodeImage = od;
+      let fin = null; if (res) { const b = await createImageBitmap(new Blob([res.f], { type: 'image/jpeg' })); fin = [b.width, b.height]; b.close(); }
+      return { seen, fin, err, rotated }; }""")
+    pr6 = ppr.evaluate("""async () => { const cib = window.createImageBitmap, OI = window.Image; let calls = [], imgs = 0;
+      window.createImageBitmap = async (f, o) => { calls.push(o && o.resizeWidth ? 'klein' : 'voll'); throw new Error('kaputt'); };
+      window.Image = function () { imgs++; return new OI(); };
+      let e1 = '', e2 = '';
+      try { await decodeImage(new Blob([new Uint8Array(10)]), 1280); } catch (e) { e1 = e.message; }
+      const big = calls.slice(), bigImgs = imgs; calls = [];
+      try { await decodeImage(new Blob([new Uint8Array(10)]), 0); } catch (e) { e2 = 'fehler'; }
+      window.createImageBitmap = cib; window.Image = OI;
+      return { big, bigImgs, e1, small: calls, smallImgs: imgs - bigImgs }; }""")
+    check("Bildauswahl: scheitert das verkleinerte Dekodieren, wird abgelehnt statt auf volles Dekodieren zurückzufallen",
+          pr6["big"] == ["klein"] and pr6["bigImgs"] == 0 and pr6["e1"] == "kaputt" and pr6["small"] == ["voll", "voll"] and pr6["smallImgs"] == 1, pr6)
+    check("Bildauswahl: ein gedrehtes, schmales Bild wird beim Dekodieren nicht vergrößert (EXIF-Drehung)",
+          pr5["rotated"] is True and pr5["seen"] is not None and pr5["seen"][0] * pr5["seen"][1] <= 24000000 and pr5["seen"][0] * pr5["seen"][1] <= 9000 * 300 * 1.01 and pr5["fin"] is not None and max(pr5["fin"]) <= 1280, pr5)
+    cpr.close()
+    csb = browser.new_context(viewport={"width": 400, "height": 850}, locale="de-DE")
+    csb.add_init_script("""window.__sh = { info: JSON.stringify({ kind: 'img', err: 'busy', total: 2, bad: 0, count: 0, max: 20, mb: 30, tmb: 40 }), drops: 0 };
+      window.ChiffreNative = { setBars() {}, sharedMedia() { return window.__sh.info; }, sharedMediaItem() { return ''; }, dropSharedMedia() { window.__sh.drops++; window.__sh.info = ''; } };""")
+    psb = csb.new_page(); psb.goto(BASE)
+    psb.fill("#pw", PW); psb.fill("#pw2", PW); psb.click("#lockSubmit"); psb.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); psb.wait_for_timeout(1500)
+    check("Teilen: hängen noch frühere Vorgänge, kommt eine ruhige Meldung statt eines weiteren Imports", "noch nicht fertig" in psb.inner_text("#toast") and psb.evaluate("window.__sh.drops") >= 1, psb.inner_text("#toast"))
+    csb.close()
     # Einstellungen gleiten flüssig auf und zu (Maske und Verschiebung statt Höhe Bild für Bild)
     cgl = browser.new_context(viewport={"width": 412, "height": 915}, locale="de-DE", reduced_motion="no-preference")
     cgl.add_init_script("window.ChiffreNative = { setBars() {} };")

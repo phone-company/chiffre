@@ -69,3 +69,59 @@ Quelle: Hinweis einer weiteren KI zum Teilen aus anderen Apps (neu in 1.45.82), 
 | Eigene Prüfung: Ein verworfenes oder durch ein neues ersetztes Teilen lief im Hintergrund bis zum Ende weiter. Jetzt bricht es beim nächsten Bild oder der nächsten Seite ab und gibt alles frei. Zwischenbilder werden auch bei Fehlern freigegeben. | Hinweis | 1.45.82 |
 
 Für die Grenzen gibt es einen eigenen Java-Test ohne Android (`tests/java`), der echte Zahlen prüft: unbekannte Größe, genau 30 MB und ein Byte mehr, über und knapp unter 100 Megapixel, 20 Bilder über 40 MB, PDF über dem restlichen Budget, Bilder und PDF zusammen, Abbruch während des Imports. Die automatischen Prüfungen der App stellen zusätzlich sicher, dass abgelehnte Teilvorgänge bestehende Notizen und verschlüsselte Bilder nicht verändern.
+
+## Prüfung nach 1.45.82 (Dezember 2026)
+
+1.45.83 wurde nicht veröffentlicht. Die Korrekturen aus allen Prüfrunden dieses Abschnitts erscheinen zusammen mit 1.45.84; die Überschriften nennen den Stand, der jeweils geprüft wurde.
+
+Quelle: statische Prüfung des Quellcodes von 1.45.82 durch eine weitere KI, ergänzt durch die eigene Prüfung mit Claude. Keine unabhängige Prüfung durch Menschen von außen. Ein Zugriff auf Notizinhalte wurde nicht festgestellt; betroffen waren Verfügbarkeit, Ressourcenverbrauch und die Verlässlichkeit von Sicherungen.
+
+| Befund | Schwere | Behoben in |
+|---|---|---|
+| Sicherungen wurden mit Argon2-Werten bis 128 MiB, 10 Durchläufe und 4 Spuren angenommen, und nach einer Zeitüberschreitung des Rechen-Threads wurde auf der Seite selbst neu gerechnet. Eine manipulierte Datei hätte die App lange blockieren oder zum Absturz bringen können. Jetzt werden nur die Werte angenommen, die Chiffre selbst je geschrieben hat (64 MiB, 1 Spur, 6 oder 3 Durchläufe), und nach einer Zeitüberschreitung bricht Chiffre mit einer Meldung ab. | mittel | 1.45.84 |
+| Sicherungsordner: Die alte Sicherung wurde gelöscht, bevor die neue umbenannt war; scheiterte das Umbenennen, meldete Chiffre trotzdem Erfolg. Konnte ein Speicherort nie umbenennen, löschte der nächste Lauf zuerst die Zwischendatei, also die einzige vollständige Sicherung. Jetzt wird ohne Umbenennen ersetzt: Sicherheitskopie schreiben und prüfen, Hauptdatei überschreiben und prüfen, dann erst die Kopie löschen. Fehler werden gemeldet, und es liegt immer eine vollständige Sicherung im Ordner. | mittel | 1.45.84 |
+| Teilen: Die 40-MB-Grenze galt nur für übernommene Bilder. Bei vielen unlesbaren Dateien wurde jede versucht, insgesamt konnten bis zu 20 × 30 MB gelesen werden, ein Lesen konnte in einer fremden App hängen, und ein neues Teilen brach das alte erst beim nächsten Bild ab. Jetzt: höchstens 20 Versuche, höchstens 120 MB Gelesenes, kein Lesen mehr bei fast vollem Budget, Abbruch und ein Zeitlimit von 30 Sekunden schließen die gerade gelesene Datei, höchstens zwei Vorgänge gleichzeitig. | mittel | 1.45.84 |
+| PDF anhängen: Die 40-MB-Grenze für alle Seitenbilder galt nur beim Teilen. Jetzt gilt sie auch hier, ganz oder gar nicht. | mittel | 1.45.84 |
+| Eingefügter Sicherungstext hatte keine Größengrenze vor dem Einlesen. Jetzt gilt dieselbe Grenze wie für eine Datei (48 MB). | niedrig | 1.45.84 |
+| Scheiterte die Umwandlung eines Bildes, blieb das dekodierte Bild bis zur nächsten Speicherbereinigung im Speicher. Jetzt wird es in jedem Fall sofort freigegeben. | niedrig | 1.45.84 |
+| Beim Teilen wurden bis zu 16 statt der geplanten 12 Megapixel auf einmal dekodiert. Gedacht war das für volle Qualität; da Bilder ohnehin mit höchstens 1280 px gespeichert werden, brachte es nichts. Jetzt 12 Megapixel. | Hinweis | 1.45.84 |
+
+Für jeden Befund gibt es eigene Prüfungen: in der Web-App (abgelehnte Argon2-Werte, Zeitüberschreitung ohne Neuberechnung, zu großer Text, Freigabe des Bildes, Meldungen) und im Java-Test der Grenzen (Versuche, Gesamtmenge, fast volles Budget, Abbruch und Zeitlimit bei einem hängenden Lesen). Den Austausch im Sicherungsordner prüft ein eigener Java-Test mit einem nachgebauten Speicherort, der Fehler einstreut; auf dem Gerät wird er mit einem USB-Stick getestet.
+
+### Nachprüfung des Entwurfs von 1.45.83
+
+Dieselbe weitere KI hat den Entwurf von 1.45.83 geprüft (statisch und mit dem Java-Test), dazu die eigene Prüfung mit Claude.
+
+| Befund | Schwere | Behoben in |
+|---|---|---|
+| Die neue 120-MB-Grenze für alles Gelesene ließ sich überschreiten: Geprüft wurde erst nach dem Lesen eines ganzen Puffers. Im Test (110 MB verbraucht, Datei ohne Größenangabe mit 30 MB) wurden 126 MB gelesen. Jetzt wird jede Lesemenge vorher auf den Rest plus ein Byte begrenzt; über die Grenze hinaus wird höchstens ein Byte gelesen. | mittel | 1.45.84 |
+| Sicherungsordner: Meldete der Speicherort keine Größe, wurde die geschriebene Sicherung nicht geprüft. Jetzt wird sie dann vollständig zurückgelesen und Byte für Byte verglichen, bevor die Kopie gelöscht wird. | mittel | 1.45.84 |
+| Eigene Prüfung: Der Zufallstest des Austauschs fand einen Fall, in dem nach mehreren Fehlschlägen hintereinander (darunter eine Kopie, die sich nicht löschen ließ) keine vollständige Sicherung mehr übrig war, weil eine ältere Kopie vor dem Erfolg gelöscht wurde. Jetzt wird keine vorhandene Datei gelöscht oder überschrieben, bevor der ganze Austausch geklappt hat. | mittel | 1.45.84 |
+
+### Prüfung des vollständigen Quellcodes von 1.45.83
+
+Dieselbe weitere KI hat den vollständigen Quellcode des Entwurfs geprüft (statisch und mit den Java-Tests; Browser-Tests und Android-Build waren in ihrer Umgebung nicht möglich), dazu die eigene Prüfung mit Claude. Die beiden Nachbesserungen von oben wurden bestätigt. Ein Zugriff auf Notizinhalte wurde nicht festgestellt.
+
+| Befund | Schwere | Behoben in |
+|---|---|---|
+| Sicherungen: Die Länge des Salzes wurde nicht begrenzt. Ein präpariertes Salz wurde erst dekodiert und in den Speicher des Rechenkerns kopiert, bevor die Referenz es ablehnte; danach wurde auf der Seite selbst noch einmal gerechnet. Jetzt werden Salz (8 bis 64 Byte) und IV (12 Byte) geprüft, bevor etwas dekodiert wird, und der Rechenkern prüft Salz und Passwortlänge selbst, bevor er Speicher anlegt. | mittel | 1.45.84 |
+| PDFs: Das Öffnen hatte kein Abbruchsignal, die Datei hing nicht mit Zeitlimit am Vorgang, und beim Anhängen über die Dateiauswahl gab es keinen Abbruch. Jetzt öffnen beide Wege mit Abbruchsignal (30 Sekunden), nach 60 Sekunden wird die PDF geschlossen, und was danach noch gerendert wird, zählt nicht. Eine neue PDF und das Beenden der App brechen ab. Eigene Prüfung: Hängt Androids Renderer selbst, lässt er sich nicht von außen beenden; die Dateiauswahl wäre dann bis zum Neustart blockiert geblieben. Jetzt gibt Chiffre nach 95 Sekunden auf, meldet das und verwirft, was später noch kommt. | mittel | 1.45.84 |
+| Normale Bildauswahl: Die 100-Megapixel-Grenze galt nur beim Teilen; ein Bild wurde ohne vorherige Prüfung dekodiert. Jetzt liest Chiffre die Maße vorher aus der Datei und lehnt zu große Bilder und Formate ohne lesbare Maße ab, ohne sie zu dekodieren. Eigene Prüfung: Der Browser wendet die Verkleinerung auf das laut EXIF gedrehte Bild an; ein gedrehter schmaler Streifen wäre dabei zusätzlich vergrößert worden. Das ist behoben. | niedrig | 1.45.84 |
+| Sicherungsordner: Warf der Speicherort bei der Abfrage der Größe einen Fehler, wurde abgebrochen statt zurückgelesen. Jetzt wird dann ebenfalls vollständig zurückgelesen und verglichen. | Hinweis | 1.45.84 |
+| Alte PBKDF2-Sicherungen wurden mit bis zu 2.000.000 Runden angenommen. Chiffre hat nie mehr als 600.000 geschrieben; das ist jetzt die Grenze. | Hinweis | 1.45.84 |
+
+Für jeden Befund gibt es eigene Prüfungen: Salz mit 7, 65 und 100.000 Byte (abgelehnt, bevor der Rechenkern Speicher anlegt), Rundenzahl über 600.000, Bildmaße aus dem Dateikopf für alle unterstützten Formate, ein Bild über 100 Megapixel ohne Dekodieren, ein echtes JPEG mit EXIF-Drehung, die Größe beim Dekodieren in jeder Drehung, die Meldung bei einer hängenden PDF. Im Java-Test kommen hinzu: eine Datei zählt nach Abbruch oder Zeitlimit nicht mehr, und ein Speicherort, dessen Größenabfrage scheitert, wird zurückgelesen.
+
+### Zweite Prüfung des vollständigen Quellcodes von 1.45.83
+
+Dieselbe weitere KI hat die überarbeitete Fassung erneut geprüft (statisch und mit den Java-Tests; Browser-Tests und Android-Build waren in ihrer Umgebung wieder nicht möglich), dazu die eigene Prüfung mit Claude. Ein Zugriff auf Notizinhalte wurde nicht festgestellt.
+
+| Befund | Schwere | Behoben in |
+|---|---|---|
+| AVIF/HEIC: Die Größe wurde gesucht statt gelesen, nämlich das größte „ispe“ in den ersten 256 KiB. Eine kleine, falsche Angabe vorn und die echte hinter den Bilddaten hätten die Pixelgrenze umgangen. Jetzt wird der Aufbau der Datei ausgewertet (meta, pitm, ipma, ispe) und die Größe des Hauptbildes genommen; liegt eine andere Größenangabe der Datei über der Grenze, wird ebenfalls abgelehnt. Ist etwas unklar, wird abgelehnt. | mittel | 1.45.84 |
+| Eigene Prüfung: Ragt bei einem GIF das erste Einzelbild über die Angabe im Kopf hinaus, vergrößert Chromium das ganze Bild darauf (getestet: Kopf 10 × 10, dekodiert 3000 × 2000). Jetzt zählen alle Einzelbilder mit Versatz und Größe. | mittel | 1.45.84 |
+| Bildauswahl: Scheiterte das verkleinerte Dekodieren, wurde ohne Verkleinern weiter versucht. Eigene Prüfung dazu: Chromium dekodiert auch beim Verkleinern erst das ganze Bild (gemessen: 144-MP-Bild, etwa 700 MB zusätzlich). Die Angabe im Entwurf, es würden höchstens 24 Megapixel auf einmal dekodiert, war deshalb falsch. Jetzt gibt es bei großen Bildern keinen Rückfall mehr, und die Grenze beim Anhängen liegt bei 64 statt 100 Megapixel (bis etwa 256 MB für ein Bild). | mittel | 1.45.84 |
+| PDFs: Ein Faden, der in Androids Renderer hängt, lief nach dem Aufgeben weiter, und weitere PDFs konnten neue Fäden starten. Die schon erzeugten Seitenbilder wurden erst gelöscht, wenn der Faden zurückkam. Jetzt laufen höchstens zwei PDF-Vorgänge (Anhängen und Teilen zusammen); ein aufgegebener zählt weiter, bis sein Faden endet. Die Seitenbilder werden beim Aufgeben sofort gelöscht; Schreiben und Löschen laufen nie gleichzeitig, und danach entsteht keine Datei mehr. Beim Beenden der App werden alle PDF-Vorgänge abgebrochen. | mittel | 1.45.84 |
+| Sicherungsordner: Meldete der Speicherort eine Größe, wurde nur sie verglichen; gleiche Länge mit falschem Inhalt wäre nicht aufgefallen. Jetzt wird jede geschriebene Datei vollständig zurückgelesen und verglichen. | Hinweis | 1.45.84 |
+
+Für jeden Befund gibt es eigene Prüfungen: AVIF/HEIC mit der echten Größe hinter den Bilddaten und einer falschen vorn, mit 32-Bit-Kennungen, ohne Größe des Hauptbildes, mit doppeltem oder abgeschnittenem meta, mit widersprüchlichen Angaben und mit einem riesigen Zusatzbild, dazu zwei echte AVIF-Dateien; GIF mit überstehendem, animiertem und abgeschnittenem Einzelbild; die 64-MP-Grenze; ein scheiterndes verkleinertes Dekodieren ohne Rückfall. Im Java-Test bekommen von 50 gleichzeitigen Versuchen genau zwei einen PDF-Platz, ein aufgegebener Vorgang gibt seinen Platz nicht frei, und im Sicherungsordner wird verfälschter Inhalt bei richtiger Größe erkannt. Die Speichermessung in Chromium war eine einmalige Prüfung und gehört nicht zu den automatischen Tests.

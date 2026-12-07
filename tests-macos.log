@@ -1,0 +1,1808 @@
+OK      Browser: Meldungs-Teil der Benachrichtigungen bleibt verborgen
+OK      Browser: Fingerabdruck-Bereich bleibt verborgen
+OK      Erststart zeigt Einrichtung
+OK      Erststart: Passwort-Warnung sichtbar
+OK      zu kurzes Passwort wird abgelehnt
+OK      ungleiche Passwörter werden abgelehnt
+OK      Tresor angelegt, App sichtbar
+OK      Beispielnotiz vorhanden
+OK      neuer Tresor nutzt Argon2id (64 MiB, 6 Durchläufe, 1 Spur)
+OK      Seiten: nach dem Anlegen startet die App auf 'Schreiben'
+OK      Seiten: Reiter wechselt zu 'Notizen'
+OK      Löschen braucht zweiten Klick
+OK      Beispielnotiz gelöscht
+OK      fünf aktive Notizen
+OK      Sortierung: bald ablaufende zuerst
+OK      Wischen: nach links bleibt auf 'Notizen' (ist schon dort)
+OK      Wischen: nach rechts führt zu 'Schreiben'
+OK      Wischen: nach links führt zu 'Notizen'
+OK      Wischen: schräge Bewegung (Scrollen) wechselt nicht
+OK      Wischen: Start am Bildschirmrand wird ignoriert (Zurück-Geste)
+OK      Wischen: langsames Ziehen im Textfeld (Markieren) wechselt nicht
+OK      Wischen: bei markiertem Text wechselt es nicht
+OK      Wischen: schneller Wisch im Textfeld führt zu 'Notizen'
+OK      Wischen: schneller Wisch im Titelfeld führt ebenfalls zu 'Notizen'
+OK      Wischen: zu kurze Bewegung wechselt nicht
+OK      nach Neuladen gesperrt
+OK      falsches Passwort wird abgewiesen
+OK      Entsperren zeigt alle Notizen
+OK      Texte mit Umlauten bleiben erhalten
+OK      kein horizontales Scrollen bei 360 px
+OK      abgelaufene Notiz erscheint oben
+OK      Seiten: auch mit abgelaufenen Notizen startet die App wie eingestellt ('Schreiben')
+OK      Seiten: Reiter zeigt einen Punkt, wenn etwas wartet (Anzahl nur für Bildschirmleser)
+OK      Seiten: in den Notizen steht das Abgelaufene oben
+OK      Seiten: Abzeichen verschwindet nach dem Verlängern
+OK      Verlängern holt die Notiz zurück
+OK      Auswahl 'automatisch löschen' startet ohne Häkchen
+OK      abgelaufene Auto-Notiz ist ohne Nachfrage weg
+OK      Auto-Löschen meldet es
+OK      Zahl der aktiven Notizen unverändert
+OK      Häkchen springt nach dem Speichern zurück
+OK      Auto-gelöschte Notiz bleibt nach Neuladen weg
+OK      normale abgelaufene Notiz bleibt zur Nachfrage stehen
+OK      Kontrollnotiz entfernt
+OK      Menü: Knopf in der App sichtbar, Blatt zu
+OK      Menü: Sicherung liegt im Menü
+OK      Export ist eine gültige Sicherung
+OK      Export enthält keinen Klartext
+OK      Dateiname mit Datum
+OK      Import ohne Duplikate
+OK      Import mit falschem Passwort scheitert
+OK      kaputte Sicherung wird erkannt
+OK      Menü: Escape schließt
+OK      Menü: Zurück-Taste der Hülle schließt (chiffreBack)
+OK      Menü: chiffreBack ohne offenes Menü meldet false
+OK      nach 30 s Hintergrund bleibt entsperrt
+OK      nach 61 s Hintergrund gesperrt
+OK      Sperren schließt auch das offene Menü
+OK      chiffreLock() sperrt (Aufruf der App-Hülle)
+OK      Service Worker im Browser registriert
+OK      keine Konsolenfehler oder CSP-Verstöße
+OK      neues Gerät startet leer
+OK      Wiederherstellen bringt alle Notizen zurück
+OK      Wiederhergestellter Tresor bleibt nach Neuladen nutzbar
+OK      Entsperren nach Wiederherstellung klappt
+OK      Android: Export geht über die Brücke
+OK      Android: kein Service Worker
+OK      Android: Benachrichtigungs-Bereich sichtbar
+OK      Android: Schalter startet aus
+OK      Android: Status sagt, dass die Erinnerung aus ist
+OK      Android: Test-Taste ist sichtbar
+OK      Android: Ablaufzeiten gehen an die Hülle (Beispielnotiz)
+OK      Android: gemeldete Zeiten stehen in der Zukunft und sind sortiert
+OK      Android: Meldung enthält keinen Notiztext
+OK      Android: Einschalten bleibt an
+OK      Android: Status nennt den nächsten Termin
+OK      Android: Status nennt die Zahl der geplanten Termine
+OK      Android: bei genauen Alarmen kein Hinweis auf Verspätung
+OK      Android: ohne genaue Alarme warnt der Status vor Verspätung
+OK      Android: Test-Taste löst einen Test aus
+OK      Android: neue Notiz erhöht die Zahl der gemeldeten Zeiten
+OK      Android: Auto-Notiz bekommt nur eine Vorwarnung (w), keinen Ablauf (e)
+OK      Android: Vorwarnung liegt 6 Stunden vor dem Löschen
+OK      Android: normale Notizen bleiben unverändert als Ablauf (e)
+OK      Auto-Notiz zeigt 'wird in ... gelöscht'
+OK      Vorwarnzeit steht standardmäßig auf 6 Stunden
+OK      Vorwarnzeit 1 Tag: Meldung liegt 24 Stunden vor dem Löschen
+OK      Vorwarnzeit wird gemerkt
+OK      Vorwarnzeit 1 Stunde wirkt
+OK      Ablauf '1 Stunde' dauert genau 3600000 ms
+OK      Ablauf '6 Stunden' dauert genau 21600000 ms
+OK      kurze Notiz zeigt Stunden oder Minuten
+OK      Geöffnete Auto-Notiz hat das Häkchen gesetzt
+OK      Häkchen entfernen: Notiz fragt wieder nur nach
+OK      Android: Ausschalten wirkt
+OK      Android: ohne Erlaubnis springt der Schalter zurück
+OK      Android: Hinweis bei fehlender Erlaubnis
+OK      Android: Status warnt, wenn Android Meldungen blockiert
+OK      Android: Test ohne Erlaubnis meldet das
+OK      Fingerabdruck: Knopf erscheint nicht ohne Einrichtung
+OK      Fingerabdruck: Bereich ist erst im Menü sichtbar
+OK      Fingerabdruck: Bereich ist sichtbar
+OK      Fingerabdruck: falsches Passwort erreicht die Hülle nicht
+OK      Fingerabdruck: eingerichtet, Eingabefeld weg
+OK      Fingerabdruck: Passwortfeld ist nach dem Einrichten leer
+OK      Fingerabdruck: Knopf auf dem Sperrbildschirm
+OK      Fingerabdruck: Knopf entsperrt
+OK      Fingerabdruck: nach Sperre fragt die App von selbst
+OK      Fingerabdruck: beim Start fragt die App von selbst
+OK      Passwortabfrage: Auswahl ist da und steht auf 4 Wochen
+OK      Passwortabfrage: nennt ein Datum
+OK      Passwortabfrage: fällig, also kein automatischer Fingerabdruck
+OK      Passwortabfrage: fällig, also kein Fingerabdruck-Knopf
+OK      Passwortabfrage: fällig, also steht ein Hinweis da
+OK      Passwortabfrage: eine Fingerabdruck-Antwort wird bei fälligem Passwort ignoriert
+OK      Passwortabfrage: das eingetippte Passwort startet die Frist neu
+OK      Passwortabfrage: danach geht der Fingerabdruck wieder
+OK      Passwortabfrage: der Fingerabdruck startet die Frist nicht neu
+OK      Passwortabfrage: nach 20 Tagen ist bei 4 Wochen noch nichts fällig
+OK      Passwortabfrage: der Fingerabdruck verlängert die Frist nicht
+OK      Passwortabfrage: Auswahl wird gemerkt
+OK      Passwortabfrage: jede Woche, 20 Tage her, also fällig
+OK      Passwortabfrage: 'Nie' ist auch nach 20 Tagen nicht fällig
+OK      Passwortabfrage: zurückgestellte Uhr gilt als fällig
+OK      Passwortabfrage: ohne Zeitpunkt (altes Update) wird nicht sofort gefragt
+OK      Fingerabdruck: falsches gemerktes Passwort schaltet ihn ab
+OK      Fingerabdruck: Passwort-Entsperren funktioniert weiter
+OK      Fingerabdruck: geänderte Fingerabdrücke werden gemeldet, kein Knopf
+OK      Fingerabdruck: Fehlercode steht klein unter den Knöpfen, nicht in der Meldung (nichts springt)
+OK      Fingerabdruck: Sperre nach Fehlversuchen mit Code
+OK      Fingerabdruck: geänderte Fingerabdrücke ohne Fehlercode
+OK      Fingerabdruck: ohne eingerichteten Fingerabdruck ein Hinweis
+OK      Fingerabdruck: nicht unterstützt, Bereich verborgen
+OK      Fingerabdruck: Tresor löschen schaltet ihn ab
+OK      Löschen: der Knopf öffnet nur den Dialog
+OK      Löschen: Bestätigungsknopf ist zunächst gesperrt
+OK      Löschen: wiederholtes Klicken und Warten löscht nichts
+OK      Löschen: falsches Wort lässt den Knopf gesperrt
+OK      Löschen: Enter mit falschem Wort löscht nichts
+OK      Löschen: Abbrechen schließt den Dialog, Tresor bleibt
+OK      Löschen: Dialog startet nach dem Abbrechen leer
+OK      Löschen: richtiges Wort schaltet den Knopf frei
+OK      Löschen: nach der Bestätigung ist der Tresor weg
+OK      Systemfarben hell: Hauptfarbe ist Akzent 1, Ton 600
+OK      Systemfarben hell: Hintergrund ist neutral 1, Ton 10
+OK      Systemfarben hell: Text ist neutral 1, Ton 900
+OK      Systemfarben hell: Seite nutzt den Hintergrund
+OK      Systemfarben hell: Kartenfläche liegt zwischen Hintergrund und Hauptfarbe
+OK      Systemfarben: Browserleiste (theme-color) passt
+OK      Systemfarben dunkel: Hauptfarbe ist Akzent 1, Ton 200
+OK      Systemfarben dunkel: Hintergrund ist neutral 1, Ton 900
+OK      Systemfarben dunkel: theme-color passt
+OK      Systemfarben: unvollständige Farbreihe wird ignoriert
+OK      Systemfarben: ungültiger Farbwert (CSS-Einschleusung) wird ignoriert
+OK      Systemfarben: ohne Farben bleibt das grüne Standard-Aussehen
+OK      Darstellung: Voreinstellung ist System
+OK      Darstellung: Auswahl im Menü sichtbar, 'System' markiert
+OK      Darstellung: Dunkel erzwingt dunkle Farben trotz hellem System
+OK      Darstellung: Dunkel ist markiert
+OK      Darstellung: Statusleiste bekommt Dunkel (2) mit Hintergrundfarbe
+OK      Darstellung: theme-color folgt
+OK      Darstellung: Wahl bleibt nach Neustart erhalten
+OK      Darstellung: Hell erzwingt helle Farben
+OK      Darstellung: Statusleiste bekommt Hell (1)
+OK      Darstellung: System entfernt die Erzwingung
+OK      Darstellung: System meldet Modus 0 an die Hülle
+OK      Darstellung: System + dunkles Handy = dunkel
+OK      Darstellung: Hell erzwingt helle Farben trotz dunklem System
+OK      Darstellung: Hell: Tabs und Karten lesbar (Text dunkel)
+OK      Darstellung + Systemfarben: Dunkel nutzt die dunkle Farbreihe
+OK      Darstellung + Systemfarben: Statusleiste nutzt Systemfarbe
+OK      Darstellung + Systemfarben: Hell nutzt die helle Farbreihe
+OK      Farben: mit Systemfarben ist die Auswahl sichtbar, Hintergrundbild markiert
+OK      Farben: Standard ist Hintergrundbild
+OK      Farben: Chiffre-Grün stellt die grünen Farben her
+OK      Farben: Grün markiert
+OK      Farben: Leisten bekommen das Grün (Modus 1)
+OK      Farben: Grün + Dunkel
+OK      Farben: Grün bleibt nach Neustart
+OK      Farben: zurück zum Hintergrundbild
+OK      Farben: ohne Systemfarben (Browser) nur Chiffre-Grün und Papier, kein 'Hintergrundbild'
+OK      Notizfarben: Auswahl mit 'keine' und 6 Farben im Schreiben-Reiter
+OK      Notizfarben: Standard ist 'keine Farbe'
+OK      Notizfarben: Rot ist markiert
+OK      Notizfarben: nach dem Speichern wieder 'keine Farbe'
+OK      Notizfarben: rote Karte trägt Farbe rot
+OK      Notizfarben: blaue Karte trägt Farbe blau
+OK      Notizfarben: Karte ohne Farbe hat kein Farbmerkmal
+OK      Notizfarben: farbige Karte hat anderen Hintergrund als neutrale
+OK      Notizfarben: Farbe bleibt nach Sperren und Entsperren (verschlüsselt gespeichert)
+OK      Notizfarben: geöffnete Notiz zeigt die Auswahl, 'keine' markiert
+OK      Notizfarben: die Seite färbt sich sofort, gespeichert wird erst mit Speichern
+OK      Notizfarben: nach Speichern ist die Karte grün
+OK      Notizfarben: 'keine Farbe' entfernt die Farbe
+OK      Notizfarben: im gespeicherten Tresor steht kein Farbname im Klartext
+OK      Notizfarben: dunkel: Karte hat den dunklen Violettton
+OK      Ansicht: Standard ist Liste, Karten untereinander
+OK      Ansicht: Auswahl Liste/Kacheln im Menü, Liste markiert
+OK      Ansicht: Kacheln markiert
+OK      Ansicht Kacheln: zwei Karten nebeneinander
+OK      Ansicht Kacheln: Karten sind so hoch wie ihr Inhalt (nicht gleich hoch)
+OK      Ansicht Kacheln: nächste Karte rutscht unter die kürzere Spalte (versetzt)
+OK      Ansicht Kacheln: Karten sind etwa gleich breit und passen in den Bildschirm
+OK      Ansicht Kacheln: geöffnete Notiz nutzt die volle Breite
+OK      Ansicht Kacheln: geöffnete Notiz zeigt Bearbeiten und Farbwahl
+OK      Ansicht: Kacheln bleiben nach Neustart
+OK      Ansicht: zurück zur Liste
+OK      Balken: 6 Stunden kürzer als 1 Woche, Woche kürzer als Monat, Monat kürzer als 3 Monate
+OK      Balken: 3 Monate fast voll, 6 Stunden deutlich kürzer
+OK      Anheften: Schalter im Schreiben-Reiter springt nach dem Speichern zurück
+OK      Anheften: angeheftete Notiz steht ganz oben, trotz spätem Ablauf
+OK      Anheften: Nadel-Symbol auf angehefteter Karte
+OK      Anheften: übrige Notizen bleiben nach Ablauf sortiert
+OK      Anheften: in geöffneter Notiz anheften, sie rückt nach oben
+OK      Anheften: zwei angeheftete, davon die früher ablaufende zuerst
+OK      Anheften: bleibt nach Sperren und Entsperren
+OK      Anheften: Tipp auf die Nadel löst das Anheften
+OK      Anheften: Tipp auf die Nadel öffnet die Notiz nicht
+OK      Anheften: auch in der Kachelansicht oben (erste Kachel)
+OK      Start: ohne Einstellung öffnet die App bei 'Schreiben'
+OK      Start: Auswahl im Menü, 'Schreiben' markiert
+OK      Start: 'Notizen' markiert
+OK      Start: nach dem Entsperren öffnet die App bei 'Notizen'
+OK      Start: auch nach manuellem Sperren wieder bei 'Notizen'
+OK      Start: zurück auf 'Schreiben'
+OK      Sperre: Auswahl im Menü, Standard ist 1 Minute
+OK      Sperre: Auswahl bietet Sofort, 1 und 5 Minuten
+OK      Sperre 5 Min: nach 200 s bleibt entsperrt
+OK      Sperre 5 Min: nach 301 s gesperrt
+OK      Sperre: Wahl bleibt nach Neustart (5 Min)
+OK      Sperre sofort: schon nach 1 s gesperrt
+OK      Sperre sofort: nach Dateiauswahl nicht gesperrt
+OK      Sperre sofort: die Ausnahme gilt nur einmal
+OK      Sperre: 'Sofort' nach Neustart gewählt und erklärt
+OK      Sperre 1 Min: nach 59 s bleibt entsperrt
+OK      Sperre (App): Standard 60 s wird beim Start an die Hülle gemeldet
+OK      Sperre (App): Änderung geht an die Hülle
+OK      Sperre (App): die Web-App sperrt nicht selbst, das macht die Hülle
+OK      Sicherung: neuer Tresor zeigt keinen Hinweis
+OK      Sicherung: Zählung beginnt beim ersten Start
+OK      Sicherung: nach 27 Tagen noch kein Hinweis
+OK      Sicherung: nach 29 Tagen erscheint der Hinweis
+OK      Sicherung: 'Erinnern in 3 Tagen' blendet aus
+OK      Sicherung: bleibt beim Neuzeichnen ausgeblendet
+OK      Sicherung: nach der Pause kommt der Hinweis wieder
+OK      Sicherung: 'Jetzt sichern' öffnet Menü und Sicherung
+OK      Sicherung: Menü zeigt 'Noch keine Sicherung'
+OK      Sicherung (App): Datei wird an die Hülle gegeben
+OK      Sicherung (App): ohne Rückmeldung der Hülle noch nicht als gesichert gezählt
+OK      Sicherung (App): Rückmeldung der Hülle zählt als gesichert
+OK      Sicherung: Menü zeigt das Datum der letzten Sicherung
+OK      Sicherung: nach 30 Tagen wieder Hinweis mit Alter
+OK      Sicherung: Einstellung 3 Monate blendet den Hinweis aus
+OK      Sicherung: 'Nie' zeigt nie einen Hinweis
+OK      Sicherung: 'Alle 2 Wochen' zeigt ihn wieder
+OK      Sicherung: ohne Notizen kein Hinweis
+OK      Fehlversuche: standardmäßig aus
+OK      Fehlversuche: Auswahl verlangt Bestätigung mit Warnung
+OK      Fehlversuche: Abbrechen lässt alles aus
+OK      Fehlversuche: nach Bestätigung an (5)
+OK      Fehlversuche: Meldung nennt die verbleibenden Versuche
+OK      Fehlversuche: Zähler übersteht den Neustart
+OK      Fehlversuche: richtiges Passwort setzt den Zähler zurück
+OK      Fehlversuche: letzte Warnung in der Einzahl
+OK      Fehlversuche: vor dem Limit ist der Tresor noch da
+OK      Fehlversuche: am Limit ist der Tresor gelöscht
+OK      Fehlversuche: Meldung erklärt das Löschen
+OK      Fehlversuche: Fingerabdruck der Hülle wird abgeschaltet
+OK      Fehlversuche: Zähler und Sicherungsdaten sind weg
+OK      Fehlversuche aus: Meldung wie bisher, kein Zähler
+OK      Suche: Feld sichtbar, sobald es Notizen gibt
+OK      Suche: leer zeigt alles (3 aktive, 1 abgelaufen)
+OK      Suche: findet ohne Rücksicht auf Groß-/Kleinschreibung
+OK      Suche: 'zahn' findet aktive und abgelaufene Notiz
+OK      Suche: Zähler 'aktiv' bleibt bei der Gesamtzahl
+OK      Suche: Löschen-Kreuz erscheint
+OK      Suche: ohne Treffer klare Meldung
+OK      Suche: Kreuz leert und zeigt wieder alles
+OK      Suche: Treffer lässt sich öffnen
+OK      Suche: Suchtext bleibt beim Öffnen stehen
+OK      Suche: nach Sperren ist der Suchtext weg und alles sichtbar
+OK      Suche: Suchtext wird nirgends gespeichert
+OK      Rückgängig: Notiz ist nach dem Löschen weg
+OK      Rückgängig: Hinweis mit Knopf erscheint
+OK      Rückgängig: Notiz ist wieder da
+OK      Rückgängig: Meldung 'Wiederhergestellt', Knopf weg
+OK      Rückgängig: wiederhergestellte Notiz überlebt Sperren und Entsperren
+OK      Rückgängig: Knopf ist vorhanden, solange der Hinweis steht
+OK      Rückgängig: Sperren verwirft die gemerkte Notiz
+OK      Rückgängig: nach Sperren ist die gelöschte Notiz endgültig weg
+OK      Rückgängig: eine neue Meldung ersetzt den Knopf
+OK      Erledigt: jede Notiz hat einen Haken
+OK      Erledigt: Haken sitzt rechts und ist gross genug
+OK      Erledigt: Haken hat Beschriftung für Screenreader
+OK      Erledigt: Notiz bleibt erhalten und rutscht ganz nach unten
+OK      Erledigt: Hinweis 'Erledigt' mit Rückgängig, Notiz nicht gelöscht
+OK      Erledigt: erledigte Notiz ist abgesetzt und Haken zeigt den Zustand
+OK      Erledigt: Zähler zählt nur offene Notizen
+OK      Erledigt: Rückgängig macht die Notiz wieder offen
+OK      Erledigt: mehrere erledigte Notizen stehen unten, offene oben
+OK      Erledigt: Zustand bleibt nach Sperren und Entsperren
+OK      Erledigt: erneuter Tipp auf den Haken macht die Notiz wieder offen
+OK      Erledigt: auch angeheftete Notizen rutschen ganz nach unten
+OK      Erledigt: geöffnete Notiz zeigt keinen Haken (kein Überlappen)
+OK      Erledigt: fällige Notiz hat Haken nicht, aber Knopf 'Erledigt'
+OK      Erledigt: Knopf in fälliger Notiz markiert sie als erledigt (nicht gelöscht)
+OK      Erledigt: erledigte Notiz meldet keine Erinnerung mehr
+OK      Erledigt: erledigte Notiz schickt keine Erinnerung an Android, offene schon
+OK      Schnellwahl: Chips unter dem Erinnerungsfeld
+OK      Schnellwahl: 'In 1 Stunde' setzt die Zeit etwa 1 Stunde voraus
+OK      Schnellwahl: gewählter Chip ist markiert
+OK      Schnellwahl: 'Morgen früh' ist morgen um 8 Uhr
+OK      Schnellwahl: 'Nächste Woche' ist der kommende Montag um 9 Uhr
+OK      Schnellwahl: eigene Zeit hebt die Markierung der Schnellwahl auf
+OK      Schnellwahl: Erinnerung wird mit der Notiz gespeichert
+OK      Schnellwahl: Feld und Markierung nach dem Speichern zurückgesetzt
+OK      Schnellwahl: auch beim Bearbeiten da
+OK      Schnellwahl: Bearbeiten setzt das Feld
+OK      Vereinfachen: Ablauf nach zeigt nur vier Knöpfe plus 'Mehr'
+OK      Vereinfachen: 'Mehr' zeigt alle Verfallszeiten, Knopf heißt dann 'Weniger'
+OK      Vereinfachen: gewählte seltene Zeit bleibt auch bei zugeklapptem 'Mehr' sichtbar und markiert
+OK      Vereinfachen: seltene Zeit wird auch nach Neustart gemerkt und angezeigt
+OK      Vereinfachen: Erinnerung zeigt nur die Schnellwahl, das Zeitfeld ist versteckt
+OK      Vereinfachen: Zeitfeld ist zu Beginn versteckt
+OK      Vereinfachen: Schnellwahl setzt die Zeit, das Feld bleibt versteckt
+OK      Vereinfachen: erneuter Tipp auf die gewählte Schnellwahl nimmt die Erinnerung wieder weg
+OK      Vereinfachen: 'Eigene Zeit' zeigt das Feld für Datum und Uhrzeit
+OK      Vereinfachen: nochmal 'Eigene Zeit' versteckt das Feld wieder
+OK      Vereinfachen: Bearbeiten-Bereich hat 'Weitere Optionen' zugeklappt
+OK      Vereinfachen: Zusammenfassung nennt Farbe und Anheften
+OK      Vereinfachen: Erinnerung, Ablauf, Farbe, Anheften und Auto-Löschen stecken gebündelt in den weiteren Optionen
+OK      Vereinfachen: darüber bleibt nur Titel und Text, 'Speichern' steht in der Kopfleiste
+OK      Vereinfachen: 'Weitere Optionen' sieht wie ein Knopf aus (Rahmen, abgerundet, mindestens 44px hoch)
+OK      Vereinfachen: Erinnerung ist nach dem Aufklappen sichtbar
+OK      Vereinfachen: bestehende eigene Erinnerungszeit zeigt das Feld mit dem Wert
+OK      Vereinfachen: Antippen klappt die weiteren Optionen auf
+OK      Sanfte Bewegung: beim Umsortieren laufen Animationen
+OK      Sanfte Bewegung: danach steht die bearbeitete Notiz ganz oben
+OK      Sanfte Bewegung: danach bleiben keine Verschiebungen oder Animationen zurück
+OK      Sanfte Bewegung: die Seite scrollt weich nach oben und endet ganz oben
+OK      Sanfte Bewegung: Bearbeiten klappt animiert auf
+OK      Sanfte Bewegung: 'Weitere Optionen' ist sofort offen und wird animiert
+OK      Sanfte Bewegung: nach dem Aufklappen ist die Karte höher
+OK      Sanfte Bewegung: zuklappen führt zur ursprünglichen Höhe zurück
+OK      Sanfte Bewegung: 'Mehr' im Bearbeiten-Bereich zeigt die Knöpfe nach der Animation
+OK      Sanfte Bewegung: in der Kachelansicht überlappt nach der Bewegung nichts
+OK      Sanfte Bewegung: 'Anhängen' wird sofort sichtbar und animiert
+OK      Sanfte Bewegung: 'Anhängen' ist danach wieder zu
+OK      Sanfte Bewegung: 'Weitere Optionen' auf der Schreiben-Seite schließt weich und öffnet sofort mit Animation
+OK      Abpinnen (list): die Karte blendet am neuen Platz ein, statt über die anderen zu fliegen
+OK      Abpinnen (list): danach steht sie ganz unten und nichts bleibt verschoben
+OK      Abpinnen (tiles): die Karte blendet am neuen Platz ein, statt über die anderen zu fliegen
+OK      Abpinnen (tiles): danach steht sie ganz unten und nichts bleibt verschoben
+OK      Kacheln: 'Weitere Optionen' aufklappen und währenddessen Größenwechsel: nichts überlappt, Platz reicht
+OK      Kacheln: schnelles Auf- und Zuklappen mehrerer Bereiche: danach überlappt nichts
+OK      Kacheln: Speichern mit Größenwechsel mitten in der Bewegung: nichts überlappt
+OK      Kacheln: Bearbeiten öffnen mit Größenwechsel mitten in der Bewegung: nichts überlappt
+OK      Erledigt-Kreis: offen ein leerer Ring (18px), keine Füllung, kein Haken
+OK      Erledigt-Kreis: abgehakt derselbe Ring mit Haken darin, nicht gefüllt
+OK      Erledigt-Kreis: rund, Antippfläche bleibt 44px
+OK      Checkliste: runde Kreise in gleicher Größe wie der Erledigt-Kreis, nie gefüllt
+OK      Checkliste: erledigter Punkt zeigt den Haken im Kreis
+OK      Sperre: Erledigt-Kreis wirkt bei gesperrter Notiz nicht
+OK      Sperre: stattdessen erscheint der Hinweis zum Entsperren
+OK      Sperre: eine gesperrte erledigte Notiz wird auch nicht wieder geöffnet
+OK      Sperre: Checklistenpunkte lassen sich in gesperrten Notizen weiter abhaken
+OK      Sperre: nach dem Entsperren geht Erledigen wieder
+OK      Sperre: ungesperrte Notizen lassen sich wie gewohnt erledigen
+OK      Links (list, ohne Ablauf): 'Link kopieren' hat Abstand zur Linie darüber
+OK      Links (list, mit Ablauf): 'Link kopieren' hat Abstand zur Linie darüber
+OK      Links (tiles, ohne Ablauf): 'Link kopieren' hat Abstand zur Linie darüber
+OK      Links (tiles, mit Ablauf): 'Link kopieren' hat Abstand zur Linie darüber
+OK      Sanfte Bewegung: bei reduzierter Bewegung läuft keine Animation
+OK      Sanfte Bewegung: bei reduzierter Bewegung öffnet 'Weitere Optionen' sofort
+OK      Vereinfachen: Schreiben zeigt Checkliste und 'Anhängen', die übrigen Anhänge sind zu
+OK      Vereinfachen: 'Anhängen' zeigt Zeichnen, Bild und Foto
+OK      Vereinfachen: nochmal tippen klappt wieder zu
+OK      Vereinfachen: Bearbeiten zeigt Speichern oben, Checkliste, Mehr und Löschen in den weiteren Optionen
+OK      Vereinfachen: Zeichnen, Bild, Foto und Kopieren sind zu Beginn versteckt
+OK      Vereinfachen: 'Mehr' zeigt Zeichnen, Bild, Foto und Kopieren
+OK      Vereinfachen: Aufklappen in der Kachelansicht lässt keine Karten überlappen
+OK      Sperre: geöffnete Notiz zeigt unten Stift und Mehr, keinen Sperr-Knopf mehr
+OK      Sperre: Stift öffnet den Editor, unten steht das Auge (Lesen)
+OK      Sperre: 'Notiz sperren' im Menü sperrt die Notiz, Schloss auf der Karte, Lesen bleibt offen
+OK      Sperre: Hinweis ändert sich, der Stift ist der Weg zurück
+OK      Sperre: Bearbeiten ist blockiert (kein Textfeld), Hinweis erscheint
+OK      Sperre: auch langes Drücken (Kontextmenü) öffnet keinen Bearbeiten-Bereich
+OK      Sperre: bleibt nach Sperren und Entsperren des Tresors erhalten
+OK      Sperre: Stift entsperrt, nimmt das Schloss weg und öffnet gleich den Editor
+OK      Sperre: nach dem Zurück hat die Karte kein Schloss mehr
+OK      Sperre: Haken (erledigt) wirkt bei gesperrter Notiz nicht, die Sperre bleibt
+OK      Pin: gesperrte Notiz lässt sich nicht per Pin lösen
+OK      Pin: nicht gesperrte Notiz wird gelöst
+OK      Pin: Lösen bietet 'Rückgängig' an
+OK      Pin: Rückgängig heftet die Notiz wieder an und holt sie nach oben
+OK      Pin: nach dem Entsperren lässt sich der Pin lösen
+OK      Links: erkannte Adressen ohne Satzzeichen am Ende, ohne Doppelte
+OK      Links: geschlossene Notiz zeigt keine Link-Knöpfe
+OK      Links: geöffnete Notiz hat einen Knopf 'Link kopieren'
+OK      Links: Knopf kopiert genau die Adresse
+OK      Links: Hinweis 'Kopiert'
+OK      Links: mehrere Adressen, je ein Knopf mit Adressnamen
+OK      Links: 'www.' wird mit https:// kopiert
+OK      Links: Notiz ohne Adresse hat keine Link-Knöpfe
+OK      Zurück zum Schreiben: Cursor steht im Schreibfeld
+OK      Zurück zum Schreiben: Cursor steht hinter dem begonnenen Text
+OK      Schnellstart: zuletzt gewählte Verfallszeit bleibt vorgewählt
+OK      Schnellstart: Cursor steht direkt im Schreibfeld
+OK      Schnellstart: 'Ohne Ablauf' wird ebenfalls gemerkt, Auto-Löschen bleibt versteckt
+OK      Schnellstart: 'Eigene Zeit' wird nicht gemerkt (bleibt bei der letzten festen Wahl)
+OK      Kopieren: Text liegt in der Zwischenablage
+OK      Kopieren: Hinweis nennt das Leeren
+OK      Kopieren: Zwischenablage wird nach der Frist geleert
+OK      Kopieren: Hat die Person inzwischen anderes kopiert, bleibt das erhalten
+OK      Kopieren (App): geht über die Hülle, nicht über den Browser
+OK      Kopieren (App): Hinweis nennt 30 Sekunden
+OK      Kopieren: Notiz bleibt dabei unverändert gespeichert
+OK      Sortierung: Standard 'Bearbeitet' (Anlegezeit), Angeheftete oben
+OK      Sortierung: Auswahl im Menü, 'Bearbeitet' markiert
+OK      Sortierung: Ablauf, Angeheftete oben
+OK      Zusammenfassung: Ansicht und Sortierung ausgeschrieben
+OK      Fokus: Zusammenfassung nur 'Fokus', 'Sortieren nach' ausgeblendet
+OK      Sortierung: nur zwei Möglichkeiten (Bearbeitet, Ablauf)
+OK      Bearbeitet: ohne Bearbeitung gilt die Anlegezeit, Angeheftete oben
+OK      Bearbeitet: Hinweis folgt der Wahl
+OK      Bearbeitet: bearbeitete Notiz rückt an die erste freie Stelle nach den Angehefteten
+OK      Bearbeitet: Zeitpunkt wird an der Notiz gemerkt
+OK      Bearbeitet: angeheftete Notizen sortieren untereinander nach Anlegezeit
+OK      Bearbeitet: bearbeitete angeheftete Notiz rückt nach oben
+OK      Bearbeitet: Zeitpunkt übersteht Speichern und Laden (cleanNotes)
+OK      Bearbeitet: Wahl bleibt nach Neustart
+OK      Sortierung: Wahl bleibt nach Neustart
+OK      Sortierung: alte Wahl 'Farbe' aus früheren Versionen fällt auf 'Bearbeitet' zurück
+OK      Sortierung: zurück auf 'Bearbeitet' (Standard) entfernt die Einstellung
+OK      Bearbeitet: Liste steht danach oben und die Notiz ist sofort sichtbar
+OK      Kacheln: Testnotiz steht vor dem Bearbeiten nicht an erster Stelle
+OK      Kacheln: bearbeitete Notiz steht in Reihe 1, Spalte 1
+OK      Kacheln: Ansicht steht danach oben, Notiz sichtbar
+OK      Kacheln: Ablauf verlängern zählt als Bearbeiten (Notiz rückt nach vorn)
+OK      Anheften: angeheftete Notiz steht ganz oben
+OK      Anheften: mehrere Angeheftete stehen vor den übrigen
+OK      Anheften: Lösen schickt die Notiz ganz nach unten, die zuletzt gelöste ans Ende
+OK      Anheften: erneutes Anheften und Lösen setzt die Notiz wieder ans Ende
+OK      Anheften: Bearbeiten holt eine abgepinnte Notiz wieder nach vorn
+OK      Speichern: Fokus bleibt beim Draufdrücken im Textfeld
+OK      Speichern: schon der erste Tipp speichert
+OK      Speichern: Bearbeiten-Bereich lässt sich weiter normal bedienen
+OK      Checkliste: Knopf setzt Kästchen vor jede Zeile
+OK      Checkliste: zweiter Druck nimmt sie wieder weg
+OK      Checkliste: Enter beginnt automatisch eine neue Zeile mit Kästchen
+OK      Checkliste: Enter auf leerer Zeile beendet die Liste
+OK      Checkliste: Karte zeigt drei Zeilen mit Kästchen
+OK      Checkliste: Tippen hakt ab (ohne die Notiz zu öffnen)
+OK      Checkliste: Haken bleibt nach Sperren und Entsperren
+OK      Checkliste: auch per Tastatur (Leertaste) lösbar
+OK      Checkliste: Bearbeiten zeigt den Rohtext mit Kästchen
+OK      Checkliste: Knopf im Editor wandelt zurück in Text
+OK      Checkliste: als normale Notiz gespeichert, keine Kästchen mehr
+OK      Checkliste: geschlossen höchstens 6 Zeilen und 'und 3 weitere'
+OK      Checkliste: geöffnet alle 9 Zeilen
+OK      Checkliste: Abgehaktes sammelt sich unten
+OK      Checkliste: Haken weg, Punkt kehrt an seinen alten Platz zurück (C vor D)
+OK      Checkliste: auch in anderer Reihenfolge (B vor C, samt Unterpunkt)
+OK      Checkliste: gemerkte Reihenfolge bleibt nach Sperren erhalten (verschlüsselt in der Notiz)
+OK      Checkliste: nach dem Entsperren kehrt A an den Anfang zurück
+OK      Checkliste: 'Alle Haken entfernen' stellt die Ursprungsform wieder her
+OK      Checkliste: 'Alle Haken entfernen' meldet sich mit Rückgängig
+OK      Checkliste: 'Alle abhaken' hakt alles ab, Reihenfolge bleibt
+OK      Checkliste: 'Alle abhaken' meldet sich mit Rückgängig
+OK      Checkliste: danach 'Alle Haken entfernen' ergibt wieder die Ursprungsform
+OK      Checkliste: teils abgehakt bietet beides an (Alle abhaken und Alle Haken entfernen)
+OK      Gemischt: Vorschau zeigt Text und Liste, Rest als 'weitere'
+OK      Gemischt: Text und Liste in einer Notiz, Liste mit Kästchen
+OK      Gemischt: Abhaken in der gemischten Notiz, Text bleibt stehen
+OK      Gemischt: Checklisten-Knopf wandelt nur den Absatz am Cursor um
+OK      Gemischt: auf einer leeren Zeile beginnt der Knopf einen neuen Punkt
+OK      Gemischt: mit Auswahl nur die markierten Zeilen
+OK      Etiketten: #Stichwörter erscheinen als Auswahl (ohne Doppelte, klein geschrieben)
+OK      Etiketten: '#' mitten im Wort ist kein Etikett
+OK      Etiketten: Tippen filtert (2 Notizen)
+OK      Etiketten: zusammen mit der Suche
+OK      Etiketten: 'Alle' ist beim Filtern nicht mehr aktiv
+OK      Etiketten: 'Alle' zeigt wieder alle Notizen
+OK      Etiketten: zweites Tippen hebt den Filter auf
+OK      Etiketten: Filter wird beim Sperren vergessen
+OK      Etiketten: Auswahl wird nirgends gespeichert
+OK      Etiketten: ohne passende Notizen verschwindet die Auswahl samt Filter
+OK      Checkliste: Tipp auf den Text hakt NICHT ab
+OK      Checkliste: Tipp auf den Text öffnet die Notiz nur zum Lesen
+OK      Checkliste: langes Drücken öffnet die Notiz zum Bearbeiten
+FEHLER  Checkliste: in das Feld lässt sich tippen, nichts wird abgehakt  [[ ] Nägel
+[ ] Schrauben
+[ ] [ ] Hammer
+[ ] Dübel]
+OK      Checkliste: Änderung gespeichert (4 Kästchen)
+FEHLER  Checkliste: Tipp auf das Kästchen hakt ab, ohne zu öffnen
+OK      Checkliste: auch bei geöffneter Notiz hakt das Kästchen ab
+OK      Checkliste: Kästchen hat eine ordentliche Tippfläche (mind. 20 px)
+OK      Abhaken springt nicht (list, geschlossen): Notiz bleibt an derselben Stelle
+OK      Abhaken (list, geschlossen): Haken ist gesetzt
+OK      Abhaken springt nicht (list, geöffnet): Notiz bleibt an derselben Stelle
+OK      Abhaken (list, geöffnet): Haken ist gesetzt
+OK      Abhaken springt nicht (tiles, geschlossen): Notiz bleibt an derselben Stelle
+OK      Abhaken (tiles, geschlossen): Haken ist gesetzt
+OK      Abhaken springt nicht (tiles, geöffnet): Notiz bleibt an derselben Stelle
+OK      Abhaken (tiles, geöffnet): Haken ist gesetzt
+OK      Abhaken ohne Neuaufbau wird trotzdem gespeichert
+OK      Abhaken bei geöffneter Notiz aktualisiert auch den Bearbeitungstext
+OK      Titel: steht als Überschrift über dem Text (Platz von 'Neue Notiz'), ohne Pflicht, mit Stift-Symbol
+OK      Titel: Speichern ist ohne Eingabe gesperrt
+OK      Titel: schon ein Titel allein schaltet Speichern frei
+OK      Titel: Enter im Titelfeld springt in den Text
+OK      Titel: Felder sind nach dem Speichern leer
+OK      Titel: Karte zeigt Titel (fett, ohne Raute) und zwei Kästchen
+OK      Titel: Abhaken lässt den Titel unberührt
+OK      Titel: bleibt nach Sperren und Entsperren samt Haken
+OK      Titel: im Editor eigenes Titelfeld, Text darunter ohne '# '
+OK      Titel: im Editor änderbar
+OK      Titel: im Editor leeren entfernt ihn, Kästchen bleiben
+OK      Titel: auch in normaler Notiz, Text darunter bleibt
+OK      Titel: Notiz nur mit Titel wird angelegt
+OK      Titel: '#Etikett' im Text ist keine Überschrift
+OK      Titel: Etiketten funktionieren weiter, Titel zählt nicht als Etikett
+OK      Titel: Suche findet den Titel
+OK      Titel: Kopieren nimmt den Titel mit (ohne Raute)
+OK      Ohne Ablauf: eigene Auswahl neben den Zeiten
+OK      Ohne Ablauf: automatisches Löschen sichtbar bei normaler Zeit
+OK      Ohne Ablauf: Löschen-nach-Ablauf wird ausgeblendet
+OK      Ohne Ablauf: Notiz steht unter den aktiven ganz am Ende
+OK      Ohne Ablauf: Karte zeigt 'Ohne Ablauf' ohne Datum und ohne Balken
+OK      Ohne Ablauf: nicht in den Erinnerungen an Android
+OK      Ohne Ablauf: auch in 100 Jahren nicht abgelaufen
+OK      Ohne Ablauf: befristete Notiz läuft dann ab
+OK      Ohne Ablauf: bleibt nach Sperren und Entsperren
+OK      Lesen: kurzes Tippen öffnet nur zum Lesen (kein Eingabefeld)
+OK      Lesen: keine Hinweiszeile, kein Kopieren-Knopf (Stift und Menü reichen)
+OK      Lesen: keine Bearbeiten-/Löschen-Knöpfe in der Leseansicht
+OK      Lesen: Text nicht abgeschnitten
+OK      Lesen: ein Tipp auf den Text der offenen Notiz schließt sie nicht (Vollseite)
+OK      Lesen: der Zurück-Pfeil schließt wieder
+OK      Lesen: zu kurzes Halten (250 ms) zählt als Tippen, nicht als Bearbeiten
+OK      Bearbeiten: langes Drücken (750 ms) in der Leseansicht öffnet den Editor
+OK      Bearbeiten: Loslassen nach langem Drücken schließt den Editor nicht wieder
+OK      Bearbeiten: Zurück-Pfeil schließt die geöffnete Notiz
+OK      Bearbeiten: Wischen/Scrollen während des Haltens bricht das lange Drücken ab
+OK      Bearbeiten: Kontextmenü-Geste (Rechtsklick/Menütaste) öffnet ebenfalls den Editor
+OK      Bearbeiten: Umschalt+Eingabe per Tastatur öffnet den Editor
+OK      Lesen: es ist immer nur eine Notiz offen
+OK      Ohne Ablauf: im Editor kein Automatisch-löschen, Chip 'Ohne Ablauf' gedrückt
+OK      Ohne Ablauf: Frist nachträglich setzbar
+OK      Ohne Ablauf: bestehende Notiz nachträglich dauerhaft machen
+OK      Ohne Ablauf: gespeichert als gewöhnliche Zahl (Sicherung kompatibel)
+OK      Ohne Ablauf: Wechsel zurück blendet Automatisch-löschen wieder ein
+OK      Ohne Ablauf: englische Beschriftung
+OK      Ohne Ablauf: englische Karte
+OK      Vollseite: list Karte 2 füllt die ganze Seite
+OK      Springen: list Karte 2 lässt beim Öffnen einen Platzhalter an ihrer Stelle
+OK      Springen: list Karte 2 bleibt beim Schließen an ihrer Stelle
+OK      Vollseite: list Karte 7 füllt die ganze Seite
+OK      Springen: list Karte 7 lässt beim Öffnen einen Platzhalter an ihrer Stelle
+OK      Springen: list Karte 7 bleibt beim Schließen an ihrer Stelle
+OK      Vollseite: list Karte 11 füllt die ganze Seite
+OK      Springen: list Karte 11 lässt beim Öffnen einen Platzhalter an ihrer Stelle
+OK      Springen: list Karte 11 bleibt beim Schließen an ihrer Stelle
+OK      Vollseite: tiles Karte 2 füllt die ganze Seite
+OK      Springen: tiles Karte 2 lässt beim Öffnen einen Platzhalter an ihrer Stelle
+OK      Springen: tiles Karte 2 bleibt beim Schließen an ihrer Stelle
+OK      Vollseite: tiles Karte 7 füllt die ganze Seite
+OK      Springen: tiles Karte 7 lässt beim Öffnen einen Platzhalter an ihrer Stelle
+OK      Springen: tiles Karte 7 bleibt beim Schließen an ihrer Stelle
+OK      Vollseite: tiles Karte 11 füllt die ganze Seite
+OK      Springen: tiles Karte 11 lässt beim Öffnen einen Platzhalter an ihrer Stelle
+OK      Springen: tiles Karte 11 bleibt beim Schließen an ihrer Stelle
+OK      Einstellungen: Bereiche sind beim Öffnen zugeklappt
+OK      Einstellungen: alle Bereiche haben eine Überschrift zum Antippen
+OK      Einstellungen: Inhalt ist zugeklappt unsichtbar
+OK      Einstellungen: Sicherheit zeigt zunächst nur die Gruppen mit Statuszeile (Erweitert)
+OK      Einstellungen: Antippen klappt Sicherheit auf, andere bleiben zu
+OK      Einstellungen: Darstellung lässt sich zusätzlich aufklappen
+OK      Einstellungen: erneutes Antippen klappt zu
+OK      Einstellungen: Bedienelemente im aufgeklappten Bereich funktionieren
+OK      Einstellungen: Zustand bleibt beim erneuten Öffnen erhalten
+OK      Über: letzter Punkt in den Einstellungen
+OK      Über: zugeklappt, Inhalt unsichtbar
+OK      Über: Name und Adresse stehen da
+OK      Tippen: kein farbiges Aufblitzen (Tap-Highlight aus)
+OK      Über: Logo und Name oben im Bereich
+OK      Über: Versionsnummer entspricht dem Build
+OK      Über: Quellcode-Adresse steht da
+OK      Über: Website chiffre.me steht da (nur kopieren, kein Link)
+OK      Über: kein Link, der aus der App hinausführt
+OK      Über: Kopieren legt Adresse und Link in die Zwischenablage
+OK      Über: englisch
+OK      Über: englische Texte
+OK      Zeichnen: Knopf neben Checkliste
+OK      Zeichnen: Zeichenblatt öffnet sich mit Werkzeugen
+OK      Zeichnen: Fläche im Seitenverhältnis 5:6 und vollständig im Bild
+OK      Zeichnen: Rückgängig und Alles löschen sind leer gesperrt
+OK      Zeichnen: Strich per Maus/Finger wird aufgenommen
+OK      Zeichnen: Farbe und Stärke werden pro Strich gemerkt
+OK      Zeichnen: einfacher Tipp macht einen Punkt
+OK      Zeichnen: Rückgängig nimmt den letzten Strich zurück
+OK      Zeichnen: Radierer entfernt nur das berührte Stück, der Strich wird geteilt
+OK      Zeichnen: die Enden des geteilten Strichs bleiben erhalten
+OK      Zeichnen: Radieren lässt sich rückgängig machen
+OK      Zeichnen: schnelles Wischen radiert lückenlos entlang der Strecke
+OK      Zeichnen: Farbwahl schaltet den Radierer aus
+OK      Zeichnen: Alles löschen leert die Fläche (und lässt sich zurücknehmen)
+OK      Zeichnen: Abbrechen mit Änderungen fragt erst nach
+OK      Zeichnen: zweites Tippen verwirft
+OK      Zeichnen: neues Blatt startet leer
+OK      Zeichnen: Vorschau in der neuen Notiz, Speichern ohne Text möglich
+OK      Zeichnen: Bearbeiten öffnet die vorhandene Zeichnung
+OK      Zeichnen: nach dem Speichern ist alles zurückgesetzt
+OK      Zeichnen: Karte zeigt die Zeichnung auch ohne Text
+OK      Zeichnen: Tinte folgt dem Design (currentColor)
+OK      Zeichnen: gespeichert als ganze Zahlen im Bereich
+OK      Zeichnen: bleibt nach Sperren und Entsperren
+OK      Zeichnen: auch in der Kachelansicht sichtbar und begrenzt
+OK      Zeichnen: im Editor Knopf 'Zeichnung bearbeiten' und Entfernen
+OK      Zeichnen: Editor öffnet die gespeicherte Zeichnung
+OK      Zeichnen: Änderung wird gespeichert
+OK      Zeichnen: Notiz ohne Text und ohne Zeichnung wird abgelehnt
+OK      Zeichnen: kaputte Daten werden beim Laden bereinigt
+OK      Zeichnen: übersteht Verschlüsselung und Wiederherstellung (Sicherung)
+OK      Zeichnen: Löschen und Rückgängig behalten die Zeichnung
+OK      Zeichnen: Sperren schließt das Blatt und verwirft Ungespeichertes
+OK      Zeichnen: englische Beschriftungen
+OK      Filterleiste: Schlagwörter stehen in einer Zeile und lassen sich seitlich wischen
+OK      Filterleiste: blendet beim Hinunterscrollen aus
+OK      Filterleiste: kommt beim Hinaufscrollen wieder
+OK      Filterleiste: liegt oben fest (sticky)
+OK      Filterleiste: Ein-/Ausblenden verschiebt die Notizen nicht
+OK      Filterleiste: ganz oben ist sie immer da
+OK      Filterleiste: mit aktivem Schlagwort-Filter bleibt sie sichtbar
+OK      Filterleiste: mit Suchtext bleibt sie sichtbar
+OK      Filterleiste: beim Seitenwechsel wird sie zurückgesetzt
+OK      Auge: jedes Passwortfeld hat einen Knopf
+OK      Auge: Feld ist zuerst verdeckt, Knopf hat Beschriftung
+OK      Auge: Tippen zeigt das Passwort im Klartext
+OK      Auge: das zweite Feld bleibt davon unberührt
+OK      Auge: erneutes Tippen verdeckt wieder
+OK      Auge: nach dem Sperren sind alle Felder wieder verdeckt
+OK      Auge: Knopf liegt im Feld und ist mindestens 40 px groß
+OK      Schreiben: 'Weitere Optionen' ist zuerst eingeklappt
+OK      Schreiben: Zusammenfassung nennt zunächst, was darin steckt
+OK      Schreiben: Speichern-Knopf ist ohne Scrollen sichtbar und liegt über der unteren Leiste
+OK      Schreiben: alle sieben Farbpunkte stehen in einer Zeile
+OK      Schreiben: letzter Farbpunkt liegt im sichtbaren Bereich
+OK      Schreiben: Zusammenfassung nennt die Farbe
+OK      Schreiben: Zusammenfassung nennt 'Angeheftet'
+OK      Schreiben: Zusammenfassung nennt automatisches Löschen
+OK      Schreiben: 'Ohne Ablauf' blendet das automatische Löschen aus der Zusammenfassung aus
+OK      Schreiben: eingeklappt bleibt die Zusammenfassung stehen
+OK      Schreiben: nach dem Speichern zeigt die Zusammenfassung wieder den Hinweis
+OK      Schreiben: die Notiz wurde mit den versteckten Optionen gespeichert
+OK      Schriftgröße: Auswahl da, Normal markiert
+OK      Schriftgröße: 'Sehr groß' macht den Notiztext größer
+OK      Schriftgröße: kein seitliches Scrollen bei 'Sehr groß'
+OK      Schriftgröße: Wahl wird gespeichert
+OK      Schriftgröße: bleibt nach Neustart
+OK      Schriftgröße: 'Klein' macht den Text kleiner
+OK      Schriftgröße: 'Normal' setzt zurück und löscht die Einstellung
+OK      Einblenden: App-Ansicht bekommt die Einblend-Klasse
+OK      Leer-Zustand: Titel, Hinweis und Knopf sind da
+OK      Leer-Zustand: Logo und Name über dem Titel
+OK      Leer-Zustand: kein veralteter Hinweis 'oben'
+OK      Leer-Zustand: Knopf öffnet die Schreiben-Seite
+OK      Schlagwörter: Notizenseite scrollt nicht seitlich
+OK      Schlagwörter: Reihe scrollt in sich, Karten bleiben im Bild
+OK      Erinnerung: Feld 'Erinnern am' sitzt sichtbar direkt unter 'Ablauf nach', nicht in den weiteren Optionen (Schnellwahl sichtbar, Zeitfeld erst nach 'Eigene Zeit')
+OK      Erinnerung: Hinweis erscheint erst, wenn eine Zeit gesetzt ist
+OK      Erinnerung: Hinweis nennt die Benachrichtigung ohne Inhalt
+OK      Erinnerung: Zeitpunkt in der Vergangenheit wird abgelehnt
+OK      Erinnerung: Zusammenfassung der weiteren Optionen bleibt davon unberührt
+OK      Erinnerung: gespeichert, Ablauf liegt mindestens einen Tag nach der Erinnerung
+OK      Erinnerung: Feld ist nach dem Speichern leer
+OK      Erinnerung: künftige Erinnerung zeigt Glocke mit Zeit, noch nicht oben
+OK      Erinnerung: Android bekommt die Zeit mit Art 'r', ohne Text
+OK      Erinnerung: fällige Notiz steht ganz oben in eigenem Abschnitt
+OK      Erinnerung: Notiz steht nicht doppelt in den anderen Listen
+OK      Erinnerung: Tab-Hinweis zählt die fällige Erinnerung
+OK      Erinnerung: '+1 Std.' verschiebt die Erinnerung und räumt den Abschnitt
+OK      Erinnerung: fällige Karte zeigt nur Erledigt, +1 Std. und +1 Tag (eine Zeile)
+OK      Erinnerung: Erinnerung beenden (dismissRemind) nimmt die Notiz aus dem Abschnitt, Notiz bleibt
+OK      Erinnerung: erledigte Erinnerung geht nicht mehr an Android
+OK      Erinnerung: Feld im Bearbeiten-Bereich zeigt die Zeit
+OK      Erinnerung: neue Zeit im Bearbeiten setzt 'erledigt' zurück
+OK      Erinnerung: Vergangenheit im Bearbeiten wird abgelehnt
+OK      Erinnerung: leeres Feld entfernt die Erinnerung
+OK      Erinnerung: Verlängern setzt den Ablauf nie vor die Erinnerung
+OK      Erinnerung: Sicherungs-Reinigung behält Erinnerung und erledigt
+OK      Erinnerung: nach dem Entsperren bleibt es beim eingestellten 'Schreiben', die Zahl am Reiter zeigt die fällige an
+OK      Erinnerung: in den Notizen steht die fällige oben
+OK      Erinnerung: im Browser steht ein ehrlicher Hinweis (keine Meldung)
+OK      Lesbarkeit (light): Text auf allen Notizfarben hat Kontrast von mindestens 4,5
+OK      Lesbarkeit (dark): Text auf allen Notizfarben hat Kontrast von mindestens 4,5
+OK      Aufräumen: 'Aussehen' enthält Design, Schriftgröße und Sprache
+OK      Aufräumen: 'Notizenliste' enthält Ansicht, Sortierung und Start
+OK      Aufräumen: 'Ans Sichern erinnern' liegt im Bereich Sicherung
+OK      Aufräumen: im Browser erklärt ein Hinweis, dass Meldungen nur die App kann
+OK      Aufräumen: Sicherungs-Erinnerung speichert weiterhin
+OK      Aufräumen: Schreiben-Seite hat die Anhang-Knöpfe (Checkliste, Anhängen, dahinter Zeichnen, Bild, Foto)
+OK      Aufräumen: Stichwort-Hinweis steht im Textfeld, nicht mehr als Dauertext
+OK      Aufräumen: in der App sind Meldungs-Einstellungen und Sicherungs-Erinnerung sichtbar
+OK      Aufräumen 2: 'Erweitert', 'Passwort ändern' und der Import sind zunächst eingeklappt
+OK      Aufräumen 2: 'Tresor nach Fehlversuchen löschen' liegt unter 'Erweitert', ganz unten
+OK      Aufräumen 2: 'Erweitert' lässt sich aufklappen und zeigt die Einstellung
+OK      Aufräumen 2: eingeschaltetes Löschen steht auch im zugeklappten Titel
+OK      Aufräumen 2: 'Passwort ändern' lässt sich aufklappen
+OK      Aufräumen 2: Import lässt sich aufklappen, Sichern bleibt direkt sichtbar
+OK      Passwortstärke: Anzeige beim Einrichten sichtbar, mit Tipp zu Passphrasen
+OK      Passwortstärke: leer zeigt nichts an
+OK      Passwortstärke: unter 12 Zeichen ist 'zu kurz'
+OK      Passwortstärke: häufiges Muster ist 'schwach'
+OK      Passwortstärke: lauter gleiche Zeichen sind 'schwach'
+OK      Passwortstärke: kurzes Muster mit Jahreszahl ist höchstens 'mittel'
+OK      Passwortstärke: Passphrase aus vier Wörtern ist 'stark'
+OK      Passwortstärke: zufällige 14 Zeichen mit Sonderzeichen sind 'stark'
+OK      Passwortstärke: 11 Zeichen werden abgelehnt
+OK      Passwortstärke: genau 12 Zeichen reichen (auch schwache werden nicht verboten)
+OK      Passwortstärke: beim Entsperren keine Anzeige
+OK      Passwortstärke: alter Tresor mit 8-Zeichen-Passwort lässt sich weiter entsperren
+OK      Passwort ändern: eigener Bereich in den Einstellungen
+OK      Einstellungen: Fingerabdruck und Passwort ändern liegen unter 'Sicherheit'
+OK      Passwort ändern: ohne aktuelles Passwort geht es nicht
+OK      Passwort ändern: zu kurzes neues Passwort wird abgelehnt
+OK      Passwort ändern: Wiederholung muss stimmen
+OK      Passwort ändern: neues gleich altem wird abgelehnt
+OK      Passwort ändern: falsches aktuelles Passwort wird abgelehnt
+OK      Passwort ändern: nach allen Fehlern ist der Tresor unverändert
+OK      Passwort ändern: Stärkeanzeige im Formular
+OK      Passwort ändern: Erfolgsmeldung mit Hinweis auf alte Sicherungen
+OK      Passwort ändern: Felder werden geleert
+OK      Passwort ändern: neuer Salt und anderer Tresorinhalt
+OK      Passwort ändern: Tresor öffnet nur noch mit dem neuen Passwort
+OK      Passwort ändern: Bilder haben neue Kennungen, die alten sind entfernt
+OK      Passwort ändern: alle Notizen noch da
+OK      Passwort ändern: Bilder werden direkt danach angezeigt
+OK      Passwort ändern: nach Neustart funktioniert das alte Passwort nicht mehr
+OK      Passwort ändern: nach Neustart gehen Notizen und Bilder mit dem neuen Passwort auf
+OK      Passwort ändern: neue Sicherung öffnet nur mit dem neuen Passwort
+OK      Passwort ändern: scheitert das Speichern, gibt es eine Fehlermeldung
+OK      Passwort ändern: scheitert das Speichern, bleibt das alte Passwort gültig
+OK      Passwort ändern: nach dem Fehler läuft die App normal weiter (Speichern mit altem Schlüssel)
+OK      Passwort ändern: Sperren mitten in der Änderung bricht ab
+OK      Passwort ändern: danach ist der Tresor unverändert, gesperrt und mit dem alten Passwort lesbar
+OK      Passwort ändern: Fingerabdruck wird ausgeschaltet und der Hinweis dazu erscheint
+OK      Bilder: Knöpfe 'Bild' und 'Foto' neben Zeichnen
+OK      Bilder: Auswahl zeigt Vorschauen, Speichern ohne Text möglich
+OK      Bilder: Kreuz entfernt ein Bild vor dem Speichern
+OK      Bilder: 'Foto' nimmt ebenfalls auf
+OK      Bilder: unlesbare Datei wird abgelehnt
+OK      Bilder: nach dem Speichern ist die Auswahl leer
+OK      Bilder: Karte zeigt zwei geladene Vorschaubilder
+OK      Bilder: Notiz merkt sich nur Kennungen, Bilder liegen im Speicher
+OK      Bilder: im Speicher verschlüsselt (kein JPEG-Anfang), Vorschau deutlich kleiner
+OK      Bilder: der Tresor selbst bleibt klein und ohne Bilddaten (eine 16-KiB-Stufe)
+OK      Bilder: bleiben nach Sperren und Entsperren
+OK      Bilder: im Editor Vorschauen mit Kreuz und die Knöpfe Bild/Foto
+OK      Bilder: Vollbild zeigt '1 / 2', Bild höchstens 1280 Pixel breit
+OK      Bilder: Pfeil blättert weiter
+OK      Bilder: Antippen vergrößert nicht (nur zwei Finger)
+OK      Bilder: Schließen geht
+OK      Bilder: im Editor ergänzen
+OK      Bilder: im Editor entfernen
+OK      Bilder: Änderung gespeichert (2 Bilder, eins neu, eins entfernt)
+OK      Bilder: Aufräumen entfernt das nicht mehr benutzte Bild
+OK      Bilder: Notiz mit Bildern bleibt durchsuchbar
+OK      Bilder: fehlendes Bild zeigt Platzhalter statt Fehler
+OK      Bilder: Notiz nur mit Bild ohne Text
+OK      Bilder: Sicherungsdatei enthält die Bilder verschlüsselt
+OK      Bilder: Sicherung bleibt handlich (unter 1 MB für zwei Bilder)
+OK      Bilder: 'Text kopieren' sagt, dass Bilder nur in der Datei sind, und enthält keine
+OK      Bilder: Wiederherstellen bringt Notiz samt Bildern zurück
+OK      Bilder: Bilddaten landen nicht im gespeicherten Tresor
+OK      Bilder: Hinzufügen aus Sicherung übernimmt Bilder und verschlüsselt neu
+OK      Bilder: Löschen und Rückgängig behalten die Bilder
+OK      Bilder: endgültig gelöschte Notiz räumt ihre Bilder auf
+OK      Bilder: Sperren verwirft die entschlüsselten Bilder im Arbeitsspeicher
+OK      Bilder: höchstens 20 pro Notiz
+OK      Bilder: Tresor löschen leert auch den Bildspeicher
+OK      Bilder: englische Beschriftungen
+OK      Speichern: springt danach zu den Notizen
+OK      Speichern: neue Notiz ist dort zu sehen, Meldung erscheint
+OK      Speichern: Schreibfeld ist beim Zurückkehren leer
+OK      Speichern: bei einem Fehler bleibt man beim Schreiben
+OK      Bald: eigener Bereich 'Läuft bald ab' oben, nur Notizen der nächsten 24 Stunden
+OK      Bald: nach Ablauf sortiert, früheste zuerst
+OK      Bald: Bereich steht über 'Aktiv' und unter 'Abgelaufen'
+OK      Bald: übrige Notizen bleiben unten (angeheftet zuerst), nichts doppelt
+OK      Bald: Karten sind deutlich markiert (Rahmen, Ausrufezeichen, fett)
+OK      Bald: Zähler zählt weiterhin alle aktiven Notizen
+OK      Bald: Suche wirkt auch hier, leerer Bereich verschwindet
+OK      Bald: ohne Treffer dort ist der Bereich weg
+OK      Bald: auch in der Kachelansicht
+OK      Bald: sind alle Notizen bald fällig, fehlt kein leerer 'Aktiv'-Block
+OK      Bald: Sperren leert den Bereich
+OK      Bald: die App öffnet wie eingestellt, ein Hinweis meldet die bald gelöschte Notiz
+OK      Bald: 'Ansehen' führt zu den Notizen, dort steht sie unter 'Läuft bald ab'
+OK      Bald: ohne automatisches Löschen kein Hinweis, Start beim Schreiben
+OK      Antippen (list, reduce): getippte Notiz öffnet
+OK      Antippen (list, reduce): Notiz füllt die ganze Seite
+OK      Antippen (list, reduce): Liste springt nicht, weder beim Öffnen noch beim Schließen (max. 0px)
+OK      Antippen (list, no-preference): getippte Notiz öffnet
+OK      Antippen (list, no-preference): Notiz füllt die ganze Seite
+OK      Antippen (list, no-preference): Liste springt nicht, weder beim Öffnen noch beim Schließen (max. 0px)
+OK      Antippen (tiles, reduce): getippte Notiz öffnet
+OK      Antippen (tiles, reduce): Notiz füllt die ganze Seite
+OK      Antippen (tiles, reduce): Liste springt nicht, weder beim Öffnen noch beim Schließen (max. 0px)
+OK      Antippen (tiles, no-preference): getippte Notiz öffnet
+OK      Antippen (tiles, no-preference): Notiz füllt die ganze Seite
+OK      Antippen (tiles, no-preference): Liste springt nicht, weder beim Öffnen noch beim Schließen (max. 0px)
+OK      Vollseite: Kopfleiste mit Zurück, Erinnerung, Anheften; untere Leiste mit Stift und Mehr
+OK      Vollseite: die offene Notiz meldet sich als Dialog
+OK      Vollseite: die Liste dahinter ist nicht scrollbar sichtbar (Reiter und Kopf verdeckt)
+OK      Vollseite: 'Bearbeiten' in der Kopfleiste öffnet den Editor
+OK      Vollseite: im Editor steht der Text nicht doppelt
+OK      Vollseite: Zurück mit geändertem Text speichert und schließt (Autospeichern)
+OK      Vollseite: Zurück ohne Änderung schließt, ohne zu speichern (Bearbeitet-Zeit bleibt)
+OK      Vollseite: bei Änderungen steht 'Änderungen verwerfen' als erster Menüpunkt
+OK      Vollseite: Verwerfen schließt und lässt den Text unberührt
+OK      Vollseite: leerer Text wird nicht gespeichert, die Seite bleibt offen
+OK      Vollseite: Escape schließt
+OK      Vollseite: Android-Zurück schließt die Notiz und meldet 'behandelt'
+OK      Vollseite: Android-Zurück ohne offene Notiz reicht weiter an Android
+OK      Aktionsliste: Glocke öffnet die Erinnerungsauswahl von unten
+OK      Aktionsliste: Erinnerung wird sofort gesetzt, das Fenster bleibt für die Wiederholung offen (Erweitert), Notiz bleibt offen
+OK      Aktionsliste: Glocke zeigt 'gesetzt' an
+OK      Aktionsliste: 'Keine Erinnerung' nimmt sie wieder weg
+OK      Kopfleiste: Anheften-Symbol heftet sofort an
+OK      Kopfleiste: erneutes Tippen löst es wieder
+OK      Aktionsliste (Lesen): Einträge
+OK      Aktionsliste: Escape schließt zuerst die Liste, nicht die Notiz
+OK      Aktionsliste: Android-Zurück schließt zuerst die Liste
+OK      Aktionsliste: Tipp daneben schließt sie
+OK      Aktionsliste: Farbe ändern wirkt sofort
+OK      Aktionsliste: Ablauf ändern setzt ab jetzt neu
+OK      Aktionsliste: 'Notiz sperren' sperrt die Notiz
+OK      Aktionsliste: gesperrte Notiz nimmt keine Erinnerung an
+OK      Aktionsliste: abgelehnte Zeit steht im Fenster nicht als gesetzt
+OK      Aktionsliste: Löschen verlangt zweiten Tipp, bei gesperrter Notiz bleibt sie
+OK      Aktionsliste: erster Tipp auf Löschen fragt nur nach
+OK      Aktionsliste: zweiter Tipp löscht und schließt alles
+OK      Aktionsliste (Bearbeiten): Einträge
+OK      Aktionsliste (Bearbeiten): Checkliste wandelt den Text um, Editor bleibt offen
+OK      Kopfleiste (Bearbeiten): Glocke öffnet die Erinnerungsauswahl
+OK      Kopfleiste (Bearbeiten): Auswahl landet im Editor, gespeichert wird erst beim Speichern
+OK      Kopfleiste (Bearbeiten): Anheften-Symbol schaltet nur das Häkchen, gespeichert wird erst mit 'Speichern'
+OK      Kopfleiste (Bearbeiten): Verwerfen lässt alles wie zuvor
+OK      Sperren im Editor: Haken 'Notiz sperren' ist da und zunächst aus
+OK      Sperren im Editor: Erinnerung wählen schließt die Notiz nicht
+OK      Sperren im Editor: nach dem Speichern ist die Notiz gesperrt und die Erinnerung gesetzt
+OK      Sperren im Editor: gesperrte Notiz öffnet weiter nur zum Lesen
+OK      Sperren im Editor: bei gesperrter Notiz steht der Haken an, nach Entsperren aus
+OK      Aktionsliste: englische Beschriftung
+OK      Kopfleiste: englische Beschriftung
+OK      Vollseite: das Schloss in der Kopfleiste sperrt sofort
+OK      Direkt bearbeiten: Standard ist 'Bearbeiten' beim Antippen
+OK      Direkt bearbeiten: Tippen auf eine Notiz öffnet gleich den Editor
+OK      Direkt bearbeiten: Text und Titel stehen im Feld, Speichern ist oben
+OK      Direkt bearbeiten: Weitere Optionen sind zugeklappt, die Erinnerungschips nicht sichtbar
+OK      Direkt bearbeiten: Adresse im Text bietet auch im Editor 'Link kopieren'
+OK      Direkt bearbeiten: die Schreibfläche nutzt die Seite (mindestens 240px hoch), das Textfeld selbst ist nur so hoch wie der Text
+OK      Direkt bearbeiten: Speichern in der Kopfleiste speichert und schließt
+OK      Direkt bearbeiten: Zurück speichert automatisch
+OK      Direkt bearbeiten: 'Ablauf ändern' sichert zuerst den Text und setzt dann den Ablauf
+OK      Direkt bearbeiten: Erinnerung per Glocke wird mit Zurück gespeichert
+OK      Direkt bearbeiten: Checkliste öffnet zum Lesen (Abhaken)
+OK      Direkt bearbeiten: gesperrte Notiz öffnet zum Lesen
+OK      Direkt bearbeiten: abgelaufene Notiz öffnet zum Lesen
+OK      Direkt bearbeiten: der Stift öffnet bei Checklisten weiter den Editor
+OK      Einstellung: 'Beim Antippen einer Notiz' mit Bearbeiten (gewählt) und Lesen
+OK      Einstellung: 'Lesen' wird gemerkt
+OK      Einstellung: mit 'Lesen' öffnet das Antippen zum Lesen
+OK      Einstellung: zurück auf 'Bearbeiten' entfernt den Eintrag
+OK      Einstellung: englische Beschriftung
+OK      Leiste (Bearbeiten): Plus, Checkliste, Rückgängig, Wiederholen, Auge (Lesen) und Mehr sind da
+OK      Aufgeräumt: Cursor steht im Textfeld, die Tastatur geht beim Öffnen auf
+OK      Aufgeräumt: 'Weitere Optionen' ist im Editor nicht sichtbar
+OK      Aufgeräumt: Textfeld ohne Rahmen
+OK      Leiste: sitzt unten am Bildschirmrand
+OK      Leiste: Stift und Mehr sind nicht mehr in der Kopfleiste
+OK      Leiste: Rückgängig und Wiederholen sind am Anfang ausgegraut
+OK      Leiste: nach dem Tippen ist Rückgängig aktiv
+OK      Leiste: Rückgängig nimmt den Text zurück
+OK      Leiste: Wiederholen stellt den Text wieder her
+OK      Leiste: Checkliste macht aus den Zeilen Listenpunkte
+OK      Leiste: Rückgängig macht auch die Checkliste rückgängig
+OK      Leiste: Plus öffnet Bild, Foto und Zeichnen (im Modus Erweitert dazu Notiz verlinken)
+OK      Leiste: Auge speichert und zeigt die Notiz zum Lesen, ohne sie zu sperren
+OK      Leiste (Lesen): Stift und Mehr, kein Auge
+OK      Lesen (ungesperrt): keine Hinweiszeile und kein Kopieren-Knopf
+OK      Menü: 'Notiz sperren' nur im Modus Erweitert
+OK      Leiste: Stift geht zurück in den Editor
+OK      Leiste: Mehr öffnet das Menü mit Tresor sperren
+OK      Ablauf-Fenster (Bearbeiten): Auto-Löschen ist hier, nicht mehr als eigener Menüeintrag
+OK      Editor: die Farbe färbt die Seite sofort
+OK      Editor: 'Keine Farbe' nimmt die Färbung wieder weg
+OK      Editor: Auto-Löschen ändert die Zeile oben sofort
+OK      Ablauf-Fenster (Bearbeiten): der Schalter zeigt den gesetzten Stand
+OK      Editor: Auto-Löschen wieder aus, die Zeile folgt
+OK      Leiste (gesperrt): Antippen öffnet zum Lesen
+OK      Leiste (gesperrt): Stift entsperrt und öffnet den Editor
+OK      Schreiben (Vollseite): Seite füllt den Bildschirm
+OK      Schreiben (Vollseite): Kopf mit Zurück, Anheften, Speichern; die Erinnerung steht in der Zeile unter dem Titel
+OK      Schreiben (Vollseite): untere Leiste mit Plus, Checkliste, Rückgängig, Wiederholen, Mehr
+OK      Schreiben (Vollseite): alte Felder (Chips, Weitere Optionen, Speichern-Zeile) sind versteckt
+OK      Schreiben (Vollseite): Ablauf steht als Zeile unter dem Titel
+OK      Schreiben (Vollseite): Textfeld ohne Rahmen
+OK      Schreiben (Vollseite): Speichern ist leer ausgegraut
+OK      Schreiben (Vollseite): Tippen schaltet Speichern frei
+OK      Schreiben (Vollseite): Rückgängig leert das Feld
+OK      Schreiben (Vollseite): Wiederholen bringt den Text zurück
+OK      Schreiben (Vollseite): Checkliste macht Listenpunkte
+OK      Schreiben (Vollseite): Ablauf lässt sich über die Zeile ändern
+OK      Schreiben (Vollseite): nach der Wahl bleibt das Fenster offen (automatisch löschen gleich daneben)
+OK      Schreiben (Vollseite): 'Eigene Zeit' ist selbst das Feld für Datum und Uhrzeit (Ablauf, ein Tipp genügt)
+OK      Schreiben (Vollseite): ein Datum in der Vergangenheit wird abgelehnt, das Fenster bleibt
+OK      Schreiben (Vollseite): das gewählte Datum gilt sofort, das Fenster bleibt für 'automatisch löschen' offen
+OK      Schreiben (Vollseite): Menü bietet Ablauf, Farbe, Kopieren, Auto-Löschen, Verwerfen, Einstellungen, Tresor sperren
+OK      Schreiben (Vollseite): Auto-Löschen zeigt sich sofort in der Ablaufzeile
+OK      Schreiben (Vollseite): die Farbe färbt die ganze Seite sofort
+OK      Schreiben (Vollseite): Pin zeigt den Zustand
+OK      Schreiben (Vollseite): 'Eigene Zeit' ist selbst das Feld für Datum und Uhrzeit (ein Tipp genügt)
+OK      Schreiben (Vollseite): der Tipp mitten auf den Chip trifft das Feld
+OK      Schreiben (Vollseite): die gewählte Zeit wird sofort übernommen, das Fenster bleibt für die Wiederholung offen
+OK      Schreiben (Vollseite): Erinnerung gesetzt und in der Zeile unter dem Titel genannt
+OK      Schreiben (Vollseite): Speichern legt die Notiz mit allen Wahlen an
+OK      Schreiben (Vollseite): danach stehen die Notizen da und das Feld ist leer
+OK      Schreiben (Vollseite): nach dem Speichern sind Pin und Glocke wieder aus
+OK      Schreiben (Vollseite): Tippen auf den Reiter öffnet die Seite, Cursor im Feld
+OK      Schreiben (Vollseite): Zurück führt zu den Notizen, der Entwurf bleibt
+OK      Schreiben (Vollseite): Entwurf verwerfen leert alles
+OK      Schreiben (Vollseite): Android-Zurück führt zu den Notizen
+OK      Gleiten: mitten im Wechsel sind beide Seiten da und in Bewegung
+OK      Gleiten: danach bleibt nur die Notizenseite, ohne Rest-Animation
+OK      Gleiten: zurück zum Schreiben endet mit Cursor im Feld
+OK      Gleiten: schnelles Hin und Her endet sauber auf einer Seite
+OK      Gleiten (Notiz): die Seite gleitet von unten herein
+OK      Gleiten (Notiz): beim Schließen sinkt ein Abbild nach unten, der Zustand ist sofort zu
+OK      Gleiten (Notiz): das Abbild sinkt nach unten (eine Animation, kein Zurückgleiten) und lässt keinen Platzhalter im Body
+OK      Gleiten (Notiz): danach ist das Abbild weg und die Liste frei
+OK      Gleiten (Notiz): wird Zurück abgelehnt (leerer Text), bleibt die Seite stehen und kein Abbild
+OK      Tastatur: Tastatur-Zustand ist erkannt
+OK      Tastatur: beim Schließen ist die Tastatur zuerst zu (Fokus weg) und es läuft noch keine Bewegung
+OK      Tastatur: nach dem Fenster-Wechsel ist die Notiz zu, kein Abbild übrig, Liste frei
+OK      Start: das Schreibfeld hat Fokus, die Tastatur-Klasse fehlt noch
+OK      Start: Seitenwechsel gleitet sofort, die Tastatur geht dabei zu (Fokus weg)
+OK      Start: danach ist die Notizenseite da
+OK      Gleiten mit Tastatur: Tastatur-Zustand erkannt
+OK      Gleiten mit Tastatur: gehende Seite behält ihre Höhe, obwohl das Fenster wächst
+OK      Gleiten mit Tastatur: danach ist die Höhe frei und die Liste einmal nachvermessen
+OK      Diagnose: Protokoll hat Kopf, Bewegung und Aufrufe, aber keinen Notizinhalt
+OK      Diagnose: Kopierknopf ist erst nach 5 Tipps auf die Version da
+OK      Auswahl: Leiste ist anfangs weg
+OK      Auswahl: langer Druck wählt die Notiz aus, ohne sie zu öffnen
+OK      Auswahl: Tippen wählt weiter aus (öffnet nichts)
+OK      Auswahl: erneutes Tippen nimmt die Notiz wieder heraus
+OK      Auswahl: Zurück-Taste beendet die Auswahl zuerst
+OK      Auswahl: Anheften heftet alle gewählten an, die Auswahl endet, Rückgängig ist da
+OK      Auswahl: Rückgängig löst die Anheftung wieder
+OK      Auswahl: gesperrte Notizen bleiben beim Anheften unverändert
+OK      Auswahl: Farbe gilt sofort für alle gewählten, die Auswahl bleibt
+OK      Auswahl: Verlängern setzt alle gewählten auf jetzt + 7 Tage
+OK      Auswahl: Rückgängig stellt den alten Ablauf wieder her
+OK      Auswahl: Löschen braucht einen zweiten Tipp
+OK      Auswahl: zweiter Tipp löscht alle gewählten, Rückgängig ist da
+OK      Auswahl: Rückgängig bringt beide Notizen zurück
+OK      Auswahl: Alle auswählen wählt jede sichtbare Notiz
+OK      Auswahl: Android-Folge Berührung, contextmenu, pointercancel wählt genau einmal aus
+OK      Auswahl: kommt contextmenu erst nach dem Zeitgeber, wird nicht doppelt umgeschaltet
+OK      Auswahl: Seitenwechsel beendet die Auswahl
+OK      Auswahl: Schließen-Knopf beendet die Auswahl
+OK      Auswahl: Rechtsklick öffnet weiter den Editor (Tastatur und Maus)
+OK      Schreiben: ⋮-Menü bietet Einstellungen und Tresor sperren
+OK      Schreiben: Einstellungen öffnet das Einstellungen-Blatt
+OK      Checkliste: abgehakt rutscht unter die offenen
+OK      Checkliste: wieder geöffnet rutscht hinter die offenen
+OK      Checkliste: Unterpunkte wandern mit ihrem Punkt
+OK      Checkliste: schon richtig stehender Punkt bleibt, es gibt keine Bewegung
+OK      Checkliste: Sortieren ordnet auch Unterpunkte im Punkt
+OK      Checkliste: Sortieren lässt Überschrift und Text unberührt
+OK      Checkliste: Erledigte löschen, offene Unterpunkte bleiben eine Stufe höher
+OK      Checkliste: einrücken geht unter den vorigen Punkt, der erste Punkt nicht
+OK      Checkliste: ausrücken, auf oberster Stufe nicht
+OK      Checkliste: Einrücken nimmt die Unterpunkte mit und überspringt nie eine Stufe
+OK      Checkliste: Punkt nach unten samt Unterpunkten, nach oben zurück
+OK      Checkliste: oberster Punkt lässt sich nicht weiter nach oben schieben
+OK      Checkliste: Abhaken in der Karte schiebt den Punkt nach unten
+OK      Checkliste: die neue Reihenfolge ist gespeichert
+OK      Checkliste: Wieder-Öffnen stellt den Punkt an seinen alten Platz zurück
+OK      Checkliste: 'Stehen lassen' belässt die Reihenfolge
+OK      Checkliste: Unterpunkte sind eingerückt dargestellt
+OK      Checkliste: Werkzeugleiste erscheint, wenn der Cursor in einem Punkt steht
+OK      Checkliste: Einrücken im Editor
+OK      Checkliste: Punkt nach unten im Editor (nur gleiche Stufe)
+OK      Checkliste: ausgerückt und nach unten geschoben, Cursor folgt dem Punkt
+OK      Checkliste: Tab rückt ein
+OK      Checkliste: Enter in einem Unterpunkt bleibt auf derselben Stufe
+OK      Checkliste: Enter in leerem Unterpunkt geht eine Stufe zurück
+OK      Checkliste: Menü im Editor bietet Sortieren und Erledigte löschen
+OK      Checkliste: Sortieren im Editor stellt Erledigte ans Ende
+OK      Checkliste: Erledigte löschen im Editor
+OK      Checkliste: Einstellung 'Stehen lassen' wird gemerkt
+OK      Checkliste: zurück auf 'Unten sammeln' entfernt den Eintrag
+OK      Pfeilzeile: auf der Schreiben-Seite ohne Fokus unsichtbar
+OK      Pfeilzeile: auf einem Checklistenpunkt sichtbar
+OK      Pfeilzeile: in normalem Text wieder unsichtbar
+OK      Seitenwechsel (Bearbeiten): offene Notiz behält beim Gleiten Position und Größe
+OK      Seitenwechsel (Bearbeiten): danach wieder normal, nichts bleibt festgesetzt
+OK      Seitenwechsel (Lesen): offene Notiz behält beim Gleiten Position und Größe
+OK      Seitenwechsel (Lesen): danach wieder normal, nichts bleibt festgesetzt
+OK      Seitenwechsel: geht die Tastatur beim Gleiten zu, füllt die offene Notiz weiter den Bildschirm
+OK      Seitenwechsel: untere Leiste der Notiz bleibt beim Zugehen der Tastatur an ihrem Platz
+OK      Seitenwechsel: danach nichts festgesetzt
+OK      Untere Leiste: ruht im Normalzustand an ihrem Platz
+OK      Untere Leiste: ohne Tastatur sichtbar
+OK      Untere Leiste: blendet weich aus (mitten im Übergang halb durchsichtig)
+OK      Untere Leiste: bei offener Tastatur weg
+OK      Untere Leiste: bleibt weg, solange getippt wird
+OK      Untere Leiste: erscheint nicht zu früh, solange die Tastatur noch zugeht
+OK      Untere Leiste: blendet weich ein (mitten im Übergang halb durchsichtig)
+OK      Untere Leiste: hat eine eigene Ebene für flüssiges Gleiten
+OK      Untere Leiste: gleitet von unten herein (mitten im Übergang noch verschoben)
+OK      Untere Leiste: kommt mit der vollen Fensterhöhe
+OK      Untere Leiste: hängt nicht, wenn kein Textfeld mehr Fokus hat
+OK      Untere Leiste: nach Seitenwechsel wieder da, auch wenn der Zustand hing
+OK      Leiste: bei offener Tastatur weg
+OK      Leiste: wartet, solange das Fenster noch wächst (640)
+OK      Leiste: wartet, solange das Fenster noch wächst (720)
+OK      Leiste: erscheint erst, wenn das Fenster zur Ruhe gekommen ist
+OK      Leiste: danach steht sie an ihrem Platz
+OK      Fenster: Viewport erlaubt kein Verkleinern der Seite
+OK      Fenster: Größe und untere Leiste bleiben beim Wischen an ihrem Platz
+OK      Untere Leiste: reduzierte Bewegung, kein Übergang
+OK      Funktionsumfang: ein neuer Tresor startet auf 'Einfach'
+OK      Einfach: die Pfeilzeile für Checklisten bleibt weg
+OK      Einstellungen: 'Erweiterte Funktionen' ist ein Schalter ganz oben, nicht mehr unter 'Aussehen'
+OK      Einstellungen: der Bereich in 'Sicherheit' heißt in Erweitert 'Notfall' (in Einfach 'Weitere Sicherheitsoptionen'), 'Erweitert' ist nur noch der Funktionsumfang
+OK      Einstellung: 'Erweitert' wird gemerkt und der Schalter steht an
+OK      Schalter 'Erweiterte Funktionen': aus schaltet auf Einfach
+OK      Schalter 'Erweiterte Funktionen': einschalten fragt erst in einem Fenster von unten nach, ohne umzuschalten
+OK      Schalter 'Erweiterte Funktionen': Abbrechen bleibt bei Einfach
+OK      Schalter 'Erweiterte Funktionen': an schaltet nach der Bestätigung zurück
+OK      Schalter 'Erweiterte Funktionen': der Hinweis zeigt den Rückweg
+OK      Aussehen: in Einfach nur Design, Schriftgröße und Sprache; Echtes Schwarz und Farbschema erst in Erweitert
+OK      Notizenliste: in Einfach nur Ansicht und Beim Öffnen zeigen; Symbole, Antippen, Checklisten und Sortieren erst in Erweitert
+OK      Benachrichtigungen: in Einfach nur die drei Schalter und die Uhrzeit des Morgen-Überblicks, der Rest erst in Erweitert
+OK      Sicherheit: in Einfach steht sichtbar, wenn Löschen nach Fehlversuchen an ist (nur in Erweitert änderbar)
+OK      Sicherung: in Einfach kurzer Satz, Sichern, Hinzufügen und ein Erinnern-Schalter; langer Text und Abstand erst in Erweitert
+OK      Sicherung: der Erinnern-Schalter schaltet aus und wieder auf alle 4 Wochen
+OK      Erweitert: die Pfeilzeile erscheint wieder auf einem Checklistenpunkt
+OK      Einfach: kein Menüeintrag 'In Notiz suchen'
+OK      Suche: Leiste erscheint unter der Kopfzeile mit Eingabefeld
+OK      Suche (Lesen): alle Treffer werden markiert, ohne auf Groß/Klein zu achten
+OK      Suche (Lesen): erster Treffer ist aktiv und die Zählung steht da
+OK      Suche (Lesen): 'Nächster Treffer' springt weiter
+OK      Suche (Lesen): 'Vorheriger Treffer' geht zurück und springt vom ersten zum letzten
+OK      Suche: ohne Treffer steht 'Keine Treffer.' und nichts ist markiert
+OK      Suche: Schließen entfernt Leiste und Markierungen, der Text bleibt unverändert
+OK      Suche (Reine Funktion): findMatches findet überschneidungsfrei und ohne Groß/Klein
+OK      Suche (Bearbeiten): die Anzahl erscheint, der Text bleibt unmarkiert
+OK      Suche (Bearbeiten): der erste Treffer wird im Textfeld ausgewählt
+OK      Suche (Bearbeiten): der zweite Treffer folgt
+OK      Wiederholung (Funktion): täglich geht auf den nächsten Tag, gleiche Uhrzeit
+OK      Wiederholung (Funktion): wöchentlich +7 Tage, überspringt verpasste Termine
+OK      Wiederholung (Funktion): monatlich, der 31. wird im Februar der 28. und danach wieder der 31.
+OK      Wiederholung (Funktion): ungültige Werte werden nicht übernommen
+OK      Wiederholung (Sicherung): repeat bleibt nur mit Erinnerung und Ausgangszeit erhalten
+OK      Wiederholung: im Glocken-Fenster gibt es die Zeile 'Wiederholung' mit Nie/Täglich/Wöchentlich/Monatlich/Jährlich/Eigener Abstand
+OK      Wiederholung: die Zeile steht unter den Zeitpunkten
+OK      Wiederholung: nach der Zeitwahl bleibt das Fenster offen, die Zeit ist markiert und gesetzt
+OK      Wiederholung: danach 'Wöchentlich' gilt sofort für die gesetzte Zeit (Ausgangszeit = erster Termin)
+OK      Wiederholung: die Karte nennt es in der Erinnerungszeile
+OK      Wiederholung: bei bestehender Serie ist 'Wöchentlich' vorgewählt
+OK      Wiederholung: bei gesetzter Erinnerung gilt eine neue Wahl sofort und die Zeit bleibt
+OK      Wiederholung: 'Keine Erinnerung' löscht auch die Serie
+OK      Wiederholung: fällige Serie zeigt 'Erledigt'
+OK      Wiederholung: 'Erledigt' an einem Termin macht die Notiz nicht erledigt, sondern geht zum nächsten
+OK      Wiederholung: der nächste Termin liegt eine Woche nach dem Ausgangspunkt (ohne Verschiebung)
+OK      Wiederholung: die Notiz läuft nicht vor dem nächsten Termin ab
+OK      Wiederholung: Aufschieben verschiebt nur diesen Termin, die Serie bleibt
+OK      Wiederholung: Termin beenden (dismissRemind) überspringt den Termin und plant den nächsten
+OK      Wiederholung: Android bekommt den nächsten und 8 weitere Wochentermine im Voraus
+OK      Wiederholung: eine laufende Serie endet nicht mit dem Ablauf (Termine bleiben geplant, keine Ablauf-Meldung)
+OK      Wiederholung (Bearbeiten): Serie wird mit Speichern übernommen
+OK      Wiederholung (Schreiben): die neue Notiz hat die Serie
+OK      Wiederholung (Schreiben): nach dem Speichern ist die Wahl zurückgesetzt
+OK      Einfach: Wiederholungs-Zeile auch im Glocken-Fenster (seit 1.45.61)
+OK      Englisch: Handy auf Englisch, Seite meldet lang=en
+OK      Englisch: Sperrbildschirm zum Einrichten auf Englisch
+OK      Englisch: Sperrbildschirm ohne deutsche Reste
+OK      Englisch: Reiter heißen Write und Notes
+OK      Englisch: Platzhalter im Textfeld
+OK      Englisch: Verfallsauswahl
+OK      Englisch: Beispielnotiz und Status auf Englisch
+OK      Englisch: abgelaufene Notiz 'expired … ago'
+OK      Englisch: Zähler '… active'
+OK      Englisch: Sortier-Hinweis
+OK      Englisch: Datum im englischen Format (Monat ausgeschrieben/abgekürzt)
+OK      Liste: geschlossene Karten zeigen kein Datum, nur die Restzeit
+OK      Englisch: geöffnete Notiz zeigt englische Knöpfe
+OK      Englisch: 'Deleted' mit 'Undo'
+OK      Englisch: Undo bringt die Notiz zurück
+OK      Englisch: Meldung 'Saved'
+OK      Englisch: Meldung 'The text must not be empty.'
+OK      Englisch: Meldung 'Nothing to copy.'
+OK      Englisch: Passwort ändern und Stärkeanzeige übersetzt
+OK      Englisch: Weitere Optionen übersetzt
+OK      Englisch: Leseansicht ohne Hinweiszeile, Stift heißt 'Edit'
+OK      Englisch: 'No matches.'
+OK      Englisch: Menü und Panels ohne deutsche Reste
+OK      Englisch: Menü-Überschriften
+OK      Englisch: Warnung vor dem Löschen auf Englisch
+OK      Sprache: Wechsel auf Deutsch gilt sofort, ohne Sperre
+OK      Sprache: Menü ist danach deutsch
+OK      Sprache: Sprachwahl markiert 'Deutsch'
+OK      Sprache: Reiter jetzt deutsch
+OK      Sprache: Notizkarten jetzt deutsch ('läuft in')
+OK      Sprache: Zähler deutsch
+OK      Sprache: Farbwähler deutsch
+OK      Sprache: Wahl bleibt nach Neustart (Deutsch trotz englischem Handy)
+OK      Sprache: 'System' folgt wieder dem Handy (Englisch)
+OK      Englisch: Entsperren-Bildschirm
+OK      Englisch: falsches Passwort
+OK      Englisch: Löschwort 'DELETE' wird akzeptiert
+OK      Englisch: 'LÖSCHEN' geht weiterhin
+OK      Deutsch: deutsches Handy startet deutsch
+OK      Sprache: anderes Handy (Französisch) fällt auf Englisch zurück
+OK      Systemfarben: im Browser ohne App-Hülle bleibt alles beim Standard
+OK      Leer-Zustand in Kacheln: Karte umschließt Logo, Text und Knopf
+OK      Gleiten: Menü läuft beim Öffnen eine Animation
+OK      Gleiten: Menü steht danach ruhig an Ort und Stelle
+OK      Gleiten: Bereich klappt animiert auf (Höhe wächst)
+OK      Gleiten: Bereich ist danach offen, Inhalt sichtbar, nichts abgeschnitten
+OK      Gleiten: Bereich bleibt beim Schließen erst offen und läuft zu
+OK      Gleiten: Bereich ist danach zu
+OK      Gleiten: schnelles Mehrfachtippen endet sauber (drei Tipps: offen, ohne Reste)
+OK      Gleiten: Menü bleibt beim Schließen kurz sichtbar und gleitet hinaus
+OK      Gleiten: Menü ist danach zu
+OK      Gleiten: Menü lässt sich erneut öffnen
+OK      Schwarz: Voreinstellung ist Standard (kein oled)
+OK      Schwarz: Auswahl im Aussehen-Bereich vorhanden
+OK      Schwarz: Fläche wird #000000
+OK      Schwarz: Karten bleiben erkennbar heller als der Hintergrund
+OK      Schwarz: Körper wirklich schwarz
+OK      Schwarz: Chip markiert
+OK      Schwarz: theme-color wird schwarz
+OK      Schwarz: Leisten bekommen Dunkel (2) mit Schwarz
+OK      Schwarz: Hülle merkt sich Schwarz, dunkel, nicht ausdrücklich
+OK      Schwarz: bleibt nach Neustart erhalten
+OK      Schwarz: Chip ist nach Neustart richtig markiert
+OK      Schwarz: im hellen Modus ohne Wirkung
+OK      Schwarz: Hell meldet helle Farbe an die Hülle
+OK      Schwarz: zurück in Dunkel ist wieder schwarz (Wahl gemerkt)
+OK      Schwarz: Standard stellt das alte Dunkel wieder her
+OK      Schwarz: Editor ist wirklich schwarz
+OK      Schwarz: Kopfzeile und Leiste des Editors schwarz
+OK      Schwarz: Tableiste schwarz
+OK      Schwarz: Speichern (leer) ist nicht blass, volle Deckkraft
+OK      Schwarz: Speichern (leer) hat eigene Fläche und Schrift
+OK      Schwarz: Speichern (gefüllt) ist aktiv und hell abgesetzt
+OK      Schwarz: Notizfarbe im Editor bleibt erhalten (blau, nicht schwarz)
+OK      Schwarz + Systemfarben: Schwarz gewinnt gegen die Systemfarbe
+OK      Schwarz + Systemfarben: Leisten selbst gefärbt (nicht Modus 0)
+OK      Schwarz: helles System bleibt hell, Wahl aber gemerkt
+OK      Schwarz: im hellen System meldet die Hülle nichts Schwarzes
+OK      Ruhig: Anzahl im Kopf nur noch für Vorlesehilfen (1px)
+OK      Ruhig: Text der Anzahl bleibt erhalten
+OK      Ruhig: Abschnitt zeigt die Anzahl
+OK      Ruhig: Abschnittstitel klein und in Großbuchstaben
+OK      Ruhig: Suchfeld ohne sichtbaren Rand
+OK      Ruhig: Sortierzeile bleibt sichtbar
+OK      Ruhig: Menüknopf und Sperrknopf weiter erreichbar
+OK      Querformat: Suche und Etiketten scrollen mit (nicht festgeklebt)
+OK      Querformat: Tableiste schlank (unter 52 px)
+OK      Querformat: beide Tabs sichtbar und bedienbar
+OK      Querformat: kein seitliches Scrollen
+OK      Hochformat Handy: Suche bleibt oben haften (unverändert)
+OK      Hochformat Handy: Tableiste unverändert groß
+OK      Tablet: Textfeld im Editor höchstens 720 px breit
+OK      Tablet: Titelfeld im Editor höchstens 720 px breit
+OK      Tablet: geöffnete Notiz höchstens 720 px breit
+OK      Tablet: Kopfleiste der Notiz bleibt volle Breite
+OK      Text kopieren: läuft über die Hülle (wird nach 30 s geleert)
+OK      Text kopieren: Hinweis nennt die Leerung
+OK      Querformat + Tastatur (210 px hoch): Textfeld im Editor sichtbar (über 80 px)
+OK      Querformat + Tastatur (210 px hoch): untere Leiste klebt nicht fest
+OK      Querformat + Tastatur (210 px hoch): Speichern bleibt oben sichtbar
+OK      Querformat + Tastatur (170 px hoch): Textfeld im Editor sichtbar (über 80 px)
+OK      Querformat + Tastatur (170 px hoch): untere Leiste klebt nicht fest
+OK      Querformat + Tastatur (170 px hoch): Speichern bleibt oben sichtbar
+OK      Speichern oben im Editor (leer): volle Deckkraft, nicht blass
+OK      Speichern oben im Editor (leer): eigene Fläche
+OK      Speichern oben im Editor (gefüllt): aktiv und hellgrün abgesetzt
+OK      Hochformat mit Tastatur: untere Leiste klebt weiter (unverändert)
+OK      Querformat + Tastatur: Textfeld beim Bearbeiten einer Notiz sichtbar (über 80 px)
+OK      Lese-und-weg: im Modus Erweitert sichtbar
+OK      Lese-und-weg: drei Wahlmöglichkeiten (Aus, Nach dem Schließen, Nach 1 Stunde)
+OK      Lese-und-weg: Standard ist Aus
+OK      Lese-und-weg: Rückfrage beim Einschalten nennt Folgen und ehrliche Grenze
+OK      Lese-und-weg: Abbrechen lässt es aus
+OK      Lese-und-weg: nach Bestätigung eingeschaltet, Hinweis unter den Knöpfen
+OK      Lese-und-weg: Zusammenfassung 'Weitere Optionen' nennt es
+OK      Lese-und-weg: neue Notiz speichert 'burn' und noch keinen Zähler
+OK      Lese-und-weg: Schalter springt nach dem Speichern zurück auf Aus
+OK      Lese-und-weg: Karte in der Liste trägt ein Kennzeichen
+OK      Lese-und-weg: erster Tipp öffnet nicht gleich, sondern fragt nach
+OK      Lese-und-weg: Abbrechen lässt die Notiz unberührt (Zähler nicht gestartet)
+OK      Lese-und-weg: nach Bestätigung ist die Notiz offen
+OK      Lese-und-weg: deutlicher Hinweis oben in der offenen Notiz
+OK      Lese-und-weg: Zähler startet beim ersten Öffnen
+OK      Lese-und-weg: nach dem Schließen ist die Notiz gelöscht
+OK      Lese-und-weg: Hinweis (Toast) nach dem Löschen
+OK      Lese-und-weg (Stunde): Hinweis nennt die Uhrzeit
+OK      Lese-und-weg (Stunde): Schließen löscht noch nicht
+OK      Lese-und-weg (Stunde): erneutes Öffnen fragt nicht mehr nach
+OK      Lese-und-weg (Stunde): während die Notiz offen ist, wird nicht mittendrin gelöscht
+OK      Lese-und-weg (Stunde): nach Ablauf der Stunde und Schließen gelöscht
+OK      Lese-und-weg (Stunde): beim Anzeigen (z. B. nach Entsperren) wird Abgelaufenes gelöscht
+OK      Lese-und-weg: Felder überstehen Speichern und Laden, ungültige Werte fallen weg
+OK      Lese-und-weg: im Bearbeiten-Bereich unter 'Weitere Optionen' wählbar
+OK      Lese-und-weg: Auswahl im Bearbeiten-Bereich zählt als Änderung (Speichern aktiv)
+OK      Lese-und-weg: Bearbeiten speichert die Wahl; die Notiz bleibt, Zähler beginnt erst beim nächsten Öffnen
+OK      Lese-und-weg: geschlossene, schon gelesene Schließen-Notiz wird beim nächsten Anzeigen entfernt (z. B. App war gesperrt)
+OK      Lese-und-weg: im Modus Einfach nicht zu sehen
+OK      Lese-und-weg: im Modus Einfach auch im Bearbeiten-Bereich nicht zu sehen
+OK      Lese-und-weg (aufgeräumter Editor): altes 'Weitere Optionen' ist dort nicht sichtbar
+OK      Lese-und-weg (aufgeräumter Editor): kein eigener Menüpunkt im ⋮-Menü, es gehört zum Ablauf
+OK      Lese-und-weg (aufgeräumter Editor): im Fenster 'Ablauf ändern' als 'Oder nach dem Lesen löschen'
+OK      Lese-und-weg (aufgeräumter Editor): Rückfrage erscheint
+OK      Lese-und-weg (aufgeräumter Editor): Wahl übernommen, Ablauf-Fenster öffnet sich wieder mit der Wahl
+OK      Lese-und-weg (aufgeräumter Editor): Zeile unter dem Titel nennt es
+OK      Lese-und-weg (aufgeräumter Editor): Notiz gespeichert mit 'hour'
+OK      Lese-und-weg (aufgeräumter Editor): beim Bearbeiten im Fenster 'Ablauf ändern'
+OK      Lese-und-weg (aufgeräumter Editor): beim Bearbeiten über das Menü gesetzt und gespeichert
+OK      Sicherungsordner: im Modus Erweitert mit Android-Hülle sichtbar
+OK      Sicherungsordner: ohne Ordner steht 'Kein Ordner gewählt', nur 'Ordner wählen'
+OK      Sicherungsordner: nach der Wahl entsteht gleich die erste Sicherung
+OK      Sicherungsordner: Stand nennt Ordner und letzte Sicherung
+OK      Sicherungsordner: die Datei ist die verschlüsselte Sicherung (kein Klartext)
+OK      Sicherungsordner: Schalter 'Automatisch beim Sperren sichern' ist standardmäßig an, keine Auswahlliste mehr
+OK      Sicherungsordner: Sperren ohne Änderung schreibt nicht neu
+OK      Sicherungsordner: Sperren nach einer Änderung schreibt die Sicherung neu
+OK      Sicherungsordner: die neue Datei ersetzt die alte (andere Daten)
+OK      Sicherungsordner: eine ältere Wahl 'einmal am Tag' verhält sich wie 'beim Sperren'
+OK      Sicherungsordner: Schalter aus merkt sich 'nur von Hand'
+OK      Sicherungsordner (nur von Hand): Sperren schreibt nichts
+OK      Sicherungsordner (nur von Hand): 'Jetzt sichern' schreibt
+OK      Sicherungsordner (Stick fehlt): Sperren läuft ohne Fehlermeldung durch und merkt sich den Fehler
+OK      Sicherungsordner (Stick fehlt): am selben Tag kein Hinweis oben
+OK      Sicherungsordner (Stick fehlt): nach über einem Tag erscheint der ruhige Hinweis
+OK      Sicherungsordner (Stick fehlt): Einstellung nennt den Grund
+OK      Sicherungsordner (Stick wieder da): 'Jetzt sichern' schreibt, Fehler und Hinweis verschwinden
+OK      Sicherungsordner (Freigabe weg): Einstellung sagt, dass der Ordner neu gewählt werden muss
+OK      Sicherungsordner: Entfernen löst die Verbindung, Datei bleibt (nichts wird gelöscht)
+OK      Sicherungsordner: ohne Ordner schreibt Sperren nichts
+OK      Sicherungsordner: im Modus Einfach nicht zu sehen
+OK      Sicherungsordner: im Browser ohne Android-Hülle nicht zu sehen
+OK      Speicherwarnung: ohne Anlass kein Hinweis (Browser, kleiner Tresor)
+OK      Speicherwarnung: Tresor-Text über 80 % des Limits wird erkannt
+OK      Speicherwarnung: unter 200 MB frei erscheint ein Hinweis mit der Zahl
+OK      Speicherwarnung: 'Verstanden' blendet aus und merkt sich 7 Tage
+OK      Speicherwarnung: nach erneutem Entsperren bleibt sie in der Ruhezeit aus
+OK      Speicherwarnung: nach der Ruhezeit kommt sie wieder
+OK      Speicherwarnung: beim Sperren verschwindet der Hinweis
+OK      Speicherwarnung: bei 200 MB (genug oder unbekannt) kein Hinweis
+OK      Speicherwarnung: bei 500 MB (genug oder unbekannt) kein Hinweis
+OK      Speicherwarnung: bei -1 MB (genug oder unbekannt) kein Hinweis
+OK      Speicherwarnung: auch im Modus Einfach sichtbar (Sicherheitshinweis)
+OK      Löschen+Ordner: Ausgangslage, Ordner ist verknüpft
+OK      Löschen+Ordner: 'Tresor löschen' koppelt die native Freigabe ab
+OK      Löschen+Ordner: 'Tresor löschen' entfernt alle Ordner-Merker und Zähler
+OK      Löschen+Ordner: der neue Tresor überschreibt die alte Sicherung im Ordner nicht
+OK      Löschen+Ordner: Löschen nach Fehlversuchen koppelt die Freigabe ab
+OK      Löschen+Ordner: Löschen nach Fehlversuchen entfernt Ordner-Merker
+OK      Löschen+Ordner: Erinnerungszeiten werden dabei geleert
+OK      Löschen+Ordner: im Browser ohne Android-Hülle läuft das Löschen ohne Fehler durch
+OK      Code: ohne Fingerabdruck gibt es den Bereich nicht
+OK      Code: mit eingerichtetem Fingerabdruck (Erweitert) erscheint der Bereich
+OK      Code: unterschiedliche Eingaben werden abgelehnt
+OK      Code: weniger als 4 Ziffern werden abgelehnt
+OK      Code: Buchstaben werden abgelehnt
+OK      Code: mehr als 8 Ziffern gibt es nicht (Feld begrenzt, Prüfung lehnt ab)
+OK      Code: Folge 1234 wird abgelehnt
+OK      Code: gleiche Ziffern 7777 werden abgelehnt
+OK      Code: absteigende Folge 9876 wird abgelehnt
+OK      Code: falsches Passwort wird abgelehnt, nichts wird eingerichtet
+OK      Code: Android bekommt nur die Hülle, nie das Passwort im Klartext
+OK      Code: Merker gesetzt, Knopf heißt 'Code ändern', 'Code ausschalten' erscheint
+OK      Code: Eingabefelder sind nach dem Einrichten leer
+OK      Code: nach dem Fingerabdruck erscheint die Code-Abfrage, die App bleibt zu
+OK      Code: Eingabefeld hat keinen Hinweis auf die Länge außer dem Maximum
+OK      Code: falscher Code zeigt die Zahl der Restversuche und bleibt zu
+OK      Code: zu kurzer Code zählt als Fehler
+OK      Code: richtiger Code öffnet den Tresor
+OK      Code: Fehlerzähler ist nach Erfolg weg
+OK      Optik: leere Meldung in den Einstellungen nimmt keinen Platz weg, auf dem Sperrbildschirm bleibt er reserviert
+OK      Optik: Zeitangaben brechen nicht auseinander ('10 Min. ab' bleibt zusammen, 'seit 2 Tagen' auch)
+OK      Ansicht Kompakt: wählbar, gemerkt, Listen tragen die Klasse
+OK      Wiederholung: 'Jährlich' wählbar, der 29. Februar wird im Nicht-Schaltjahr der 28.
+OK      Wiederholung: eigener Abstand ('alle 2 Tage', 'alle 3 Wochen'), Termine vom Ausgangspunkt gerechnet
+OK      Wiederholung: Drehrad rastet ein und meldet die Auswahl
+OK      Optik: Datum und Abschnittstitel brechen nicht um
+OK      Optik: Meldungen in Formularen stehen unter dem Knopf
+OK      Code: Codefeld und Knöpfe liegen genau dort, wo Passwortfeld und Knöpfe waren (kein Springen)
+OK      Sperrbildschirm: eine Meldung verschiebt die Knöpfe nicht (Platz für zwei Zeilen reserviert)
+OK      Code: der Hinweis 'Fingerabdruck erkannt' steht oben statt im Weg
+OK      Code: nach 'Passwort nutzen' steht wieder der alte Text oben, ohne feste Höhe
+OK      Code: 'Passwort nutzen' schließt die Abfrage, Passwortfeld bleibt
+OK      Code: nach 5 falschen Codes ist der Fingerabdruck-Weg zu
+OK      Code: nach der Sperre wird nichts gelöscht
+OK      Code: gesperrt fragt der Fingerabdruck-Weg nicht mehr nach dem Code
+OK      Code: gesperrt startet der automatische Fingerabdruck nicht
+OK      Code: das Passwort öffnet immer und hebt die Sperre auf
+OK      Code: nach der Sperre ist der Fingerabdruck-Knopf wieder da
+OK      Code: in Einfach bleibt ein eingeschalteter Code sichtbar, nur zum Ausschalten (Ändern und Zerstörungscode nur in Erweitert)
+OK      Code: in Einfach richtet Enter im Passwortfeld nichts ein und schaltet nichts aus
+OK      Sicherheit in Einfach: Sperre und Fingerabdruck bleiben, „Passwort trotzdem abfragen“ und die Schlüsselspeicher-Zeile nur in Erweitert
+OK      Code: im Modus Einfach läuft die Code-Abfrage trotzdem weiter
+OK      Code: zurück in Erweitert ist der Bereich wieder da
+OK      Sicherheit in Erweitert: Code ändern und „Passwort trotzdem abfragen“ sind da
+OK      Code: nach dem Ändern gilt der alte Code nicht mehr
+OK      Code: der neue Code öffnet
+OK      Code ausschalten: falsches Passwort wird abgelehnt
+OK      Code ausschalten: Android hält wieder das Passwort, Merker weg
+OK      Code ausschalten: danach öffnet der Fingerabdruck wieder direkt
+OK      Code: Fingerabdruck ausschalten räumt den Code-Merker ab, Bereich weg
+OK      Fingerabdruck ausschalten: Meldung 'ausgeschaltet', Einrichten bleibt eingeklappt (kein Passwortfeld, das wie eine Bestätigung aussieht)
+OK      Fingerabdruck: erst 'Fingerabdruck einrichten' klappt das Passwortfeld wieder auf
+OK      Code: Tresor löschen entfernt Code-Merker, Sperre und Zähler
+OK      Code: im Modus Einfach gibt es den Bereich nicht
+OK      Zerstörungscode: Bereich ist da, sobald der Code aktiv ist, und noch nichts eingerichtet
+OK      Zerstörungscode: die Warnung nennt Sicherungen, Reste und Rechtslage
+OK      Zerstörungscode: ohne Haken 'Hinweise gelesen' wird nichts eingerichtet
+OK      Zerstörungscode: unterschiedliche Eingaben werden abgelehnt
+OK      Zerstörungscode: zu einfach wird abgelehnt
+OK      Zerstörungscode: Abstand unter 3 Stellen zum Code wird abgelehnt (Tippfehler-Schutz)
+OK      Zerstörungscode: derselbe Code wie der echte wird abgelehnt
+OK      Zerstörungscode: falsches Passwort wird abgelehnt
+OK      Zerstörungscode: falscher aktueller Code wird nach dem Fingerabdruck erkannt, nichts gespeichert
+OK      Zerstörungscode: richtig eingerichtet, gespeichert wird nur ein gesalzener Hash
+OK      Zerstörungscode: Felder sind danach leer, Knopf heißt 'ändern', 'ausschalten' erscheint
+OK      Code: eine Fehlermeldung beim Entsperren setzt Code-Merker, Zähler und Zerstörungscode nicht zurück
+OK      Code: ungültig gewordener Fingerabdruck räumt Code und Zerstörungscode ab
+OK      Zerstörungscode ausschalten: falsches Passwort wird abgelehnt
+OK      Zerstörungscode ausschalten: mit Passwort entfernt
+OK      Zerstörungscode ausgeschaltet: die Eingabe löscht nichts, sie ist nur ein falscher Code
+OK      Zerstörungscode: wer den Code ändert, schaltet den Zerstörungscode aus (Abstand wäre nicht mehr geprüft)
+OK      Zerstörungscode: Fingerabdruck ausschalten räumt ihn ab, Bereich weg
+OK      Zerstörungscode (Codefeld): der Tresor ist weg
+OK      Zerstörungscode (Codefeld): alle Chiffre-Daten sind weg, auch Einstellungen und Merker
+OK      Zerstörungscode (Codefeld): Fingerabdruck-Schlüssel entfernt und Android-Stufe 2 aufgerufen
+OK      Zerstörungscode (Codefeld): danach ist es ein frischer Startbildschirm ohne Meldung
+OK      Zerstörungscode: ein ähnlicher falscher Code löscht nichts
+OK      Zerstörungscode: der echte Code öffnet weiter normal
+OK      Zerstörungscode (Passwortfeld): eine andere Ziffernfolge ist nur ein falsches Passwort
+OK      Zerstörungscode (Passwortfeld): das echte Passwort öffnet weiter
+OK      Zerstörungscode (Passwortfeld): der Code löscht alles
+OK      Zerstörungscode (Passwortfeld): danach Startbildschirm, Knopf heißt 'Tresor anlegen'
+OK      Zerstörungscode: im Modus Einfach ist der Bereich versteckt, ein Hinweis nennt ihn
+OK      Zerstörungscode: im Modus Einfach wirkt er trotzdem
+OK      Argon2id: das Modul besteht den Selbsttest beim Start
+OK      Argon2id: bekannter Wert (Python-cryptography) wird richtig entschlüsselt
+OK      Argon2id: Kopfwert geändert (m) lässt die Entschlüsselung scheitern
+OK      Argon2id: validVault prüft Grenzen (m, t, p, kdf, Salz)
+OK      Sicherung: Salz nur 8 bis 64 Bytes, IV genau 12 Bytes, gültiges Base64; PBKDF2 höchstens 600.000 Durchläufe
+OK      Argon2: ein Salz unter 8 oder über 64 Bytes wird abgelehnt, bevor Speicher wächst; der Zustand des Threads bleibt unverändert
+OK      Argon2id: Sicherungen nur mit Chiffres eigenen Werten (64 MiB, 1 Lane, 6 oder 3 Durchläufe), nicht 128 MiB, 10 Durchläufe oder 4 Lanes
+OK      Argon2id: sehr langes Passwort (über 4096 Byte) lässt sich ableiten
+OK      Argon2id: neuer Tresor wird angelegt
+OK      Argon2id: falsches Passwort wird abgelehnt
+OK      Argon2id: richtiges Passwort entsperrt wieder
+OK      Argon2id: der Speicher wird nach der Ableitung nicht festgehalten (neue Instanz je Aufruf)
+OK      Argon2id: 'Über Chiffre' nennt in zwei Zeilen Verschlüsselung und Schlüsselableitung
+OK      Argon2id: das Diagnoseprotokoll nennt die Dauer der letzten Ableitung
+OK      Argon2id: das Diagnoseprotokoll nennt das Verfahren
+OK      Argon2id: Passwort ändern erzeugt wieder v2 mit neuem Salz
+OK      Argon2id: nach Passwortwechsel entsperrt das neue Passwort
+OK      Umstellung (ohne Bild): Entsperren klappt
+OK      Umstellung (ohne Bild): Tresor ist danach v2 (Argon2id)
+OK      Umstellung (ohne Bild): alle Notizen sind erhalten
+OK      Umstellung (ohne Bild): Hinweis 'auf Argon2id umgestellt'
+OK      Umstellung (ohne Bild): zweites Entsperren mit Argon2id klappt
+OK      Umstellung (mit Bild): Entsperren klappt
+OK      Umstellung (mit Bild): Tresor ist danach v2 (Argon2id)
+OK      Umstellung (mit Bild): alle Notizen sind erhalten
+OK      Umstellung (mit Bild): Hinweis 'auf Argon2id umgestellt'
+OK      Umstellung (mit Bild): Bild liegt unter neuer Kennung, mit neuem Schlüssel lesbar, altes ist weg
+OK      Umstellung (mit Bild): zweites Entsperren mit Argon2id klappt
+OK      Umstellung: auch der Weg über Fingerabdruck/Code (unlockWithPassword) stellt um
+OK      Umstellung: falsches Passwort lässt den alten Tresor unverändert
+OK      Umstellung: scheitert sie, bleibt der alte Tresor gültig und die App entsperrt trotzdem
+OK      Umstellung: beim nächsten Entsperren wird sie nachgeholt
+OK      Sicherung: ein v2-Tresor ergibt eine v2-Sicherung
+OK      Sicherung: eine v2-Sicherung lässt sich mit dem Passwort öffnen
+OK      Sicherung: eine v1-Sicherung lässt sich zu einem v2-Tresor hinzufügen
+OK      Sicherung: eine v1-Sicherung wiederherstellen ergibt danach einen v2-Tresor mit allen Notizen
+OK      Ohne WebAssembly: kein neuer Tresor mit PBKDF2, sondern eine klare Meldung
+OK      Ohne WebAssembly: ein bestehender v1-Tresor lässt sich weiter entsperren und bleibt v1
+OK      Ohne WebAssembly: ein v2-Tresor lässt sich nicht öffnen, bleibt aber unverändert
+OK      Englisch: 'Panic code' statt 'Destruction code'
+OK      Argon2 6: Voreinstellung der App ist t=6, m=64 MiB
+OK      Anhebung: Ausgangstresor ist v2 mit t=3
+OK      Anhebung: Entsperren des t=3-Tresors klappt
+OK      Anhebung: Tresor hat danach t=6, gleiches m, anderes Salz
+OK      Anhebung: alle Notizen erhalten
+OK      Anhebung: Hinweis 'Schlüsselableitung verstärkt'
+OK      Anhebung: 'Über Chiffre' zeigt danach t=6
+OK      Anhebung: zweites Entsperren mit t=6 klappt
+OK      Anhebung: beim zweiten Entsperren bleibt der Tresor unverändert (keine erneute Umstellung)
+OK      Nie schwächer: Entsperren eines t=8-Tresors klappt
+OK      Nie schwächer: t=8-Tresor bleibt byteweise unverändert
+OK      Ruhige Liste: unveränderte Anzeige löst beim Takt keinen Neuaufbau aus
+OK      Ruhige Liste: geänderte Restzeit löst genau einen Neuaufbau aus
+OK      Ruhige Liste: danach wieder Ruhe
+OK      Ruhige Liste: abgelaufene Notiz löst einen Neuaufbau aus
+OK      Ruhige Liste: bei geöffneter Notiz kein Neuaufbau durch den Takt
+OK      Speichern: dreifaches Tippen legt genau eine Notiz an
+OK      Speichern: danach geht normales Speichern wieder
+OK      Diagnose: Speichern nennt Verschlüsseln, Ablegen und Größe
+OK      Diagnose: Speicherpfad hat Messpunkte
+OK      Brücke: drei gleiche Neuaufbauten melden nur einmal an Android
+OK      Brücke: geänderter Ablauf wird gemeldet
+OK      Brücke: erzwungene Meldung geht immer durch
+OK      Brücke: Löschen meldet leer und setzt den Merker zurück
+OK      CSP: Skripte nur aus eigenen Dateien, kein 'unsafe-inline' für Skripte
+OK      CSP: index.html enthält kein eingebettetes Skript
+OK      Service Worker: app.js wird offline mit abgelegt
+OK      Worker: Rechenkern in argon-worker.js ist derselbe wie in index.html
+OK      Worker: Service Worker legt argon-worker.js offline ab, CSP erlaubt nur eigene Worker
+OK      Worker: Datei enthält kein Netz, keinen Speicher, kein importScripts
+OK      Worker: neuer Tresor wird im eigenen Thread abgeleitet
+OK      Worker: Diagnoseprotokoll nennt den Weg
+OK      Worker: Oberfläche läuft während der Rechnung weiter
+OK      Worker: Schlüssel aus Thread und Hauptseite sind gleich
+OK      Rückfall (kein Worker): Tresor anlegen klappt auf der Hauptseite
+OK      Rückfall (kein Worker): Entsperren klappt
+OK      Rückfall (Worker wirft beim Anlegen): Tresor anlegen klappt auf der Hauptseite
+OK      Rückfall (Worker wirft beim Anlegen): Entsperren klappt
+OK      Rückfall (Worker liefert Falsches): Tresor anlegen klappt auf der Hauptseite
+OK      Rückfall (Worker liefert Falsches): Entsperren klappt
+OK      Rückfall (Worker meldet Fehler): Tresor anlegen klappt auf der Hauptseite
+OK      Rückfall (Worker meldet Fehler): Entsperren klappt
+OK      Worker: nach einer Zeitüberschreitung kein Rückfall auf die Hauptseite, sondern Abbruch mit Meldung
+OK      Worker: Python-Testvektor wird über den Thread entschlüsselt
+OK      Sperren beim Entsperren: App öffnet danach nicht
+OK      Sperren beim Entsperren: Knopf ist wieder bereit
+OK      Sperren beim Entsperren: nächstes Entsperren klappt normal
+OK      Sperren beim Entsperren: Sperrsignale auf dem Sperrbildschirm blockieren nichts
+OK      Sperren bei Umstellung: Ausgangslage t=3
+OK      Sperren bei Umstellung: keine leere offene App, Sperrbildschirm steht
+OK      Sperren bei Umstellung: Tresor ist unverändert lesbar
+OK      Sperren bei Umstellung: danach entsperrt mit Notizen und t=6
+OK      Fingerabdruck bei technischem Fehler: bleibt eingeschaltet
+OK      Fingerabdruck bei technischem Fehler: passender Hinweis, App bleibt zu
+OK      Fingerabdruck bei technischem Fehler: nächster Versuch entsperrt
+OK      Fingerabdruck: falsches gemerktes Passwort schaltet weiter ab
+OK      Android: Startbildschirm zeigt denselben Ring wie der Sperrbildschirm (hell, dunkel, Grün, Schwarz)
+OK      Android: Kamerafotos werden beim Start im Hintergrund aufgeräumt, nur ältere als der Start
+OK      Android: dataExtractionRules im Manifest, allowBackup bleibt aus
+OK      Android: Cloud und Gerät-zu-Gerät schließen alle Bereiche aus
+OK      Englisch: die bisher fehlenden Texte sind übersetzt
+OK      Englisch: jeder Text aus tr() und toast() hat eine Übersetzung
+OK      Export: im Modus Einfach versteckt
+OK      Export: im Modus Erweitert vorhanden
+OK      Export: falsches Passwort wird abgelehnt
+OK      Export: ohne Bestätigung kein Export
+OK      Export: Android bekommt eine .md-Datei
+OK      Export: Überschrift und Hinweis auf fehlende Verschlüsselung
+OK      Export: Notiz mit Titel, Checkliste als Markdown-Aufgaben
+OK      Export: Angaben zu Ablauf, Status und fehlendem Bild
+OK      Export: kurze erste Zeile wird Überschrift, Unterüberschrift eingerückt
+OK      Export: Lese-und-weg-Notiz ist nicht enthalten
+OK      Export: zählt nicht als Sicherung
+OK      Export: Felder danach leer
+OK      Export: Tresor bleibt verschlüsselt
+OK      Export: Sperren leert Passwort und Bestätigung
+OK      Export (Browser): Datei .md mit Beispielnotiz
+OK      Export (Englisch): Bereich ohne deutsche Reste
+OK      Export (Englisch): Datei auf Englisch
+OK      Eigene Zeit: Datum mit Uhrzeit genau, reines Datum bis Tagesende
+OK      Eigene Zeit (bestehende Notiz): Ablauf genau auf Tag und Uhrzeit
+OK      Eigene Zeit (bestehende Notiz): Meldung nennt die Uhrzeit
+OK      Eigene Zeit (bestehende Notiz): Vergangenheit wird ignoriert
+OK      Eigene Zeit (Lesen > Ablauf ändern): Chip mit Feld für Datum und Uhrzeit
+OK      Eigene Zeit (Lesen > Ablauf ändern): gewählte Zeit gilt, Fenster schließt
+OK      Eigene Zeit (Bearbeiten > Weitere Optionen): Chip vorhanden
+OK      Ablauf einheitlich: Weitere Optionen in derselben Reihenfolge wie beim Schreiben
+OK      Ablauf einheitlich: Bearbeiten > Ablauf ändern gleich, mit Hinweis 'ab jetzt'
+OK      Ablauf einheitlich: Lesen > Ablauf ändern gleich
+OK      Ablauf einheitlich: 6 Stunden gilt auch für bestehende Notizen
+OK      Ablauf einheitlich: Schreiben hat dieselbe Liste
+OK      Ring: halbe Restzeit zeigt 7 von 13 Segmenten (wie im App-Symbol)
+OK      Ring: fast abgelaufen zeigt 1 Segment und ist gelb (bald)
+OK      Ring: ohne Ablauf kein Ring
+OK      Ring: abgelaufene Notiz zeigt keinen Ring-Fortschritt mehr
+OK      Ring: der alte Balken ist ausgeblendet
+OK      Ring: auf farbigen Karten in der Schriftfarbe der Karte
+OK      Ring: Anheft-Nadel und Ring überlappen sich nicht
+OK      Ring: Text läuft nicht unter den Ring
+OK      Ring: auch in der Kachelansicht
+OK      Ring: in der geöffneten Notiz ausgeblendet
+OK      Ring: die Liste wird neu gezeichnet, wenn ein Segment verblasst
+OK      Sperr-Ring: das Logo steht statt des Schlosses auf dem Sperrbildschirm
+OK      Sperr-Ring: läuft während der Schlüssel berechnet wird
+OK      Sperr-Ring: hört danach auf
+OK      Haptik: Entsperren gibt eine Bestätigung
+OK      Haptik: falsches Passwort gibt eine Ablehnung
+OK      Sperr-Ring: wackelt bei falschem Passwort
+OK      Haptik: Abhaken, Erledigen und Anheften sind spürbar
+OK      Haptik: Löschen ist spürbar
+OK      Große Überschrift: über der Notizliste groß
+OK      Große Überschrift: auf der Schreiben-Seite nicht
+OK      Zurück: offene Notiz meldet sich bei der Hülle an
+OK      Zurück: Vorschau verschiebt und verkleinert die Notiz
+OK      Zurück: Abbrechen stellt die Notiz wieder her
+OK      Zurück: nach dem Loslassen gleitet die Notiz seitlich hinaus und bleibt dabei noch sichtbar
+OK      Zurück: danach ist das Abbild weg
+OK      Zurück: Loslassen schließt die Notiz
+OK      Zurück: danach meldet sich die App bei der Hülle ab
+OK      Zurück: geöffnetes Menü meldet sich an
+OK      Zurück: Menü schließt per Zurückwischen
+FEHLER  Sperr-Ring: läuft mindestens eine Runde und leuchtet vor dem Öffnen kurz auf  [[1271, None]]
+OK      Sperr-Ring: im Sperrbildschirm sind die Segmente schmaler (Lücken wie im Symbol)
+OK      Start: die Seite meldet der Hülle, dass sie fertig ist (Startbildschirm darf gehen)
+OK      Start (Browser): der Ring taucht im Entsperrbildschirm sanft auf
+OK      Start: kein nachgebautes Android-Logo mehr
+OK      Start: danach steht der Ring ruhig da
+OK      Start: der Ring steht beim Gleiten schon fertig da (keine eigene Einblendung, die hinterherhinkt)
+OK      Start: die Seite meldet der Hülle, wo der Ring sitzt (Ziel für das Android-Logo)
+OK      Android: Startbildschirm bleibt bis zur Meldung der Seite (höchstens 2 s) und blendet dann aus
+OK      Android: Zurückwischen mit Vorschau eingeschaltet, Haptik ohne neue Berechtigung
+OK      Bedienungshilfen: Hinweistexte im hellen Design haben mindestens Kontrast 4,5
+OK      Bedienungshilfen: 'Über Chiffre' trägt die Zeilen Verschlüsselung und Schlüssel aus Passwort
+OK      Zeit erkennen: 21 Sätze (Deutsch, Englisch, Fallen wie Preise und Versionen) richtig
+OK      Zeit erkennen: beim Schreiben erscheint der Vorschlag 'Erinnern: morgen, 10:00'
+OK      Zeit erkennen: ein Tipp setzt die Erinnerung, der Vorschlag verschwindet, die Tastatur bleibt
+OK      Zeit erkennen: neue Zeitangabe, neuer Vorschlag
+OK      Zeit erkennen: das Kreuz blendet den Vorschlag aus, die Erinnerung bleibt
+OK      Zeit erkennen: ausgeblendet bleibt ausgeblendet (gleiche Stelle)
+OK      Zeit erkennen: gespeichert mit der Erinnerung
+OK      Zeit erkennen: auch beim Bearbeiten
+OK      Zeit erkennen: beim Bearbeiten landet die Zeit im Erinnerungsfeld (gilt mit dem Speichern)
+OK      Schlummern aus der Meldung: 'In 15 Min.' verschiebt die Erinnerung der Notiz
+OK      Schlummern aus der Meldung: 'Erledigt' bei einer Serie springt zum nächsten Termin
+OK      Schlummern aus der Meldung: eine in der App schon erledigte Erinnerung bleibt unberührt
+OK      Schlummern aus der Meldung: der neue Termin geht an Android, nichts mehr fällig: Meldung wird entfernt, Hinweis erscheint
+OK      Zeit-Etikett: fällig und heute Bernstein, in 3 Tagen Blau, in 20 Tagen Grau
+OK      Zeit-Etikett: zeigt 'Heute, …' statt eines Datums
+OK      Symbole: erscheinen auf Karten mit dem Etikett, nicht auf anderen
+OK      Symbole: die Zuordnung ist verschlüsselt gespeichert (kein Etikett im Klartext)
+OK      Symbole: nach Sperren und Entsperren wieder da
+OK      Symbole: in den Einstellungen nur eine Zeile mit Zähler
+OK      Symbole: das Fenster listet die Etiketten mit Symbol
+OK      Symbole: 16 zur Auswahl, darunter Arzt, Auto, Handy und Bleistift
+OK      Symbole: aus der Auswahl gesetzt und gespeichert
+OK      Symbole: nach der Wahl zurück zur Liste im selben Fenster, Zähler aktuell
+OK      Fokus: höchstens vier Karten in der Reihenfolge fällig, abgelaufen, heute, bald ablaufend
+OK      Fokus: andere Abschnitte ausgeblendet, Überschrift 'Im Fokus'
+OK      Fokus: der Umschalter steht oben in der Filterleiste (über den Karten)
+OK      Fokus: 'Alle Notizen' zeigt alles, der Umschalter bleibt oben
+OK      Fokus: die helle Fläche ist unter 'Alle Notizen' geglitten
+OK      Fokus: nach rechts schieben schaltet auf 'Alle Notizen'
+OK      Fokus: Wischen innerhalb eines Knopfs schaltet um und der folgende Klick schaltet nicht zurück
+OK      Fokus: zurück zur Auswahl
+OK      Fokus: bei einer Suche gelten die normalen Treffer
+OK      Fokus: ohne heutige Notiz ein ruhiger Hinweis statt leerer Liste
+OK      Start: 'Beim Öffnen zeigen' hat nur 'Schreiben' und 'Notizen'
+OK      Start: ein alter Wert 'focus' gilt als 'Notizen'
+OK      Fokus: nach dem Öffnen wieder 'Im Fokus', auch wenn vorher 'Alle Notizen' gewählt war
+OK      Papier: Farbschema setzt den warmen Papierton
+OK      Papier: im Browser gibt es 'Chiffre-Grün' und 'Papier', 'Hintergrundbild' nur in der App
+OK      Papier: zurück auf Chiffre-Grün
+OK      Serie: läuft nicht ab, solange sie läuft (steht bei 'Erinnerung', nicht bei 'Abgelaufen')
+OK      Serie: auch mit Auto-Löschen wird sie nicht gelöscht
+OK      Serie: eine Notiz ohne Wiederholung läuft wie gewohnt ab
+OK      Serie: Android bekommt die nächsten Termine im Voraus, auch über den alten Ablauf hinaus
+OK      Serie: 'Erledigt' setzt den nächsten Termin (in gut einem Tag), die Notiz bleibt offen
+OK      Serie: der Erledigt-Ring vorab überspringt nur diesen Termin (zwei Tage weiter), die Serie läuft weiter
+OK      Erinnerung: 'wie ein Wecker' ist von Haus aus aus
+OK      Erinnerung: Wecker-Schalter geht an die Hülle, 'Ton und Vibration ändern' öffnet die Android-Seite
+OK      Erinnerung: im Browser gibt es weder Wecker-Schalter noch Ton-Knopf
+OK      Öffnen auf 'Schreiben': Cursor steht im Textfeld, Tastatur wird angefordert
+OK      Neue Notiz: nach der Wahl der Ablaufzeit bleibt das Fenster offen (automatisch löschen gleich mit einstellbar)
+OK      Neue Notiz: Ablauf und automatisch löschen in einem Zug gesetzt
+OK      Schreiben: wartende Notizen zeigen einen Punkt am Zurück-Pfeil (die Reiter sind hier verdeckt)
+OK      Schreiben: ohne Wartendes keine Zahl am Zurück-Pfeil
+OK      Zurück zu 'Schreiben' (Wischen oder Reiter): Cursor und Tastatur sind wieder da
+OK      Öffnen auf 'Notizen': keine Tastatur
+OK      Suche: Treffer sind in Text und Checkliste markiert (Groß/klein egal)
+OK      Suche: steht der Treffer weit hinten, zeigt die Vorschau die Stelle
+OK      Suche: beim Lesen ganzer Text, Treffer markiert
+OK      Suche: ohne Suchbegriff keine Markierung, Vorschau beginnt am Anfang
+OK      Teilen: gesperrt geteilt, nach dem Entsperren steht der Text im Schreiben-Bildschirm
+OK      Teilen: nichts davon liegt unverschlüsselt im Speicher
+OK      Teilen: bei offener App wird der Text angehängt, der Schreiben-Bildschirm kommt nach vorn
+OK      Teilen: mit 'Speichern' wird daraus eine normale, verschlüsselte Notiz
+OK      Schreiben (Tastatur offen): Zeile mit dem Cursor bleibt über den Leisten unten
+OK      Schreiben (Tastatur offen): auch beim Tippen mitten im Text
+OK      Schreiben (Tastatur offen, Liste): Zeile mit dem Cursor bleibt über den Leisten unten
+OK      Schreiben (Tastatur offen, Liste): auch beim Tippen mitten im Text
+OK      Kacheln: ein langer Listenpunkt zeigt in der Vorschau höchstens 2 Zeilen
+OK      Bearbeiten (Tastatur offen, Liste): Zeile mit dem Cursor bleibt über den Leisten unten
+OK      Ohne Passwort: beim Einrichten gibt es 'Ohne Passwort starten' (nur in der App)
+OK      Ohne Passwort: Tresor angelegt, App offen, Zufallspasswort im Schlüsselspeicher
+OK      Ohne Passwort: in Einfach steht kurz und ehrlich, dass das entsperrte Handy die Notizen zeigt; Technik erst in Erweitert
+OK      Ohne Passwort: kein Sperrknopf, kein 'Tresor sperren'
+OK      Ohne Passwort: Verlassen der App sperrt nicht
+OK      Ohne Passwort: nach dem Neustart direkt offen
+OK      Ohne Passwort: der Tresor ist weiter verschlüsselt (kein Klartext im Speicher)
+OK      Ohne Passwort: Sicherheit zeigt nur 'Ohne Passwort', Fingerabdruck, Passwort und Notfall sind weg
+OK      Ohne Passwort: vor dem ersten Sichern erklärt die Sicherung, dass dabei ein Sicherungspasswort festgelegt wird
+OK      Ohne Passwort: Sicherung erst nach Festlegen eines Sicherungspassworts
+OK      Ohne Passwort: in Einfach erscheinen die Passwortfelder erst beim Sichern
+OK      Ohne Passwort: Schließen der Einstellungen beendet die Rückfrage, später startet kein Sichern von selbst
+OK      Ohne Passwort: danach steht dort, dass die Sicherung mit dem Sicherungspasswort verschlüsselt ist
+OK      Ohne Passwort: mit festgelegtem Sicherungspasswort bleibt das Formular zu, „ändern“ öffnet es (auch in Einfach), Abbrechen schließt es
+OK      Ohne Passwort: Sicherung lässt sich mit dem Sicherungspasswort öffnen
+OK      Ohne Passwort: Sicherung ist nicht mit dem Zufallspasswort verschlüsselt
+OK      Ohne Passwort: 'Passwort festlegen' schaltet zurück, Schlüsselspeicher geleert
+OK      Ohne Passwort: danach fragt Chiffre wieder nach dem Passwort
+OK      Ohne Passwort: das neue Passwort öffnet den Tresor
+OK      Ohne Passwort: in 'Erweitert' lässt es sich wieder einschalten
+OK      Ohne Passwort: Einschalten verlangt das richtige Passwort
+OK      Ohne Passwort: wieder eingeschaltet
+OK      Ohne Passwort: nach dem Neustart wieder direkt offen
+OK      Ohne Passwort: 'Tresor löschen' steht in den Einstellungen (kein Sperrbildschirm)
+OK      Ohne Passwort: Löschen fragt erst das Wort ab, der Knopf ist bis dahin aus
+OK      Ohne Passwort: Abbrechen schließt die Abfrage, nichts gelöscht
+OK      Ohne Passwort: mit dem Wort ist der Knopf frei
+OK      Ohne Passwort: Tresor löschen räumt Notizen, Schlüsselspeicher und Einstellung
+OK      Ohne Passwort: danach steht wieder das Einrichten da (mit 'Ohne Passwort starten')
+OK      Ohne Passwort: nach dem Neustart bleibt es beim Einrichten
+OK      Wischen: in der Etiketten-Leiste bleibt man in der Liste
+OK      Wischen: in der Liste wechselt man wie bisher zum Schreiben
+OK      Einstellungen: Sicherheit und Benachrichtigungen zeigen ihren Zustand
+OK      Einstellungen: 'Text kopieren' bei Sicherung nur mit erweiterten Funktionen
+OK      Einstellungen: der Sicherungsstand steht nur einmal sichtbar (in der Zusammenfassung)
+OK      Einstellungen: 'Dunkler Hintergrund' ist bei 'Hell' ausgeblendet
+OK      Einstellungen: bei 'System' ist 'Dunkler Hintergrund' wieder da
+OK      Prüfung 1.45.60: ein laufendes Speichern schreibt den gelöschten Tresor nicht wieder hin
+OK      Prüfung 1.45.60: Tresor löschen entfernt auch geschlummerte Erinnerungen und Meldungen (Android)
+OK      Prüfung 1.45.60: Tresor löschen entfernt noch nicht eingelesene Kamerafotos (Android)
+OK      Prüfung 1.45.60: fehlende Bilder in einer Sicherung werden erkannt (und dann gemeldet) statt still verloren
+OK      Speichern: ein langsamer älterer Speichervorgang überschreibt den neueren nicht
+OK      Speichern: eine Änderung direkt vor dem Sperren wird trotzdem gespeichert
+OK      Speichern: nach einem Fehlschlag speichert die Warteschlange weiter
+OK      Speichern: ein laufender Speichervorgang beim Passwortwechsel hinterlässt einen Tresor mit dem neuen Passwort
+OK      Auffüllen: kleine Tresore unterschiedlicher Größe sind gleich groß (16 KiB)
+OK      Auffüllen: größere Tresore wachsen in 16-KiB-Stufen
+OK      Auffüllen: der aufgefüllte Tresor öffnet sich vollständig
+OK      Auffüllen: alte, nicht aufgefüllte Tresore öffnen sich weiter
+OK      Prüfung 1.45.60: Wiederherstellen mit falschem Passwort lässt den vorhandenen Tresor unberührt
+OK      Checklisten: Enter ohne Tastenmeldung (Android) legt den nächsten eingerückten Punkt an
+OK      Checklisten: Umbruch als Text (Android-Tastatur) legt den nächsten eingerückten Punkt an
+OK      Checklisten: Umbruch auf leerem eingerücktem Punkt rückt eine Stufe aus
+OK      Checklisten: schickt die Tastatur nach Enter noch einen Umbruch hinterher, entsteht kein doppelter Punkt
+OK      Checklisten: eingefügter Text mit Umbrüchen bleibt unverändert
+OK      Checklisten: das Diagnoseprotokoll nennt Tastaturereignisse, aber keinen Inhalt
+OK      Checklisten: Enter erkennt auch Punkte mit unsichtbaren Sonderzeichen
+OK      Checklisten: ein Punkt ohne Leerzeichen nach [ ] gilt als leer und rückt aus
+OK      Checklisten: Zeilenform im Protokoll verrät keine Buchstaben
+OK      Checklisten: normaler Text bekommt beim Umbruch keinen Punkt
+OK      Checklisten: die Enter-Taste wirkt weiter genau einmal
+OK      PDF: in der einfachen Ansicht gibt es kein Anhängen von PDFs
+OK      PDF: mit erweiterten Funktionen und in der App möglich
+OK      PDF: nach dem Einlesen werden genau die gelesenen Seiten-Dateien gelöscht, nichts anderes
+OK      PDF: die Seiten einer PDF gehören zusammen
+OK      PDF: beim Schreiben erscheint die PDF als ein Stapel mit Seitenzahl
+OK      PDF: gespeichert als Bilder plus Gruppe der Seiten
+OK      PDF: Seiten werden schärfer gespeichert als Fotos (2000 Pixel)
+OK      PDF: die Karte zeigt Foto und PDF-Stapel
+OK      Bildansicht: die erste Seite einer offenen Notiz ist schon vorgeladen
+OK      Bildansicht: beim Öffnen wächst die Seite aus der Vorschau und die Vorschau blendet dabei aus
+OK      Bildansicht: die Ansicht erscheint nie ohne Bild (kein schwarzes Blinken)
+OK      PDF: Antippen des Stapels zeigt die Seiten zum Blättern
+OK      PDF: die Nachbarseiten werden vorgeladen
+OK      Bildansicht: beim Wischen ist die nächste Seite schon zu sehen (kein schwarzes Bild)
+OK      Bildansicht: nach links wischen blättert zur nächsten Seite
+OK      Bildansicht: nach dem Wischen wird nicht versehentlich gezoomt
+OK      Bildansicht: kurzes Wischen federt zurück und bleibt auf der Seite
+OK      Bildansicht: nach rechts wischen blättert zurück
+OK      Bildansicht: auch mitten im Blättern ist kein Bild leer
+OK      Bildansicht: die Pfeile blättern weiter, mit Bewegung
+OK      Bildansicht: Antippen verschiebt und vergrößert nichts
+OK      Bildansicht: ein vergessener Finger blockiert das Blättern nicht
+OK      Bildansicht: zwei Finger vergrößern nur das Bild
+OK      Bildansicht: vergrößert verschiebt ein Finger den Ausschnitt und blättert nicht
+OK      Bildansicht: am Rand bleibt das vergrößerte Bild stehen
+OK      Bildansicht: beim Blättern geht es zurück auf Originalgröße
+OK      Ansicht: die App selbst lässt sich nicht vergrößern
+OK      Bildansicht: nach dem Drehen passt sich der vergrößerte Ausschnitt an den Rand an
+OK      Bildansicht: Schließen gibt die vorgeladenen Seiten frei
+OK      Bildansicht: nach dem Schließen ist die Vorschau wieder voll sichtbar
+OK      PDF: eine Sicherung enthält die Seiten und die Gruppe
+OK      PDF: nach dem Passwortwechsel zeigt die Gruppe auf die neu verschlüsselten Seiten
+OK      PDF: ungültige Gruppen werden beim Einlesen bereinigt
+OK      PDF: Entfernen nimmt alle Seiten der PDF weg
+OK      PDF: nach dem Speichern ohne PDF ist auch die Gruppe weg
+OK      PDF: passt eine PDF nicht mehr ganz in die Notiz, kommt sie gar nicht dazu (keine halben Dokumente)
+OK      PDF: scheitert eine Seite, bleibt vom Dokument nichts zurück
+OK      PDF: eine PDF mit 20 Seiten passt ganz hinein
+OK      PDF: zu viele Seiten werden abgelehnt und gemeldet
+OK      PDF: unbekannte Dateigröße wird abgelehnt und erklärt
+OK      PDF: zu große Datei wird abgelehnt und gemeldet
+OK      PDF: geschützte PDF wird verständlich gemeldet
+OK      PDF: unlesbare PDF wird gemeldet
+OK      PDF: hängt das Lesen, meldet Chiffre den Abbruch
+OK      Zeichnen: die Fläche bleibt groß, auch beim Vermessen während des Hereingleitens
+OK      Fotos: ältere App ohne gezieltes Löschen räumt wie bisher alles auf
+OK      Fotos: fremde Dateinamen werden nie zum Löschen weitergegeben
+OK      PDF: ohne Unterstützung der App (Browser, ältere App) kein PDF-Menüpunkt
+OK      Sperren: Hinzufügen aus einer Sicherung legt nach dem Sperren keine entschlüsselten Notizen in den Speicher
+OK      Sperren: ohne Sperren fügt die Sicherung ihre Notizen weiterhin hinzu
+OK      Sperren: eine neue Notiz, während des Ablegens gesperrt, landet nicht im geleerten Speicher
+OK      Sperren: scheitert das Löschen wegen Sperrens, kommen die Notizen nicht zurück in den Speicher
+OK      Wiederherstellen: zu wenig Speicher für die Bilder ändert am bisherigen Tresor nichts
+OK      Wiederherstellen: dabei bleiben die bisherigen Bilder und nichts Halbes zurück
+OK      Wiederherstellen: Sperren mitten im Ablegen ändert nichts und räumt das Neue weg
+OK      Wiederherstellen: Sperren beim Einlesen der Datei bleibt gesperrt, Tresor byte-gleich, nichts im Speicher
+OK      Wiederherstellen: dasselbe mit einer Sicherung ohne Bilder
+OK      Wiederherstellen: Sperren beim Entschlüsseln bleibt gesperrt, Tresor byte-gleich
+OK      Wiederherstellen: Sperren beim Entschlüsseln ohne Bilder ebenso
+OK      Wiederherstellen: klappt alles, sind Notiz, Foto und PDF mit allen Seiten da
+OK      Wiederherstellen: die Bilder liegen unter neuen Kennungen, die alten sind weg
+OK      PDF: wird beim Einlesen gesperrt, sind alle schon erzeugten Vorschaubilder freigegeben und die Zwischendateien gelöscht
+OK      Teilen: zwei geteilte Bilder hängen an der neuen Notiz, Android verwirft seine Kopie
+OK      Teilen: Hinweis, dass es zum Speichern bereitsteht
+OK      Teilen: eine geteilte PDF kommt als ein Dokument mit allen Seiten an
+OK      Teilen: zu lange PDF wird mit der Seitenzahl abgelehnt und nichts übernommen
+OK      Teilen: abgelaufene Freigabe meldet „noch einmal teilen“
+OK      Teilen: solange Android noch liest, passiert nichts, danach kommt das Bild an
+OK      Teilen: im gesperrten Zustand wird nichts abgeholt, nach dem Entsperren hängen die Bilder an
+OK      Teilen: beim Speichern liegen die geteilten Bilder verschlüsselt im Bildspeicher
+OK      Teilen: gerade gespeicherte Bilder sind für das erste Öffnen schon vorbereitet
+OK      Teilen: Tresor löschen verwirft geteilte Bilder, die noch warten
+OK      Teilen: PDF, deren Seiten zusammen über 40 MB kämen, wird abgelehnt und nichts übernommen
+OK      Teilen: zu große Bilder (Datei, Bildpunkte, Summe) heißen „zu groß“, nicht „nicht lesbar“
+OK      Teilen: passen nicht alle Bilder ins Budget, kommen die übrigen mit dem Hinweis „18 nicht übernommen“
+OK      Teilen: abgelehnte und gekürzte Teilvorgänge verändern bestehende Notizen, verschlüsselte Bilder und den Tresor nicht
+OK      Teilen: die neuen Meldungen gibt es auch auf Englisch
+OK      Android: geteilte Bilder werden einmal und begrenzt gelesen (auch ohne Größenangabe), Maße und Bild aus denselben Bytes
+OK      Android: Grenzen 30 MB je Datei, 120 MB Gelesenes, 100 MP, höchstens 12 MP beim Dekodieren, 40 MB für alle JPEGs zusammen
+OK      Android: Bilder und PDF-Seiten laufen über das Budget; ein neues Teilen bricht das alte sofort ab, auch mitten im Lesen
+OK      Android: höchstens zwei Teilen-Vorgänge gleichzeitig, sonst Meldung statt weiterem Faden
+OK      Android: normale PDF hat dieselbe 40-MB-Grenze für alle Seitenbilder (ganz oder gar nicht)
+OK      Android: Sicherungsordner ersetzt ohne Umbenennen über BackupSwap; Kopie erst nach geprüfter Hauptdatei gelöscht, frühere Kopien erst nach Erfolg
+OK      Android: meldet der Speicherort keine Größe, wird die Sicherung vollständig zurückgelesen und Byte für Byte verglichen
+OK      Android: Seitenbilder werden auch bei Fehlern freigegeben
+OK      Android: PDFs (Teilen und Anhängen) öffnen mit Abbruchsignal, die Datei hängt mit Zeitlimit am Vorgang
+OK      Android: nach dem Zeitlimit zählt nichts mehr, was der PDF-Renderer liefert (vor jeder Seite und nach der letzten)
+OK      Android: hängt der PDF-Renderer selbst, gibt Chiffre auf (Anhängen und Teilen): Auswahl beendet, Meldung, später Geliefertes verworfen
+OK      Android: beim Beenden der App werden laufende Importe abgebrochen
+OK      Android: Java-Tests laufen durch (Grenzen beim Teilen; Austausch im Sicherungsordner mit eingestreuten Fehlern)
+OK      Notizmenü Einfach (Lesen): kein „Bearbeiten“ (Stift unten) und kein „Alle abhaken“, Ablauf vor Farbe
+OK      Notizmenü Einfach (Lesen): frühere Fassungen vor Tresor sperren, Löschen zuletzt
+OK      Notizmenü Einfach (Lesen): der Stift unten rechts bleibt
+OK      Notizmenü Einfach (Bearbeiten): oben „Änderungen verwerfen“, dann Ablauf und Farbe, kein „Alle abhaken“, Löschen zuletzt
+OK      Notizmenü Erweitert (Lesen): „Bearbeiten“ und „Alle abhaken“ sind da, danach Ablauf vor Farbe
+OK      Neue Notiz: „Erledigte nach unten sortieren“ nur in Erweitert (wie in den Notizen), Ablauf zuerst
+OK      Sicherung: eingefügter Text über 48 MB wird vor dem Einlesen abgelehnt
+OK      Sicherung: eine Datei mit 128 MiB, 10 Durchläufen und 4 Lanes wird abgelehnt, bevor gerechnet wird
+OK      PDF anhängen: ergäben die Seiten zusammen über 40 MB, kommt dieselbe Meldung wie beim Teilen
+OK      Bilder: scheitert die Umwandlung, wird das dekodierte Bild trotzdem sofort freigegeben
+OK      Bildmaße aus dem Dateikopf: JPEG, PNG, WebP (verlustbehaftet und verlustfrei), GIF, BMP, HEIC; unbekanntes Format ergibt nichts
+OK      Bildauswahl: über 100 Megapixel abgelehnt, ohne zu dekodieren; anderes Format (TIFF) als Format gemeldet, kaputte Datei als nicht lesbar; genau 100 MP noch erlaubt
+OK      Bildauswahl: ein großes Foto wird weiter richtig auf 1280 px gebracht (auch beim verkleinerten Dekodieren)
+OK      Bildauswahl: verkleinertes Dekodieren bleibt in jeder Drehung bei höchstens 24 MP und vergrößert nie; normale Bilder treffen 1280 px
+OK      Bildauswahl: ein gedrehtes, schmales Bild wird beim Dekodieren nicht vergrößert (EXIF-Drehung)
+OK      Teilen: hängen noch frühere Vorgänge, kommt eine ruhige Meldung statt eines weiteren Imports
+OK      Einstellungen: Bereiche gleiten über Maske und Verschiebung auf (keine Höhe Bild für Bild), ohne Reste danach
+OK      Einstellungen: Zurücktippen mitten im Gleiten kehrt um, Zuklappen bringt alles an den alten Platz
+OK      Wischen: im Schreibfeld wechselt ein schneller Wisch auch, wenn die WebView die Berührung übernimmt
+OK      Wischen: im Schreibfeld wechselt ein schneller Wisch wie bisher
+OK      Wischen: langsames Ziehen im Schreibfeld bleibt dem Cursor und wechselt nicht
+OK      Wischen: ein kurzer Zug im Schreibfeld wechselt nicht
+OK      Wischen: im Schreibfeld übernimmt ein schneller waagerechter Wisch die Bewegung (keine Cursor-Lupe), Scrollen und langsames Ziehen bleiben
+OK      Wischen: das Schreibfeld gibt beim schnellen Wisch sofort den Fokus ab (die Lupe der WebView verschwindet)
+OK      Wischen: in der Notizenliste hat das Schreibfeld keinen Fokus mehr
+OK      Wischen: mit markiertem Text bleibt man beim Schreiben, Markierung und Fokus bleiben
+OK      Editor: das Schreibfeld ist nur so hoch wie der Text, die Fläche darunter gehört nicht dazu
+OK      Editor: Antippen der leeren Fläche setzt den Cursor ans Textende
+OK      Editor: langes Halten auf der leeren Fläche markiert nichts
+OK      Wischen: auf der leeren Fläche unter markiertem Text bleibt man beim Schreiben
+OK      Wischen: auf der leeren Fläche wechselt ein schneller Wisch ohne Markierung zu den Notizen
+OK      Entwurf: angefangener Text liegt nur verschlüsselt gespeichert
+OK      Entwurf: nach Sperren und Entsperren steht der angefangene Text wieder im Editor, samt Titel, Farbe und Anheften
+OK      Entwurf: nach dem Speichern ist der Entwurf weg und kommt nicht doppelt zurück
+OK      Entwurf: „Entwurf verwerfen“ entfernt ihn dauerhaft
+OK      Bearbeiten: Rückkehr aus Kamera oder Dateiauswahl baut den offenen Editor nicht neu auf, ungespeicherter Text bleibt
+OK      Bearbeiten: Tippen auf die Zeichnung öffnet das Zeichenblatt
+OK      Fokus-Leiste: die Markierung erscheint auch, wenn die Liste im Verborgenen aufgebaut wurde
+OK      Entwurf: Tresor löschen entfernt auch den Entwurf
+OK      Umlaute: Tresor mit „u plus Pünktchen“ öffnet sich auch mit eingetipptem „ü“
+OK      Umlaute: ein wirklich falsches Passwort bleibt falsch
+OK      Umlaute: Passwortprüfung erkennt die andere Schreibweise
+OK      Umlaute: Sicherung öffnet sich mit der anderen Schreibweise
+OK      Umlaute: Passwortwechsel nimmt das alte Passwort in der anderen Schreibweise an
+OK      Umlaute: ein falsches Passwort mit Umlaut zählt als ein Fehlversuch
+
+1795 von 1798 Prüfungen bestanden
+
+FEHLER  Checkliste: in das Feld lässt sich tippen, nichts wird abgehakt  [[ ] Nägel
+FEHLER  Checkliste: Tipp auf das Kästchen hakt ab, ohne zu öffnen
+FEHLER  Sperr-Ring: läuft mindestens eine Runde und leuchtet vor dem Öffnen kurz auf  [[1271, None]]
+Protokoll / log: /var/folders/fs/6m7m9s710ld6hbj0g2s47b740000gn/T/chiffre-tests.XXXXXX.5VIXOJGTMq

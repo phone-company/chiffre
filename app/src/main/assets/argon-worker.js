@@ -3,6 +3,8 @@
 // Kein Netz, kein Speicher, kein Zugriff auf Notizen. Der Rechenkern ist derselbe wie in index.html (argonRun); ein Test vergleicht beide.
 "use strict";
 function argonRun(mod, pwb, salt, m, t, p) {
+  // Eingaben prüfen, bevor Speicher wächst oder etwas kopiert wird: Salz 8 bis 64 Bytes, Passwort höchstens 4096 (wie im C-Teil)
+  if (!(salt instanceof Uint8Array) || salt.length < 8 || salt.length > 64 || !(pwb instanceof Uint8Array) || pwb.length > 4096) throw new Error("argon2-eingabe");
   const x = new WebAssembly.Instance(mod, {}).exports;   // frische Instanz je Aufruf: der Speicher wird danach freigegeben
   const mp = 4 * p * Math.floor(m / (4 * p));
   const need = x.mem_base() + mp * 1024, have = x.memory.buffer.byteLength;

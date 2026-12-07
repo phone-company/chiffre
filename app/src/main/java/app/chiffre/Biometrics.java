@@ -15,6 +15,7 @@ import android.os.Looper;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyPermanentlyInvalidatedException;
 import android.security.keystore.KeyProperties;
+import android.security.keystore.UserNotAuthenticatedException;
 import android.util.Base64;
 
 import java.security.GeneralSecurityException;
@@ -41,6 +42,14 @@ final class Biometrics {
     static final int KIND_ERROR = 1;
     static final int KIND_INVALID = 2;
     static final int KIND_LOCKOUT = 3;
+    /**
+     * Der Schlüssel ist da, Android lässt ihn aber nicht benutzen, obwohl das Gerät entsperrt ist ("User not
+     * authenticated" schon beim Start). Ein Neueinrichten hilft dann. Schlüssel und gemerktes Passwort bleiben, bis das
+     * nach der nächsten Passworteingabe geschieht.
+     */
+    static final int KIND_RESEAL = 4;
+    /** So lange wird vor dem zweiten Versuch gewartet: direkt nach dem Entsperren des Handys kann es ein Moment sein. */
+    static final long RETRY_MS = 600L;
 
     static final int STATUS_UNSUPPORTED = 0;
     static final int STATUS_NOT_ENROLLED = 1;
@@ -224,7 +233,7 @@ final class Biometrics {
             cb.onFailure(KIND_ERROR, step + ":" + describe(e));
             return;
         }
-        prompt(a, a.getString(R.string.bio_title_enable), cipher, new Authed() {
+        prompt(a, Lang.of(a).getString(R.string.bio_title_enable), cipher, new Authed() {
             @SuppressLint("ApplySharedPref")   // bewusst commit(): erst gespeichert, dann "eingerichtet" melden
             @Override
             public void onSuccess(byte[] unused) {
@@ -265,6 +274,14 @@ final class Biometrics {
 
     /** Fragt den Fingerabdruck ab und liefert bei Erfolg das gemerkte Passwort. */
     static void unlock(Activity a, Callback cb) {
+        unlockTry(a, cb, 0);
+    }
+
+    private static void unlockTry(Activity a, Callback cb, int attempt) {
+        if (a.isFinishing() || a.isDestroyed()) {
+            cb.onFailure(KIND_CANCELED, "");
+            return;
+        }
         if (Build.VERSION.SDK_INT < 28 || !isEnabled(a)) {
             cb.onFailure(KIND_ERROR, "na");
             return;
@@ -298,12 +315,22 @@ final class Biometrics {
             clear(a);
             cb.onFailure(KIND_INVALID, "data");
             return;
+        } catch (UserNotAuthenticatedException e) {
+            // Android lässt den Schlüssel gerade nicht benutzen, obwohl das Gerät entsperrt ist. Direkt nach dem
+            // Entsperren des Handys kann das ein Moment sein: einmal still noch einmal versuchen. Bleibt es so, hilft
+            // nur Neueinrichten; das übernimmt die Web-App nach der nächsten Passworteingabe. Nichts wird gelöscht.
+            if (attempt == 0) {
+                new Handler(Looper.getMainLooper()).postDelayed(() -> unlockTry(a, cb, 1), RETRY_MS);
+                return;
+            }
+            cb.onFailure(KIND_RESEAL, "init:" + describe(e));
+            return;
         } catch (Exception e) {
             // Alles andere kann vorübergehend sein. Schlüssel und Passwort bleiben erhalten.
             cb.onFailure(KIND_ERROR, "init:" + describe(e));
             return;
         }
-        prompt(a, a.getString(R.string.bio_title_unlock), cipher, new Authed() {
+        prompt(a, Lang.of(a).getString(R.string.bio_title_unlock), cipher, new Authed() {
             @Override
             public void onSuccess(byte[] unused) {
                 Cipher c = authed != null ? authed : cipher;
@@ -345,7 +372,7 @@ final class Biometrics {
         }
         BiometricPrompt.Builder builder = new BiometricPrompt.Builder(a)
                 .setTitle(title)
-                .setNegativeButton(a.getString(R.string.bio_cancel), a.getMainExecutor(),
+                .setNegativeButton(Lang.of(a).getString(R.string.bio_cancel), a.getMainExecutor(),
                         (dialog, which) -> cb.onFailure(KIND_CANCELED, ""));
         if (Build.VERSION.SDK_INT >= 30) {
             builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG);

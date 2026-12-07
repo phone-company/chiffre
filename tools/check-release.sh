@@ -113,10 +113,16 @@ hits = [f for f in tree if f not in local and f != "tools/check-release.sh" and 
 check("Ordner: keine Passwörter oder Schlüssel im Text", not hits, hits[:3])
 for z in [a for a in sys.argv[1:] if a.endswith(".zip")]:
     zf = zipfile.ZipFile(z); names = zf.namelist()
+    # Update-Zip (Dateien ab Projektordner) oder vollständiges Quell-Zip mit einem Ordner obenauf (chiffre-1.45.84/...)
+    tops = {n.split("/", 1)[0] for n in names}
+    pre = next(iter(tops)) + "/" if len(tops) == 1 else ""
+    if pre and pre + "app/build.gradle.kts" not in names:
+        pre = ""
+    rel = lambda n: n[len(pre):] if pre and n.startswith(pre) else n
     check(z + ": keine Schlüssel- oder Zugangsdateien", not [n for n in names if forbidden.search(n) and not n.endswith(".example")], [n for n in names if forbidden.search(n)][:3])
-    zh = [n for n in names if n != "tools/check-release.sh" and not n.endswith((".png", ".wasm", ".jar")) and pat.search(zf.read(n))]
+    zh = [n for n in names if rel(n) != "tools/check-release.sh" and not n.endswith((".png", ".wasm", ".jar", "/")) and pat.search(zf.read(n))]
     check(z + ": keine Passwörter oder Schlüssel im Text", not zh, zh[:3])
-    check(z + ": enthält Version " + str(ver), "app/build.gradle.kts" in names and ('versionName = "%s"' % ver).encode() in zf.read("app/build.gradle.kts"))
+    check(z + ": enthält Version " + str(ver), (pre + "app/build.gradle.kts") in names and ('versionName = "%s"' % ver).encode() in zf.read(pre + "app/build.gradle.kts"))
 
 print("\n%d Prüfungen bestanden, %d Fehler" % (ok_n, len(bad)))
 sys.exit(1 if bad else 0)

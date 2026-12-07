@@ -23,8 +23,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Bei jeder neuen Version beide Werte erhöhen. Wörtliche Zahlen, damit F-Droid sie lesen kann.
-        versionCode = 198
-        versionName = "1.45.82"
+        versionCode = 200
+        versionName = "1.45.84"
     }
 
     signingConfigs {

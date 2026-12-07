@@ -19,14 +19,14 @@ Repo: https://github.com/phone-company/chiffre.git
 # AllowedAPKSigningKeys: 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9
 
 Builds:
-  - versionName: 1.45.82
-    versionCode: 198
-    commit: v1.45.82
+  - versionName: 1.45.84
+    versionCode: 200
+    commit: v1.45.84
     subdir: app
     gradle:
       - yes
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 1.45.82
-CurrentVersionCode: 198
+CurrentVersion: 1.45.84
+CurrentVersionCode: 200

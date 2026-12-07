@@ -1,0 +1,1 @@
+Tidier menus in notes: Simple leaves out duplicate and rarely used entries, and "Change expiry" comes first everywhere. Security: stricter limits when reading backups, images, PDFs and shared files; a hanging PDF can be cancelled. The backup folder now replaces backups without ever being left without a complete one.

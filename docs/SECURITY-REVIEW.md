@@ -69,3 +69,59 @@ Source: a note from another AI about sharing from other apps (new in 1.45.82), t
 | Own review: a share that was discarded or replaced by a new one kept running in the background until done. It now stops at the next image or page and releases everything. Intermediate bitmaps are released on errors too. | note | 1.45.82 |
 
 The limits have their own Java test without Android (`tests/java`) that checks real numbers: unknown size, exactly 30 MB and one byte more, above and just below 100 megapixels, 20 images over 40 MB, a PDF over the remaining budget, images and PDF together, and cancelling during the import. The app's automated checks also make sure that rejected shares do not change existing notes or encrypted images.
+
+## Review after 1.45.82 (December 2026)
+
+1.45.83 was not released. The fixes from all review rounds in this section ship together with 1.45.84; the headings name the version that was reviewed in each round.
+
+Source: static review of the 1.45.82 source code by another AI, together with the developer's own review with Claude. No independent human review. No access to note contents was found; the findings concern availability, resource use and the reliability of backups.
+
+| Finding | Severity | Fixed in |
+|---|---|---|
+| Backups were accepted with Argon2 parameters up to 128 MiB, 10 passes and 4 lanes, and after a timeout of the worker thread the page computed again itself. A crafted file could have blocked or crashed the app for a long time. Now only the parameters Chiffre itself has ever written are accepted (64 MiB, 1 lane, 6 or 3 passes), and after a timeout Chiffre stops with a message. | medium | 1.45.84 |
+| Backup folder: the old backup was deleted before the new one was renamed; if renaming failed, Chiffre still reported success. If a storage location could never rename, the next run first deleted the temporary file, which was then the only complete backup. Now the backup is replaced without renaming: write and check a safety copy, overwrite and check the main file, only then delete the copy. Errors are reported, and a complete backup is always in the folder. | medium | 1.45.84 |
+| Sharing: the 40 MB limit only covered images that were taken over. With many unreadable files each was tried, up to 20 × 30 MB could be read in total, a read could hang in another app, and a new share stopped the old one only at the next image. Now: at most 20 attempts, at most 120 MB read, no more reading when the budget is nearly full, cancelling and a 30-second time limit close the file being read, at most two shares at once. | medium | 1.45.84 |
+| Attaching a PDF: the 40 MB limit for all page images only applied to sharing. It now applies here too, all or nothing. | medium | 1.45.84 |
+| Pasted backup text had no size limit before parsing. It now has the same limit as a file (48 MB). | low | 1.45.84 |
+| If converting an image failed, the decoded image stayed in memory until the next garbage collection. It is now always released at once. | low | 1.45.84 |
+| Sharing decoded up to 16 instead of the planned 12 megapixels at once. This was meant for full quality, but since images are stored at 1280 px at most, it gained nothing. Now 12 megapixels. | note | 1.45.84 |
+
+Each finding has its own checks: in the web app (rejected Argon2 parameters, timeout without recomputing, oversized text, releasing the image, messages) and in the Java test of the limits (attempts, total read, nearly full budget, cancelling and time limit on a hanging read). The backup folder replacement has its own Java test with a simulated storage location that injects faults, and is tested on the device with a USB stick.
+
+### Follow-up review of the 1.45.83 draft
+
+The same other AI reviewed the 1.45.83 draft (statically and with the Java test), together with the developer's own review with Claude.
+
+| Finding | Severity | Fixed in |
+|---|---|---|
+| The new 120 MB limit for everything read could be exceeded: the check came only after a whole buffer had been read. In the test (110 MB used, file without size delivering 30 MB) 126 MB were read. Each read is now capped beforehand to what is left plus one byte; at most one byte is read beyond the limit. | medium | 1.45.84 |
+| Backup folder: if the storage location reported no size, the written backup was not checked. It is now read back completely and compared byte by byte before the copy is deleted. | medium | 1.45.84 |
+| Own review: the random test of the replacement found a case where, after several failures in a row (including a copy that could not be deleted), no complete backup was left, because an older copy was deleted before success. Now no existing file is deleted or overwritten before the whole replacement has worked. | medium | 1.45.84 |
+
+### Review of the complete 1.45.83 source code
+
+The same other AI reviewed the complete source code of the draft (statically and with the Java tests; browser tests and the Android build were not possible in its environment), together with the developer's own review with Claude. The two fixes above were confirmed. No access to note contents was found.
+
+| Finding | Severity | Fixed in |
+|---|---|---|
+| Backups: the salt length was not limited. A crafted salt was decoded and copied into the memory of the computing core before the reference implementation rejected it; after that the page computed again itself. Salt (8 to 64 bytes) and IV (12 bytes) are now checked before anything is decoded, and the computing core checks salt and password length itself before it allocates memory. | medium | 1.45.84 |
+| PDFs: opening had no cancellation signal, the file was not attached to the job with a time limit, and attaching through the file picker could not be cancelled. Both paths now open with a cancellation signal (30 seconds), the PDF is closed after 60 seconds, and whatever is rendered after that does not count. A new PDF and closing the app cancel. Own review: if Android's renderer itself hangs, it cannot be stopped from outside; the file picker would then have stayed blocked until a restart. Chiffre now gives up after 95 seconds, reports it and discards whatever arrives later. | medium | 1.45.84 |
+| Normal image picking: the 100-megapixel limit only applied to sharing; an image was decoded without a prior check. Chiffre now reads the dimensions from the file first and rejects images that are too large and formats without readable dimensions without decoding them. Own review: the browser applies the downscaling to the image as rotated by EXIF; a rotated narrow strip would have been enlarged on top. This is fixed. | low | 1.45.84 |
+| Backup folder: if the storage location threw an error when asked for the size, the run stopped instead of reading back. It now reads back completely and compares in that case too. | note | 1.45.84 |
+| Old PBKDF2 backups were accepted with up to 2,000,000 iterations. Chiffre never wrote more than 600,000; that is now the limit. | note | 1.45.84 |
+
+Each finding has its own checks: salts of 7, 65 and 100,000 bytes (rejected before the computing core allocates memory), iterations above 600,000, header dimensions for all supported formats, an image above 100 megapixels without decoding, a real JPEG with EXIF rotation, the decoding size in any rotation, the message for a hanging PDF. The Java test adds: a file no longer counts after cancelling or a timeout, and a storage location whose size query fails is read back.
+
+### Second review of the complete 1.45.83 source code
+
+The same other AI reviewed the revised version again (statically and with the Java tests; browser tests and the Android build were again not possible in its environment), together with the developer's own review with Claude. No access to note contents was found.
+
+| Finding | Severity | Fixed in |
+|---|---|---|
+| AVIF/HEIC: the size was searched for rather than read, namely the largest "ispe" in the first 256 KiB. A small, false value at the front and the real one behind the image data would have bypassed the pixel limit. Chiffre now evaluates the file structure (meta, pitm, ipma, ispe) and takes the size of the primary image; if any other size in the file is above the limit, the file is rejected as well. If anything is unclear, it is rejected. | medium | 1.45.84 |
+| Own review: if the first frame of a GIF sticks out beyond the size in the header, Chromium enlarges the whole image to it (tested: header 10 × 10, decoded 3000 × 2000). All frames now count with offset and size. | medium | 1.45.84 |
+| Image picking: if scaled-down decoding failed, decoding was retried without scaling. Own review on this: Chromium decodes the whole image first even when scaling down (measured: 144-MP image, about 700 MB extra). The statement in the draft that at most 24 megapixels were decoded at once was therefore wrong. There is now no fallback for large images, and the limit when attaching is 64 instead of 100 megapixels (up to about 256 MB for one image). | medium | 1.45.84 |
+| PDFs: a thread hanging in Android's renderer kept running after giving up, and further PDFs could start new threads. Page images created so far were deleted only when the thread came back. At most two PDF jobs now run at once (attaching and sharing together); one that was given up keeps counting until its thread ends. Page images are deleted at once when giving up; writing and deleting never run at the same time, and no file is created after that. Closing the app cancels all PDF jobs. | medium | 1.45.84 |
+| Backup folder: if the storage location reported a size, only the size was compared; the same length with wrong content would have gone unnoticed. Every written file is now read back completely and compared. | note | 1.45.84 |
+
+Each finding has its own checks: AVIF/HEIC with the real size behind the image data and a false one at the front, with 32-bit IDs, without a size for the primary image, with a duplicate or truncated meta, with conflicting values and with a huge additional image, plus two real AVIF files; GIF with a frame that sticks out, an animated one and a truncated one; the 64-MP limit; a failing scaled-down decode without fallback. In the Java test, exactly two of 50 simultaneous attempts get a PDF slot, a job that was given up does not release its slot, and the backup folder detects wrong content with the correct size. The memory measurement in Chromium was a one-off check and is not part of the automated tests.
