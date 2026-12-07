@@ -2598,7 +2598,7 @@ with sync_playwright() as p:
     card = pc.locator(":is(#soonList, #activeList) li.note", has_text="Passwort-Test")
     check("Passwort ändern: nach Neustart gehen Notizen und Bilder mit dem neuen Passwort auf", pc.evaluate("notes.length") == n_before and card.locator("img.th").count() == 2 and card.locator("img.th").first.evaluate("e => e.naturalWidth > 0"))
     open_menu(pc)
-    bk = pc.evaluate("backupWithImages().then(b => typeof b === 'string' ? b : JSON.stringify(b))")
+    bk = pc.evaluate("exportVault(true).then(b => typeof b === 'string' ? b : JSON.stringify(b))")
     check("Passwort ändern: neue Sicherung öffnet nur mit dem neuen Passwort", pc.evaluate("""async ([txt, pw]) => { try { await openBackup(JSON.parse(txt), pw); return true; } catch (e) { return false; } }""", [bk, NEWPW]) is True and pc.evaluate("""async ([txt, pw]) => { try { await openBackup(JSON.parse(txt), pw); return true; } catch (e) { return false; } }""", [bk, PW]) is False)
     cc.close()
     # Abbruch beim Speichern: der alte Tresor bleibt, nichts geht verloren
@@ -2693,7 +2693,7 @@ with sync_playwright() as p:
     cj2, pj2 = feat_ctx()
     go(pj2, "write"); pick(pj2, "#imgNew", [big, small]); pj2.fill("#titleNew", "Sicherungstest"); addclick(pj2); pj2.wait_for_timeout(500)
     ids_a = pj2.evaluate("notes.find(n => n.img).img")
-    bk = pj2.evaluate("(async () => JSON.stringify(await backupWithImages()))()")
+    bk = pj2.evaluate("(async () => JSON.stringify(await exportVault(true)))()")
     bko = json.loads(bk)
     check("Bilder: Sicherungsdatei enthält die Bilder verschlüsselt", sorted(bko.get("imgs", {}).keys()) == sorted(ids_a) and all(k in bko for k in ("v", "kdf", "m", "t", "p", "salt", "iv", "ct")), list(bko.keys()))
     check("Bilder: Sicherung bleibt handlich (unter 1 MB für zwei Bilder)", len(bk) < 1_000_000, len(bk))
@@ -5852,7 +5852,7 @@ with sync_playwright() as p:
     check("Bildansicht: Schließen gibt die vorgeladenen Seiten frei", pp.evaluate("iv.pre.size") == 0 and pp.evaluate("iv.url") == "")
     check("Bildansicht: nach dem Schließen ist die Vorschau wieder voll sichtbar", pp.evaluate("[...document.querySelectorAll('img.th[data-imgids]')].every(x => { const t = x.closest('.pdfst') || x; return getComputedStyle(t).opacity === '1' && t.getAnimations().length === 0; })") and pp.evaluate("document.getElementById('imgSheet').hidden"))
     # Sicherung und Passwortwechsel behalten die Gruppe
-    bk_ = pp.evaluate("""async (pw) => { const v = await backupWithImages(); const r = await openBackup(JSON.parse(JSON.stringify(v)), pw); const n = r.notes.find(x => x.text.includes('Bordkarte'));
+    bk_ = pp.evaluate("""async (pw) => { const v = await exportVault(true); const r = await openBackup(JSON.parse(JSON.stringify(v)), pw); const n = r.notes.find(x => x.text.includes('Bordkarte'));
       return [n && n.pdf && n.pdf[0].length, Object.keys(v.imgs || {}).length]; }""", PW)
     check("PDF: eine Sicherung enthält die Seiten und die Gruppe", bk_ == [3, 4], bk_)
     rk_ = pp.evaluate("""async (pw) => { await changePassword(pw, pw + '-neu'); const n = notes.find(x => x.text.includes('Bordkarte'));
@@ -5907,7 +5907,7 @@ with sync_playwright() as p:
     pl.fill("#pw", PW); pl.fill("#pw2", PW); pl.click("#lockSubmit"); pl.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000)
     lk_ = pl.evaluate("""async (pw) => {
       notes = [{ id: 'lk01', text: 'Geheim aus der Sicherung', created: Date.now(), expires: Date.now() + 864e5 }]; await persist();
-      const bk = JSON.stringify(await backupWithImages());
+      const bk = JSON.stringify(await exportVault(true));
       notes = []; await persist();
       const out = [];
       // 1. Hinzufügen aus einer Sicherung, während der Entschlüsselung gesperrt
@@ -5955,10 +5955,10 @@ with sync_playwright() as p:
       // Sicherung: eine Notiz mit Foto und einer PDF aus zwei Seiten
       await put('bkfoto1', '#c00'); await put('bkpage1', '#0c0'); await put('bkpage2', '#00c');
       notes = [{ id: 'rs01', text: 'Aus der Sicherung', created: Date.now(), expires: Date.now() + 864e5, img: ['bkfoto1', 'bkpage1', 'bkpage2'], pdf: [['bkpage1', 'bkpage2']] }]; await persist();
-      const bk = JSON.stringify(await backupWithImages());
+      const bk = JSON.stringify(await exportVault(true));
       // zweite Sicherung ganz ohne Bilder
       notes = [{ id: 'rs02', text: 'Sicherung ohne Bilder', created: Date.now(), expires: Date.now() + 864e5 }]; await persist();
-      window.__bkNoImg = JSON.stringify(await backupWithImages());
+      window.__bkNoImg = JSON.stringify(await exportVault(true));
       // jetziger Tresor: eine andere Notiz mit eigenem Bild
       await imgClear(); await put('altbild1', '#888');
       notes = [{ id: 'jetzt1', text: 'Bisheriger Stand', created: Date.now(), expires: Date.now() + 864e5, img: ['altbild1'] }]; await persist();
@@ -6113,12 +6113,12 @@ with sync_playwright() as p:
     _ma3 = open(os.path.join(OUT, "app/src/main/java/app/chiffre/MainActivity.java"), encoding="utf-8").read()
     _sl = open(os.path.join(OUT, "app/src/main/java/app/chiffre/ShareLimits.java"), encoding="utf-8").read()
     check("Android: geteilte Bilder werden einmal und begrenzt gelesen (auch ohne Größenangabe), Maße und Bild aus denselben Bytes",
-          "ShareLimits.readAll(in, p.getStatSize(), ShareLimits.MAX_SRC_BYTES, read, job)" in _ma3 and _ma3.count("decodeByteArray(data, 0, data.length") == 2 and "BitmapFactory.decodeStream" not in _ma3 and "new ExifInterface(new ByteArrayInputStream(data))" in _ma3)
+          "ShareLimits.readTimed(in, p.getStatSize(), ShareLimits.MAX_SRC_BYTES, read, job, ShareLimits.READ_TIMEOUT_MS)" in _ma3 and _ma3.count("decodeByteArray(data, 0, data.length") == 2 and "BitmapFactory.decodeStream" not in _ma3 and "new ExifInterface(new ByteArrayInputStream(data))" in _ma3)
     check("Android: Grenzen 30 MB je Datei, 120 MB Gelesenes, 100 MP, höchstens 12 MP beim Dekodieren, 40 MB für alle JPEGs zusammen",
           "MAX_SRC_BYTES = 30L * 1024 * 1024" in _sl and "MAX_READ_TOTAL = 120L * 1024 * 1024" in _sl and "MAX_PIXELS = 100_000_000L" in _sl and "DECODE_PIXELS = 12_000_000L" in _sl and "MAX_TOTAL_BYTES = 40L * 1024 * 1024" in _sl and "synchronized boolean tryAdd" in _sl)
     check("Android: Bilder und PDF-Seiten laufen über das Budget; ein neues Teilen bricht das alte sofort ab, auch mitten im Lesen",
           "ShareLimits.collectImages(" in _ma3 and "ShareLimits.collectAll(total, i -> {\n                stillOpen(job, pfd);\n                return pageToJpeg(renderer, i);\n            }, budget, job, out);" in _ma3 and "shareJob.cancel();" in _ma3 and "catch (ShareLimits.Cancelled e)" in _ma3
-          and "job.attach(in, ShareLimits.READ_TIMEOUT_MS)" in _ma3 and "openFileDescriptor(u, \"r\", sig)" in _ma3)
+          and "job.attach(in, timeoutMs);" in _sl and "ShareLimits.readTimed(" in _ma3 and "openFileDescriptor(u, \"r\", sig)" in _ma3)
     check("Android: höchstens zwei Teilen-Vorgänge gleichzeitig, sonst Meldung statt weiterem Faden",
           "SHARE_THREADS_MAX = 2" in _ma3 and "shareThreads.get() >= SHARE_THREADS_MAX" in _ma3 and "shareThreads.decrementAndGet()" in _ma3)
     check("Android: normale PDF hat dieselbe 40-MB-Grenze für alle Seitenbilder (ganz oder gar nicht)",
@@ -6208,6 +6208,376 @@ with sync_playwright() as p:
           "private void keepShare(String text) {" in _mt and "if (pendingShareAt == at) {\n                pendingShare = null;" in _mt and _mt.count("keepShare(") == 3
           and "pendingShare = text;" in _mt[_mt.index("private void keepShare("):_mt.index("private boolean takeShareIntent(")] and "SystemClock.elapsedRealtime() - pendingShareAt >= SHARE_KEEP_MS" in _ts
           and "public void dropShared() {\n            pendingShare = null;" in _mt and 'typeof n.dropShared === "function") n.dropShared();' in open(os.path.join(OUT, "app/src/main/assets/app.js"), encoding="utf-8").read())
+    # Prüfbericht zu 1.45.84 (in 1.45.85): Lesefehler beim Passwortwechsel und beim Sichern, Ordner-Sicherung direkt nach dem Speichern
+    STUB85 = """window.__bk = { info: { set: true, name: 'STICK', state: 'ok' }, written: [], ret: 'ok', cleared: 0 };
+      window.ChiffreNative = { setBars() {}, rememberLook() {},
+        backupDirInfo() { return JSON.stringify(window.__bk.info); },
+        writeBackupFile(t) { if (window.__bk.ret === 'ok') window.__bk.written.push(t); return window.__bk.ret; },
+        clearBackupDir() { window.__bk.info = { set: false }; window.__bk.cleared++; } };"""
+    NW85 = "ganz-neues-passwort-85"
+    c85 = browser.new_context(viewport={"width": 390, "height": 800}, locale="de-DE"); c85.add_init_script(STUB85); c85.set_default_timeout(8000)
+    p85 = c85.new_page(); p85.goto(BASE)
+    p85.fill("#pw", PW); p85.fill("#pw2", PW); p85.click("#lockSubmit"); p85.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); p85.wait_for_timeout(600)
+    p85.evaluate("""async () => {
+      window.__put = async (id, c) => { const cv = document.createElement('canvas'); cv.width = 40; cv.height = 30; const x = cv.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 40, 30);
+        const b = new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/jpeg'))).arrayBuffer()); await imgPut({ id, t: await sealImg(key, id, 't', b), f: await sealImg(key, id, 'f', b) }); };
+      // Lesefehler des Bildspeichers für bestimmte Kennungen nachstellen; Schreibvorgänge mitzählen
+      window.__failGet = (ids) => { const P = IDBObjectStore.prototype; if (!window.__get0) window.__get0 = P.get;
+        P.get = function (k) { if (ids.includes(k)) throw new DOMException('kaputt', 'UnknownError'); return window.__get0.call(this, k); }; };
+      window.__okGet = () => { if (window.__get0) IDBObjectStore.prototype.get = window.__get0; };
+      window.__countPut = () => { const P = IDBObjectStore.prototype; if (!window.__put0) window.__put0 = P.put; window.__puts = [];
+        P.put = function (rec, ...a) { window.__puts.push(rec && rec.id); return window.__put0.call(this, rec, ...a); }; };
+      window.__okPut = () => { if (window.__put0) IDBObjectStore.prototype.put = window.__put0; };
+      for (const [id, c] of [['rk_bild_1', '#c00'], ['rk_bild_2', '#0c0'], ['rk_bild_3', '#00c']]) await __put(id, c);
+      const t = Date.now();
+      notes = [{ id: 'rk01', text: 'Mit drei Bildern', created: t, edited: t, expires: t + 864e5, img: ['rk_bild_1', 'rk_bild_2', 'rk_bild_3'] }];
+      await persist();
+    }""")
+    rk1_ = p85.evaluate("""async ([pw, nw]) => {
+      const before = localStorage.getItem(STORE_KEY), ids0 = (await imgIds()).sort().join(), k0 = key;
+      __failGet(['rk_bild_3']); __countPut();
+      document.getElementById('pwOld').value = pw; document.getElementById('pwNew').value = nw; document.getElementById('pwNew2').value = nw;
+      try { await onPwChange({ preventDefault() {} }); } finally { __okGet(); __okPut(); }
+      const rd = []; for (const id of notes[0].img) { try { const r = await imgGet(id); rd.push(!!r && (await openImg(key, id, 'f', r.f)).length > 0); } catch (e) { rd.push(false); } }
+      return { same: localStorage.getItem(STORE_KEY) === before, ids: (await imgIds()).sort().join() === ids0, key: key === k0, msg: document.getElementById('pwChMsg').textContent,
+               puts: __puts.length, img: notes[0].img.join(), rd: rd.every(Boolean), oldOk: await checkPassword(pw), newOk: await checkPassword(nw) };
+    }""", [PW, NW85])
+    check("Passwortwechsel: Lesefehler beim dritten Bild, nachdem zwei schon umgeschlüsselt waren: Tresor byte-gleich, Schlüssel und Notizen unverändert",
+          rk1_["puts"] == 2 and rk1_["same"] is True and rk1_["key"] is True and rk1_["img"] == "rk_bild_1,rk_bild_2,rk_bild_3", rk1_)
+    check("Passwortwechsel: dabei bleiben keine halben Einträge zurück, alle Bilder lassen sich weiter öffnen", rk1_["ids"] is True and rk1_["rd"] is True, rk1_)
+    check("Passwortwechsel: das alte Passwort gilt weiter, das neue nicht; Lesefehler heißt 'gleich noch einmal versuchen', nicht 'beschädigt'",
+          rk1_["oldOk"] is True and rk1_["newOk"] is False and "Ein Bild ließ sich nicht lesen. Es wurde nichts geändert, bitte versuche es gleich noch einmal." in rk1_["msg"] and "beschädigt" not in rk1_["msg"], rk1_)
+    # unvollständige und beschädigte Einträge: Abbruch mit der Notiz, nach drei schon umgeschlüsselten Bildern
+    def rk_bad(kind):
+        return p85.evaluate("""async ([pw, nw, kind]) => {
+          await __put('rk_bild_4', '#fa0');
+          const ok4 = await imgGet('rk_bild_4');
+          const bad = kind === 'not' ? { id: 'rk_bild_4', f: ok4.f } : kind === 'nof' ? { id: 'rk_bild_4', t: ok4.t }
+            : (() => { const ct = new Uint8Array(ok4.f.ct.slice(0)); ct[20] ^= 1; return { id: 'rk_bild_4', t: ok4.t, f: { iv: ok4.f.iv, ct: ct.buffer, a: 1 } }; })();
+          await imgPut(bad);
+          const t = Date.now();
+          if (!notes.some(n => n.id === 'rk05')) notes.push({ id: 'rk05', text: 'Urlaubsfotos', created: t, edited: t, expires: t + 864e5, img: ['rk_bild_4'] });
+          await persist();
+          const before = localStorage.getItem(STORE_KEY), ids0 = (await imgIds()).sort().join(), k0 = key;
+          __countPut();
+          document.getElementById('pwOld').value = pw; document.getElementById('pwNew').value = nw; document.getElementById('pwNew2').value = nw;
+          try { await onPwChange({ preventDefault() {} }); } finally { __okPut(); }
+          return { same: localStorage.getItem(STORE_KEY) === before, ids: (await imgIds()).sort().join() === ids0, key: key === k0, puts: __puts.length,
+                   msg: document.getElementById('pwChMsg').textContent };
+        }""", [PW, NW85, kind])
+    for kind_, what_ in (("not", "Vorschau fehlt"), ("nof", "großes Bild fehlt"), ("crypt", "Prüfsumme stimmt nicht")):
+        rb_ = rk_bad(kind_)
+        check("Passwortwechsel (" + what_ + "): Abbruch nach drei schon umgeschlüsselten Bildern, Tresor byte-gleich, nichts Halbes übrig",
+              rb_["puts"] == 3 and rb_["same"] is True and rb_["ids"] is True and rb_["key"] is True, rb_)
+        check("Passwortwechsel (" + what_ + "): die Meldung nennt die Notiz und sagt, was zu tun ist; kein 'gleich noch einmal'",
+              "Ein Bild in der Notiz „Urlaubsfotos“ ist beschädigt" in rb_["msg"] and "Entferne das Bild aus der Notiz" in rb_["msg"] and "gleich noch einmal" not in rb_["msg"], rb_["msg"])
+    fk_ = p85.evaluate("""async () => {
+      await __put('rk_bild_4', '#fa0'); const ok4 = await imgGet('rk_bild_4'), out = {};
+      const nk = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+      const tb = await openImg(key, 'rk_bild_4', 't', ok4.t), fb = await openImg(key, 'rk_bild_4', 'f', ok4.f);
+      for (const [lbl, val] of [['2', 2], ['"1"', '1'], ['null', null], ['true', true]]) {
+        // Inhalt im älteren Format (ließe sich ohne Bindung entschlüsseln), aber mit unbekanntem Kennzeichen: muss trotzdem als beschädigt gelten
+        await imgPut({ id: 'rk_bild_4', t: await sealBytes(key, tb), f: Object.assign(await sealBytes(key, fb), { a: val }) });
+        const before = localStorage.getItem(STORE_KEY), ids0 = (await imgIds()).sort().join(), k0 = key;
+        let msg = ''; try { await rekey(key, nk, Object.assign({}, meta), loadVault(), key, notes); } catch (e) { msg = e.message; }
+        out[lbl] = localStorage.getItem(STORE_KEY) === before && (await imgIds()).sort().join() === ids0 && key === k0 && msg.includes('„Urlaubsfotos“ ist beschädigt');
+      }
+      await imgPut(ok4);
+      return out;
+    }""")
+    check("Passwortwechsel: unbekannte Formatkennzeichen (2, \"1\", null, true) gelten als beschädigt: Abbruch mit der Notiz, nichts geändert",
+          fk_ == {"2": True, '"1"': True, "null": True, "true": True}, fk_)
+    p85.evaluate("async () => { notes = notes.filter(n => n.id !== 'rk05'); await imgDel('rk_bild_4'); await persist(); }")
+    # älteres Format (a fehlt) bleibt gültig und wird beim Passwortwechsel übernommen
+    p85.evaluate("""async () => {
+      const cv = document.createElement('canvas'); cv.width = 20; cv.height = 20; cv.getContext('2d').fillRect(0, 0, 20, 20);
+      const b = new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/jpeg'))).arrayBuffer());
+      await imgPut({ id: 'rk_alt_1', t: await sealBytes(key, b), f: await sealBytes(key, b) });
+      const t = Date.now(); notes.push({ id: 'rk06', text: 'Altes Bild', created: t, edited: t, expires: t + 864e5, img: ['rk_alt_1'] }); await persist();
+    }""")
+    rk2_ = p85.evaluate("""async ([pw, nw]) => {
+      await imgDel('rk_bild_2');   // gibt es wirklich nicht mehr
+      document.getElementById('pwOld').value = pw; document.getElementById('pwNew').value = nw; document.getElementById('pwNew2').value = nw;
+      await onPwChange({ preventDefault() {} });
+      const n = notes[0], rd = []; for (const id of n.img) { try { const r = await imgGet(id); rd.push(r ? (await openImg(key, id, 'f', r.f)).length > 0 : null); } catch (e) { rd.push(false); } }
+      const alt = notes.find(x => x.id === 'rk06'), aid = alt.img[0], ar = await imgGet(aid);
+      let altOk = false; try { altOk = aid !== 'rk_alt_1' && ar.f.a === 1 && (await openImg(key, aid, 'f', ar.f)).length > 0; } catch (e) {}
+      notes = notes.filter(x => x.id !== 'rk06'); await imgDel(aid); await persist();   // für die folgenden Prüfungen wieder wie vorher
+      return { note: document.getElementById('pwChNote').textContent, img: n.img, rd, newOk: await checkPassword(nw), ids: (await imgIds()).sort(), altOk };
+    }""", [PW, NW85])
+    check("Passwortwechsel: ein Bild, das es nicht mehr gibt, blockiert nicht; die übrigen liegen unter neuen Kennungen und sind lesbar",
+          "Passwort geändert" in rk2_["note"] and rk2_["newOk"] is True and rk2_["img"][1] == "rk_bild_2" and not rk2_["img"][0].startswith("rk_") and not rk2_["img"][2].startswith("rk_")
+          and rk2_["rd"] == [True, None, True] and len(rk2_["ids"]) == 2 and not any(x.startswith("rk_") for x in rk2_["ids"]), rk2_)
+    check("Passwortwechsel: ein Bild im älteren Format (ohne Kennzeichen) gilt als gültig und wird in das aktuelle Format übernommen", rk2_["altOk"] is True, rk2_)
+    bx_ = p85.evaluate("""async () => {
+      const ids = notes[0].img;   // [neu, 'rk_bild_2' (fehlt), neu]
+      __failGet([ids[2]]);
+      let code = '', msg = ''; try { await exportVault(true); } catch (e) { code = e.code; msg = e.message; } finally { __okGet(); }
+      const ok = await exportVault(true);
+      const dl0 = downloadText; let dl = 0; downloadText = () => { dl++; };
+      const last0 = localStorage.getItem('chiffre.lastBackup');
+      __failGet([ids[0]]);
+      try { await onExportFile(); } finally { __okGet(); }
+      const toastT = document.getElementById('toast').textContent, lastMid = localStorage.getItem('chiffre.lastBackup'), dlMid = dl;
+      await onExportFile();
+      downloadText = dl0;
+      return { code, msg, imgs: Object.keys(ok.imgs || {}).sort(), want: [ids[0], ids[2]].sort(), toast: toastT, dlMid, dl, midSame: lastMid === last0, after: localStorage.getItem('chiffre.lastBackup') !== last0 };
+    }""")
+    check("Sicherung (mit Passwort): lässt sich ein vorhandenes Bild nicht lesen, gilt sie als unvollständig (Fehler statt still ohne Bild)", bx_["code"] == "img" and "nicht gespeichert" in bx_["msg"], bx_)
+    check("Sicherung (mit Passwort): ein Bild, das es nicht mehr gibt, blockiert sie nicht; alle übrigen sind drin", bx_["imgs"] == bx_["want"], bx_)
+    check("'Als Datei sichern': bei einem Lesefehler Meldung, keine Datei und kein Vermerk als gesichert; danach klappt es",
+          "Ein Bild ließ sich nicht lesen" in bx_["toast"] and bx_["dlMid"] == 0 and bx_["midSame"] is True and bx_["dl"] == 1 and bx_["after"] is True, bx_)
+    bc_ = p85.evaluate("""async () => {
+      const ids = notes[0].img, keep = await imgGet(ids[2]);
+      try {
+        await imgPut({ id: ids[2], t: keep.t, f: { iv: keep.f.iv, ct: new Uint8Array(40).buffer, a: 1 } });
+        const r = await exportBackup(true);
+        return { damaged: r.damaged, has: ids[2] in (r.v.imgs || {}) };
+      } finally { await imgPut(keep); }
+    }""")
+    check("Sicherung (mit Passwort): geprüft wird nur der Aufbau; ein Eintrag mit beschädigtem Inhalt wird unverändert mitkopiert (wie dokumentiert)",
+          bc_ == {"damaged": [], "has": True}, bc_)
+    nx_ = p85.evaluate("""async () => {
+      const nl0 = noLock, bp0 = nlBackupPw; noLock = () => true; nlBackupPw = () => 'sicherungs-passwort-85'; bkCache = null;
+      const ids = notes[0].img, keep = await imgGet(ids[2]);
+      try {
+        __failGet([ids[0]]);
+        let code = ''; try { await exportVault(true); } catch (e) { code = e.code; } finally { __okGet(); }
+        await imgPut({ id: ids[2], t: keep.t, f: { iv: keep.f.iv, ct: new Uint8Array(40).buffer, a: 1 } });   // Prüfsumme stimmt nicht
+        const r1 = await exportBackup(true);
+        await imgPut({ id: ids[2], t: keep.t });   // unvollständig: großes Bild fehlt
+        const r2 = await exportBackup(true);
+        return { code, imgs1: Object.keys(r1.v.imgs || {}), imgs2: Object.keys(r2.v.imgs || {}), d1: r1.damaged, d2: r2.damaged, want: [ids[0]], bad: [ids[2]] };
+      } finally { noLock = nl0; nlBackupPw = bp0; bkCache = null; await imgPut(keep); }
+    }""")
+    check("Sicherung (ohne Passwort): ein Lesefehler des Speichers macht sie ungültig (Fehler statt Sicherung)", nx_["code"] == "img", nx_)
+    check("Sicherung (ohne Passwort): ein Bild, dessen Prüfsumme nicht stimmt, fehlt; alles andere ist drin, die Sicherung ist als unvollständig gekennzeichnet",
+          nx_["imgs1"] == nx_["want"] and nx_["d1"] == nx_["bad"], nx_)
+    check("Sicherung (ohne Passwort): ein unvollständiger Eintrag gilt ebenso als beschädigt", nx_["imgs2"] == nx_["want"] and nx_["d2"] == nx_["bad"], nx_)
+    fx_ = p85.evaluate("""async () => {
+      const ids = notes[0].img, keep = await imgGet(ids[2]), out = {}, nl0 = noLock, bp0 = nlBackupPw;
+      const both = async () => { const pw = await exportBackup(true); noLock = () => true; nlBackupPw = () => 'sicherungs-passwort-85';
+        try { return [pw, await exportBackup(true)]; } finally { noLock = nl0; nlBackupPw = bp0; } };
+      const gone = r => r.damaged.includes(ids[2]) && !(ids[2] in (r.v.imgs || {}));
+      try {
+        for (const [lbl, val] of [['2', 2], ['"1"', '1'], ['null', null], ['true', true]]) {
+          await imgPut({ id: ids[2], t: keep.t, f: Object.assign({}, keep.f, { a: val }) });
+          const [pw, nl] = await both(); out[lbl] = [gone(pw), gone(nl)];
+        }
+        const tb = await openImg(key, ids[2], 't', keep.t), fb = await openImg(key, ids[2], 'f', keep.f);
+        await imgPut({ id: ids[2], t: await sealBytes(key, tb), f: await sealBytes(key, fb) });   // älteres Format: a fehlt
+        const [pw, nl] = await both();
+        out.alt = [!pw.damaged.length && ids[2] in (pw.v.imgs || {}), !nl.damaged.length && ids[2] in (nl.v.imgs || {})];
+        // Wiederherstellen entscheidet genauso
+        const j = imgJson(keep.t), jf = imgJson(keep.f), list = [{ img: [ids[2]] }], jl = imgJson(await sealBytes(key, fb));
+        const r1 = await openBackupImages({ [ids[2]]: { t: j, f: jf } }, key, list);
+        const r2 = await openBackupImages({ [ids[2]]: { t: j, f: Object.assign({}, jl, { a: 2 }) } }, key, list);   // älterer Inhalt, unbekanntes Kennzeichen
+        out.restore = [r1.ok.length, r2.ok.length];
+        return out;
+      } finally { noLock = nl0; nlBackupPw = bp0; bkCache = null; await imgPut(keep); }
+    }""")
+    check("Sicherungen (mit und ohne Passwort): unbekannte Formatkennzeichen (2, \"1\", null, true) gelten als beschädigt, fehlen und werden gemeldet",
+          all(fx_.get(k) == [True, True] for k in ("2", '"1"', "null", "true")), fx_)
+    check("Sicherungen: das ältere Format (ohne Kennzeichen) ist gültig und kommt mit", fx_["alt"] == [True, True], fx_)
+    check("Wiederherstellen: dieselbe Entscheidung, ein unbekanntes Kennzeichen wird nicht übernommen", fx_["restore"] == [1, 0], fx_)
+    d1_ = p85.evaluate("""async () => {
+      localStorage.setItem('chiffre.bkDirSet', '1'); localStorage.removeItem('chiffre.bkDirMode');
+      const r = await bkDirWrite(true);
+      return [r, __bk.written.length, localStorage.getItem('chiffre.bkDirSig') === await vaultSig()];
+    }""")
+    check("Sicherungsordner: erste Sicherung geschrieben, Kennung passt zum gespeicherten Tresor", d1_ == ["ok", 1, True], d1_)
+    d2_ = p85.evaluate("""async () => {
+      const t = Date.now(); notes.push({ id: 'rk02', text: 'Neu', created: t, edited: t, expires: t + 864e5 }); await persist();
+      const n0 = __bk.written.length;
+      __failGet([notes[0].img[0]]);
+      lock();
+      await new Promise(r => setTimeout(r, 800));
+      __okGet();
+      return { n: __bk.written.length - n0, err: localStorage.getItem('chiffre.bkDirErr'), sig: localStorage.getItem('chiffre.bkDirSig') };
+    }""")
+    check("Sicherungsordner beim Sperren: Lesefehler eines Bildes schreibt nichts, merkt den Fehler und löscht die Kennung", d2_ == {"n": 0, "err": "img", "sig": None}, d2_)
+    unlock(p85, NW85); p85.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); p85.wait_for_timeout(600)
+    p85.evaluate("document.getElementById('menuSheet').hidden = false; document.getElementById('backup').open = true; refreshBackupDir()")
+    check("Sicherungsordner: die Einstellung nennt den Grund ruhig", "Ein Bild ließ sich nicht lesen, deshalb wurde nichts in den Ordner geschrieben" in p85.evaluate("document.getElementById('bkDirState').textContent"))
+    p85.evaluate("document.getElementById('menuSheet').hidden = true")
+    d3_ = p85.evaluate("""async () => {
+      const n0 = __bk.written.length; lock(); await new Promise(r => setTimeout(r, 800));
+      return { n: __bk.written.length - n0, err: localStorage.getItem('chiffre.bkDirErr'), sigOk: localStorage.getItem('chiffre.bkDirSig') === await vaultSig(),
+               imgs: Object.keys(JSON.parse(__bk.written[__bk.written.length - 1]).imgs || {}).length };
+    }""")
+    check("Sicherungsordner: der nächste Versuch fällt nicht aus, auch ohne neue Änderung; danach vollständig mit Bildern",
+          d3_ == {"n": 1, "err": None, "sigOk": True, "imgs": 2}, d3_)
+    unlock(p85, NW85); p85.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); p85.wait_for_timeout(600)
+    d4_ = p85.evaluate("""async () => {
+      const os = seal; seal = async (...a) => { await new Promise(r => setTimeout(r, 400)); return os(...a); };   // Speichern dauert etwas
+      const t = Date.now(); notes.push({ id: 'rk03', text: 'Direkt vor dem Sperren', created: t, edited: t, expires: t + 864e5 });
+      const n0 = __bk.written.length, before = localStorage.getItem(STORE_KEY);
+      persist();   // läuft noch, während gesperrt wird
+      lock();
+      await new Promise(r => setTimeout(r, 1500));
+      seal = os;
+      const stored = localStorage.getItem(STORE_KEY), file = JSON.parse(__bk.written[__bk.written.length - 1]);
+      return { n: __bk.written.length - n0, changed: stored !== before, same: file.ct === JSON.parse(stored).ct && file.iv === JSON.parse(stored).iv,
+               sigOk: localStorage.getItem('chiffre.bkDirSig') === await vaultSig() };
+    }""")
+    check("Sicherungsordner: Sperren direkt nach dem Speichern sichert den neuen Stand; Datei und Kennung stammen vom selben Tresor",
+          d4_ == {"n": 1, "changed": True, "same": True, "sigOk": True}, d4_)
+    unlock(p85, NW85); p85.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); p85.wait_for_timeout(600)
+    check("Sicherungsordner: die zuletzt gespeicherte Notiz ist im Tresor", p85.evaluate("notes.some(n => n.id === 'rk03')"))
+    dm1_ = p85.evaluate("""async () => {
+      await __put('rk_bild_9', '#909');
+      const t = Date.now();
+      notes.push({ id: 'rk09', text: 'Kaputtes Bild', created: t, edited: t, expires: t + 864e5, img: ['rk_bild_9'] }); await persist();
+      const ok9 = await imgGet('rk_bild_9'); await imgPut({ id: 'rk_bild_9', t: ok9.t });   // großes Bild fehlt
+      const r = await exportBackup(true);
+      const tt = document.getElementById('toast'), lb0 = localStorage.getItem('chiffre.lastBackup');
+      const dl0 = downloadText; let name = ''; downloadText = (nm) => { name = nm; };
+      await onExportFile(); downloadText = dl0;
+      const toast1 = tt.textContent, lb1 = localStorage.getItem('chiffre.lastBackup'), part1 = JSON.parse(localStorage.getItem('chiffre.bkPartial') || 'null'),
+            info1 = document.getElementById('bkLast').textContent, sum1 = document.getElementById('sumBackup').textContent;
+      localStorage.removeItem('chiffre.bkPartial');
+      // Android: die Meldung kommt erst, wenn die Datei gespeichert ist
+      let saved = ''; ChiffreNative.saveFile = (nm) => { saved = nm; };
+      tt.hidden = true; tt.textContent = '';
+      await onExportFile();
+      const mid = tt.hidden, midPart = localStorage.getItem('chiffre.bkPartial');
+      window.chiffreSaved();
+      const toast2 = tt.textContent, lb2 = localStorage.getItem('chiffre.lastBackup'), part2 = JSON.parse(localStorage.getItem('chiffre.bkPartial') || 'null');
+      delete ChiffreNative.saveFile;
+      // ohne vorherige vollständige Sicherung
+      localStorage.removeItem('chiffre.lastBackup'); refreshBackupInfo();
+      const info0 = document.getElementById('bkLast').textContent;
+      localStorage.setItem('chiffre.lastBackup', lb0); refreshBackupInfo();
+      return { damaged: r.damaged, imgs: Object.keys(r.v.imgs || {}).length, name, saved, toast1, mid, toast2,
+               lbSame: !!lb0 && lb1 === lb0 && lb2 === lb0, part1: part1 && part1.ids, part2: part2 && part2.ids, midPart, info1, sum1, info0 };
+    }""")
+    check("'Als Datei sichern' mit beschädigtem Bild: die Sicherung läuft weiter, alle übrigen Bilder sind drin", dm1_["damaged"] == ["rk_bild_9"] and dm1_["imgs"] == 2, dm1_)
+    check("'Als Datei sichern' mit beschädigtem Bild: als unvollständig gekennzeichnet (Dateiname), auch auf Android",
+          dm1_["name"].endswith("-unvollstaendig.json") and dm1_["saved"].endswith("-unvollstaendig.json"), dm1_)
+    check("'Als Datei sichern' mit beschädigtem Bild: deutliche Meldung mit der Notiz; auf Android erst nach dem Speichern",
+          all(x in dm1_["toast1"] for x in ("unvollständig", "„Kaputtes Bild“", "Alles andere ist gesichert")) and dm1_["mid"] is True and dm1_["toast2"] == dm1_["toast1"], dm1_)
+    check("'Als Datei sichern' unvollständig (Browser und Android): die letzte vollständige Sicherung bleibt stehen, die unvollständige wird getrennt vermerkt",
+          dm1_["lbSame"] is True and dm1_["part1"] == ["rk_bild_9"] and dm1_["midPart"] is None and dm1_["part2"] == ["rk_bild_9"], dm1_)
+    check("Sicherungsanzeige: 'Letzte Sicherung … unvollständig', was fehlt, und wann die letzte vollständige war; die Übersicht kurz",
+          "unvollständig." in dm1_["info1"] and "Ein beschädigtes Bild fehlt darin." in dm1_["info1"] and "Letzte vollständige Sicherung:" in dm1_["info1"]
+          and dm1_["sum1"].endswith("unvollständig.") and "Letzte vollständige" not in dm1_["sum1"], dm1_)
+    check("Sicherungsanzeige ohne vorherige vollständige Sicherung: 'Noch keine vollständige Sicherung', nicht 'Noch keine Sicherung gespeichert'",
+          "Noch keine vollständige Sicherung." in dm1_["info0"] and "Noch keine Sicherung gespeichert" not in dm1_["info0"], dm1_["info0"])
+    dm2_ = p85.evaluate("""async () => {
+      const n0 = __bk.written.length;
+      localStorage.removeItem('chiffre.bkPartial'); const lb0 = localStorage.getItem('chiffre.lastBackup');
+      lock(); await new Promise(r => setTimeout(r, 900));
+      const file = JSON.parse(__bk.written[__bk.written.length - 1]), part = JSON.parse(localStorage.getItem('chiffre.bkPartial') || 'null');
+      return { w: __bk.written.length - n0, warn: localStorage.getItem('chiffre.bkDirWarn'), imgs: Object.keys(file.imgs || {}).length,
+               lbSame: !!lb0 && localStorage.getItem('chiffre.lastBackup') === lb0, part: part && part.ids,
+               noTitle: Object.keys(localStorage).every(k => !String(localStorage.getItem(k)).includes('Kaputtes Bild')) };
+    }""")
+    check("Sicherungsordner mit beschädigtem Bild: die Sicherung läuft weiter und wird als unvollständig vermerkt", dm2_["w"] == 1 and dm2_["warn"] == '["rk_bild_9"]' and dm2_["imgs"] == 2, dm2_)
+    check("Sicherungsordner: vermerkt werden nur Bild-Kennungen, kein Notiztitel unverschlüsselt", dm2_["noTitle"] is True, dm2_)
+    check("Sicherungsordner unvollständig: die letzte vollständige Sicherung bleibt stehen, die unvollständige wird getrennt vermerkt", dm2_["lbSame"] is True and dm2_["part"] == ["rk_bild_9"], dm2_)
+    unlock(p85, NW85); p85.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); p85.wait_for_timeout(600)
+    dm3_ = p85.evaluate("""() => { document.getElementById('menuSheet').hidden = false; document.getElementById('backup').open = true; refreshBackupDir(); refreshSetSums();
+      const r = { hint: !document.getElementById('backupHint').hidden, hintT: document.getElementById('backupHintText').textContent,
+                  state: document.getElementById('bkDirState').textContent, sum: (document.getElementById('bkDirSum') || {}).textContent || '' };
+      document.getElementById('menuSheet').hidden = true; return r; }""")
+    check("Sicherungsordner mit beschädigtem Bild: Hinweis oben und in den Einstellungen, mit der Notiz", dm3_["hint"] is True and "„Kaputtes Bild“" in dm3_["hintT"] and "Die Sicherung im Ordner ist unvollständig" in dm3_["state"] and "„Kaputtes Bild“" in dm3_["state"], dm3_)
+    check("Sicherungsordner mit beschädigtem Bild: die Übersicht sagt 'Unvollständig'", "Unvollständig" in dm3_["sum"], dm3_)
+    rm_ = p85.evaluate("""() => { const lb = localStorage.getItem('chiffre.lastBackup'), w = localStorage.getItem('chiffre.bkDirWarn');
+      localStorage.setItem('chiffre.lastBackup', String(Date.now() - 40 * 864e5)); localStorage.removeItem('chiffre.bkDirWarn'); localStorage.removeItem('chiffre.bkSnooze');
+      refreshBackupHint(); const r = { hint: !document.getElementById('backupHint').hidden, text: document.getElementById('backupHintText').textContent };
+      localStorage.setItem('chiffre.lastBackup', lb); localStorage.setItem('chiffre.bkDirWarn', w); refreshBackupHint(); return r; }""")
+    check("Erinnerung bei bekanntem beschädigtem Bild: kein 'sichern', sondern was zu entfernen ist",
+          rm_["hint"] is True and "Deine letzte Sicherung ist unvollständig." in rm_["text"] and "„Kaputtes Bild“" in rm_["text"] and "Entferne beschädigte Bilder" in rm_["text"] and "alle Notizen weg" not in rm_["text"], rm_)
+    dm4_ = p85.evaluate("""async () => { const n0 = __bk.written.length; lock(); await new Promise(r => setTimeout(r, 900)); return __bk.written.length - n0; }""")
+    check("Sicherungsordner: unvollständig gilt nie als 'schon gesichert', das nächste Sperren prüft und schreibt erneut", dm4_ == 1, dm4_)
+    unlock(p85, NW85); p85.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); p85.wait_for_timeout(600)
+    dq1_ = p85.evaluate("""async () => {
+      // Speicher voll: genau das Speichern der Warnung scheitert still (lsSet verschluckt den Fehler)
+      const S = Storage.prototype; window.__si0 = S.setItem;
+      S.setItem = function (k, v) { if (k === 'chiffre.bkDirWarn') throw new DOMException('voll', 'QuotaExceededError'); return window.__si0.call(this, k, v); };
+      localStorage.removeItem('chiffre.bkDirWarn');
+      const n0 = __bk.written.length; lock(); await new Promise(r => setTimeout(r, 900));
+      return { w1: __bk.written.length - n0, sig: localStorage.getItem('chiffre.bkDirSig'), warn: localStorage.getItem('chiffre.bkDirWarn') };
+    }""")
+    unlock(p85, NW85); p85.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); p85.wait_for_timeout(600)
+    dq2_ = p85.evaluate("""async () => {
+      const n1 = __bk.written.length;
+      try { lock(); await new Promise(r => setTimeout(r, 900)); } finally { Storage.prototype.setItem = window.__si0; }   // ohne Änderung, Warnung fehlt weiter
+      return __bk.written.length - n1;
+    }""")
+    dq_ = dict(dq1_, w2=dq2_)
+    check("Sicherungsordner: scheitert das Speichern der Warnung, gilt die unvollständige Sicherung trotzdem nicht als aktuell; das nächste Sperren sichert erneut",
+          dq_ == {"w1": 1, "w2": 1, "sig": None, "warn": None}, dq_)
+    unlock(p85, NW85); p85.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); p85.wait_for_timeout(600)
+    dm5_ = p85.evaluate("""async () => {
+      notes.find(n => n.id === 'rk09').img = []; await persist();   // beschädigtes Bild entfernt
+      // vor der nächsten Sicherung: die Erinnerung ist wieder die normale
+      const lb = localStorage.getItem('chiffre.lastBackup'), w = localStorage.getItem('chiffre.bkDirWarn');
+      localStorage.setItem('chiffre.lastBackup', String(Date.now() - 40 * 864e5)); localStorage.removeItem('chiffre.bkDirWarn'); refreshBackupHint();
+      const remind = document.getElementById('backupHintText').textContent;
+      localStorage.setItem('chiffre.lastBackup', lb); localStorage.setItem('chiffre.bkDirWarn', w);
+      const t0 = Date.now(), n0 = __bk.written.length; lock(); await new Promise(r => setTimeout(r, 900));
+      return { w: __bk.written.length - n0, warn: localStorage.getItem('chiffre.bkDirWarn'), sigOk: localStorage.getItem('chiffre.bkDirSig') === await vaultSig(),
+               lbNew: Number(localStorage.getItem('chiffre.lastBackup')) >= t0, part: localStorage.getItem('chiffre.bkPartial'), remind };
+    }""")
+    check("Sicherungsordner: ist das beschädigte Bild entfernt, ist die nächste Sicherung vollständig und der Hinweis weg", dm5_["w"] == 1 and dm5_["warn"] is None and dm5_["sigOk"] is True, dm5_)
+    check("Nach einer vollständigen Sicherung zählen beide Zeitpunkte wieder normal: letzte vollständige neu, unvollständige gelöscht", dm5_["lbNew"] is True and dm5_["part"] is None, dm5_)
+    check("Ist das beschädigte Bild entfernt, ist die Erinnerung wieder die normale", "Deine letzte Sicherung war vor" in dm5_["remind"], dm5_["remind"])
+    unlock(p85, NW85); p85.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); p85.wait_for_timeout(600)
+    check("Sicherungsordner: danach kein Hinweis mehr oben", p85.evaluate("document.getElementById('backupHint').hidden"))
+    ds_ = p85.evaluate("""async () => { const n0 = __bk.written.length; lock(); await new Promise(r => setTimeout(r, 900));
+      return { w: __bk.written.length - n0, sigOk: localStorage.getItem('chiffre.bkDirSig') === await vaultSig() }; }""")
+    check("Sicherungsordner: eine vollständige Sicherung gilt weiter als aktuell, Sperren ohne Änderung schreibt nicht neu", ds_ == {"w": 0, "sigOk": True}, ds_)
+    unlock(p85, NW85); p85.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); p85.wait_for_timeout(600)
+    check("Sicherungsanzeige danach: 'Letzte Sicherung' ohne 'unvollständig'", p85.evaluate("(() => { refreshBackupInfo(); const t = document.getElementById('bkLast').textContent; return t.startsWith('Letzte Sicherung:') && !t.includes('unvollständig'); })()"))
+    tc_ = p85.evaluate("""async () => {
+      const out = {}, n0 = notes, wc = navigator.clipboard && navigator.clipboard.writeText;
+      const run = async (way) => {
+        localStorage.setItem('chiffre.lastBackup', '1000'); localStorage.removeItem('chiffre.bkPartial'); let copied = '';
+        if (way === 'android') ChiffreNative.copyText = t => { copied = t; };
+        else navigator.clipboard.writeText = async t => { copied = t; };
+        try { await onExportCopy(); } finally { delete ChiffreNative.copyText; if (wc) navigator.clipboard.writeText = wc; }
+        return { copied: copied.includes('"ct"') && !copied.includes('"imgs"'), lb: localStorage.getItem('chiffre.lastBackup'), part: localStorage.getItem('chiffre.bkPartial'),
+                 toast: document.getElementById('toast').textContent };
+      };
+      try {
+        for (const way of ['android', 'browser']) {
+          out[way + '_bilder'] = await run(way);   // Notizen mit Bildern
+          notes = n0.map(x => Object.assign({}, x, { img: [], pdf: undefined }));   // nur für imgTotal: keine Notiz mit Bildern
+          out[way + '_ohne'] = await run(way);
+          notes = n0;
+        }
+      } finally { notes = n0; clearTimeout(clipTimer); }
+      return out;
+    }""")
+    for way_ in ("android", "browser"):
+        wb_, wo_ = tc_[way_ + "_bilder"], tc_[way_ + "_ohne"]
+        check("Text kopieren (" + way_ + "), Notizen mit Bildern: Text kopiert, Hinweis auf die Datei, Sicherungsstatus unverändert",
+              wb_["copied"] is True and "Bilder sind nur in der Datei" in wb_["toast"] and wb_["lb"] == "1000" and wb_["part"] is None, wb_)
+        check("Text kopieren (" + way_ + "), keine Notiz mit Bildern: zählt als vollständige Sicherung, Zeitpunkt aktualisiert",
+              wo_["copied"] is True and "Bilder sind nur in der Datei" not in wo_["toast"] and wo_["lb"] != "1000" and int(wo_["lb"]) > 1000 and wo_["part"] is None, wo_)
+    d5_ = p85.evaluate("""async () => {
+      const t = Date.now(); notes.push({ id: 'rk04', text: 'Noch eine', created: t, edited: t, expires: t + 864e5 }); await persist();
+      const n0 = __bk.written.length, of = imgForBackup;
+      imgForBackup = async id => { await new Promise(r => setTimeout(r, 300)); return of(id); };
+      const p = bkDirWrite(true);
+      await new Promise(r => setTimeout(r, 100));
+      wipeVault();
+      const r = await p;
+      imgForBackup = of;
+      return { r, n: __bk.written.length - n0, keys: ['chiffre.bkDirErr', 'chiffre.bkDirSig', 'chiffre.bkDirLast', 'chiffre.lastBackup'].filter(k => localStorage.getItem(k) !== null) };
+    }""")
+    check("Sicherungsordner: wird der Tresor währenddessen gelöscht, wird nichts geschrieben und nichts vermerkt", d5_ == {"r": "none", "n": 0, "keys": []}, d5_)
+    c85.close()
+    _m85 = open(os.path.join(OUT, "app/src/main/java/app/chiffre/MainActivity.java"), encoding="utf-8").read()
+    _fs = _m85[_m85.index("private static void forgetShare("):_m85.index("private static final int SHARE_IMG_MAX")]
+    _oc = _m85[_m85.index("protected void onCreate("):_m85.index("private boolean takeOpenIntent(")]
+    _tm = _m85[_m85.index("private boolean takeShareMedia("):_m85.index("private void giveUpShare(")]
+    check("Android: nach dem Übernehmen bleiben Text, Betreff und Dateiverweise nicht im Intent (Text und Bilder)",
+          all(x in _fs for x in ("removeExtra(Intent.EXTRA_TEXT)", "removeExtra(Intent.EXTRA_SUBJECT)", "removeExtra(Intent.EXTRA_STREAM)", "setClipData(null)", "setAction(Intent.ACTION_MAIN)"))
+          and _m85.count("forgetShare(") == 4 and _tm.index("shareText(intent)") < _tm.index("forgetShare(intent);") < _tm.index("if (ok.isEmpty()) {\n            return false;"), _fs[:200])
+    check("Android: neu aufgebaut oder aus den zuletzt benutzten Apps gestartet, wird ein altes Teilen nicht noch einmal übernommen",
+          "savedInstanceState != null" in _oc and "FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY" in _oc and _oc.index("if (again) {\n            forgetShare(getIntent());") < _oc.index("} else if (!takeShareIntent(getIntent())) {"))
     # Notizmenüs in Einfach (1.45.83): ohne doppeltes "Bearbeiten" und ohne "Alle abhaken", überall Ablauf zuerst, Löschen zuletzt
     ADV_MODE[0] = False; CLASSIC_WRITE[0] = False
     cmn = browser.new_context(viewport={"width": 400, "height": 850}, locale="de-DE")

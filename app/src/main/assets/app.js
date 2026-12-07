@@ -716,8 +716,8 @@ function wipeVault() {
   try { if (window.ChiffreNative && window.ChiffreNative.clearBackupDir) window.ChiffreNative.clearBackupDir(); } catch (e) {}
   try { if (window.indexedDB) imgClear().catch(() => {}); } catch (e) {}
   try {
-    [STORE_KEY, "chiffre.lastPw", "chiffre.fails", "chiffre.lastBackup", "chiffre.bkBase", "chiffre.bkSnooze", "chiffre.storeSnooze",
-     "chiffre.bkDirSet", "chiffre.bkDirErr", "chiffre.bkDirLast", "chiffre.bkDirSig", "chiffre.bioCode", "chiffre.bioLocked", "chiffre.codeFails", "chiffre.duress", "chiffre.nolock", "chiffre.tagsym", "chiffre.colors"].forEach(k => localStorage.removeItem(k));
+    [STORE_KEY, "chiffre.lastPw", "chiffre.fails", "chiffre.lastBackup", "chiffre.bkPartial", "chiffre.bkBase", "chiffre.bkSnooze", "chiffre.storeSnooze",
+     "chiffre.bkDirSet", "chiffre.bkDirErr", "chiffre.bkDirLast", "chiffre.bkDirSig", "chiffre.bkDirWarn", "chiffre.bioCode", "chiffre.bioLocked", "chiffre.codeFails", "chiffre.duress", "chiffre.nolock", "chiffre.tagsym", "chiffre.colors"].forEach(k => localStorage.removeItem(k));
   } catch (e) {}
 }
 /* Speichern: verschlüsselt wird sofort (mit Schlüssel und Notizen von genau diesem Moment, auch wenn gleich danach gesperrt wird),
@@ -756,6 +756,8 @@ Object.assign(EN, {"Löscht sich nach dem Lesen": "Deletes itself after reading"
 Object.assign(EN, {"Als Klartext exportieren": "Export as plain text", "Erstellt eine Markdown-Datei mit allen Notizen, lesbar mit jedem Texteditor und in andere Notiz-Apps übertragbar. Die Datei ist": "Creates a Markdown file with all notes, readable in any text editor and transferable to other notes apps. The file is", "nicht verschlüsselt": "not encrypted", ": Wer sie findet, kann alles lesen. Bilder, Zeichnungen und Lese-und-weg-Notizen sind nicht enthalten. Lösche die Datei, wenn du sie nicht mehr brauchst.": ": anyone who finds it can read everything. Images, drawings and read-and-gone notes are not included. Delete the file when you no longer need it.", "Ich weiß, dass die Datei unverschlüsselt ist.": "I know that the file is not encrypted.", "Exportieren": "Export", "Chiffre – Export": "Chiffre – Export", "Exportiert am {d}": "Exported on {d}", "1 Notiz": "1 note", "{n} Notizen": "{n} notes", "Unverschlüsselt. Bilder, Zeichnungen und Lese-und-weg-Notizen sind nicht enthalten.": "Not encrypted. Images, drawings and read-and-gone notes are not included.", "Ohne Titel": "Untitled", "Erstellt: {d}": "Created: {d}", "Bearbeitet: {d}": "Edited: {d}", "Ohne Ablauf": "No expiry", "Abgelaufen: {d}": "Expired: {d}", "Läuft ab: {d}": "Expires: {d}", "löscht automatisch": "deletes automatically", "Erinnerung: {d}": "Reminder: {d}", "erledigt": "done", "angeheftet": "pinned", "gesperrt": "locked", "Status: {s}": "Status: {s}", "1 Bild": "1 image", "{n} Bilder": "{n} images", "eine Zeichnung": "a drawing", "Nicht enthalten: {s}": "Not included: {s}", "Bitte bestätige, dass die Datei unverschlüsselt ist.": "Please confirm that the file is not encrypted.", "Export erstellt": "Export created"});
 Object.assign(EN, {"Datum und Uhrzeit": "Date and time", "Bitte Datum und Uhrzeit wählen.": "Please choose a date and time.", "Die Zeit liegt in der Vergangenheit.": "That time is in the past.", "Läuft ab am {date}": "Expires on {date}", "Läuft ab am {date} (nach der Erinnerung)": "Expires on {date} (after the reminder)"});
 Object.assign(EN, {"Neuer Ablauf, gerechnet ab jetzt": "New expiry, counted from now"});
+Object.assign(EN, {"Ein Bild ließ sich nicht lesen. Es wurde nichts geändert, bitte versuche es gleich noch einmal.": "An image could not be read. Nothing was changed, please try again in a moment.", "Ein Bild ließ sich nicht lesen, deshalb wurde die Sicherung nicht gespeichert. Bitte versuche es gleich noch einmal.": "An image could not be read, so the backup was not saved. Please try again in a moment.", "Ein Bild ließ sich nicht lesen, deshalb wurde nichts in den Ordner geschrieben.": "An image could not be read, so nothing was written to the folder."});
+Object.assign(EN, {"Ein Bild in der Notiz „{name}“ ist beschädigt und lässt sich nicht öffnen. Es wurde nichts geändert. Entferne das Bild aus der Notiz und versuche es dann noch einmal.": "An image in the note “{name}” is damaged and cannot be opened. Nothing was changed. Remove the image from the note and then try again.", "in der Notiz {name}": "in the note {name}", "in den Notizen {names}": "in the notes {names}", "Die Sicherung im Ordner ist unvollständig.": "The backup in the folder is incomplete.", "Die Sicherung ist gespeichert, aber unvollständig.": "The backup is saved, but incomplete.", "Ein beschädigtes Bild fehlt darin.": "A damaged image is missing from it.", "{n} beschädigte Bilder fehlen darin.": "{n} damaged images are missing from it.", "Ein beschädigtes Bild {where} fehlt darin.": "A damaged image {where} is missing from it.", "{n} beschädigte Bilder {where} fehlen darin.": "{n} damaged images {where} are missing from it.", "Alles andere ist gesichert. Entferne beschädigte Bilder aus ihren Notizen, dann ist die nächste Sicherung wieder vollständig.": "Everything else is backed up. Remove damaged images from their notes, then the next backup will be complete again.", "Unvollständig, siehe Hinweis": "Incomplete, see note", "Deine letzte Sicherung ist unvollständig.": "Your last backup is incomplete.", "Letzte Sicherung: {date}, unvollständig.": "Last backup: {date}, incomplete.", "Letzte vollständige Sicherung: {date}.": "Last complete backup: {date}.", "Noch keine vollständige Sicherung.": "No complete backup yet."});
 function langPref() { try { const v = localStorage.getItem("chiffre.lang"); if (v === "de" || v === "en") return v; } catch (e) {} return "system"; }
 function resolveLang() {
   const p = langPref();
@@ -3472,12 +3474,31 @@ function backupEveryDays() {
   try { const raw = localStorage.getItem("chiffre.backupEvery"); if (raw !== null && BK_CHOICES.includes(Number(raw))) d = Number(raw); } catch (e) {}
   return d;
 }
+/* Zwei Zeitpunkte (seit 1.45.85): chiffre.lastBackup ist die letzte vollständige Sicherung; nur markBackup() setzt ihn.
+   Eine unvollständige Sicherung (beschädigte Bilder fehlen) merkt sich markPartial() getrennt, mit Zeitpunkt und den
+   Kennungen der fehlenden Bilder (keine Titel). Sie überschreibt die letzte vollständige nie; eine spätere vollständige löscht sie. */
 function lastBackupAt() { return lsNum("chiffre.lastBackup"); }
 function markBackup() {
-  lsSet("chiffre.lastBackup", Date.now()); lsDel("chiffre.bkSnooze");
+  lsSet("chiffre.lastBackup", Date.now()); lsDel("chiffre.bkSnooze"); lsDel("chiffre.bkPartial");
   refreshBackupHint(); refreshBackupInfo();
 }
-function resetBackupBase() { lsDel("chiffre.lastBackup"); lsDel("chiffre.bkSnooze"); lsSet("chiffre.bkBase", Date.now()); }
+function markPartial(ids) {
+  lsSet("chiffre.bkPartial", JSON.stringify({ t: Date.now(), ids: ids.filter(x => typeof x === "string") }));
+  refreshBackupHint(); refreshBackupInfo();
+}
+function lastPartial() {   // { t, ids } der letzten unvollständigen Sicherung, falls sie neuer ist als die letzte vollständige; sonst null
+  try {
+    const o = JSON.parse(lsGet("chiffre.bkPartial") || "null");
+    if (!o || !(o.t > 0) || !Array.isArray(o.ids) || o.t < lastBackupAt()) return null;
+    return { t: o.t, ids: o.ids.filter(x => typeof x === "string") };
+  } catch (e) { return null; }
+}
+function partialOpen() {   // beschädigte Bilder der letzten unvollständigen Sicherung, die noch in Notizen stecken
+  const p = lastPartial(); if (!p || !key) return [];
+  const have = new Set(imgsOf(notes));
+  return p.ids.filter(id => have.has(id));
+}
+function resetBackupBase() { lsDel("chiffre.lastBackup"); lsDel("chiffre.bkSnooze"); lsDel("chiffre.bkPartial"); lsSet("chiffre.bkBase", Date.now()); }
 function backupDue() {
   const d = backupEveryDays(), now = Date.now();
   if (d === 0 || !notes.length) return false;
@@ -3489,25 +3510,38 @@ function backupDue() {
 }
 function refreshBackupHint() {
   const dirDue = !!key && bkDirOverdue();
-  const due = !!key && (dirDue || backupDue());
+  const dirWarn = !!key && !dirDue && bkDirWarnIds().length > 0 && Date.now() >= lsNum("chiffre.bkSnooze");   // unvollständig: bis das Bild entfernt ist
+  const due = !!key && (dirDue || dirWarn || backupDue());
   $("backupHint").hidden = !due;
   if (!due) return;
   if (dirDue) { $("backupHintText").textContent = tr("Sicherungsordner: ") + bkDirErrText(lsGet("chiffre.bkDirErr")); return; }
+  if (dirWarn) { $("backupHintText").textContent = damagedText(bkDirWarnIds(), "dir"); return; }
+  // fällig, aber die letzte Sicherung war nur wegen beschädigter Bilder unvollständig: neu sichern hilft nicht, das Bild muss weg
+  const open = partialOpen();
+  if (open.length) { $("backupHintText").textContent = damagedText(open, "last"); return; }
   const last = lastBackupAt();
   $("backupHintText").textContent = last
     ? tr("Deine letzte Sicherung war vor {x}. Geht das Handy verloren, sind ohne Sicherung alle Notizen weg.", { x: span(Date.now() - last) })
     : tr("Du hast noch keine Sicherung gespeichert. Geht das Handy verloren, sind ohne Sicherung alle Notizen weg.");
 }
 function refreshBackupInfo() {
-  const last = lastBackupAt();
-  $("bkLast").textContent = last
-    ? tr("Letzte Sicherung: {date}.", { date: dateFmt.format(new Date(last)) })
-    : tr("Noch keine Sicherung gespeichert.");
+  const last = lastBackupAt(), part = lastPartial();
+  let sum;
+  if (part) {   // ehrlich, ohne zu beunruhigen: die letzte war unvollständig, und wann die letzte vollständige war
+    const n = part.ids.length, date = dateFmt.format(new Date(part.t));
+    sum = tr("Letzte Sicherung: {date}, unvollständig.", { date });
+    $("bkLast").textContent = sum + " " + tr(n === 1 ? "Ein beschädigtes Bild fehlt darin." : "{n} beschädigte Bilder fehlen darin.", { n }) + " "
+      + (last ? tr("Letzte vollständige Sicherung: {date}.", { date: dateFmt.format(new Date(last)) }) : tr("Noch keine vollständige Sicherung."));
+  } else {
+    $("bkLast").textContent = sum = last
+      ? tr("Letzte Sicherung: {date}.", { date: dateFmt.format(new Date(last)) })
+      : tr("Noch keine Sicherung gespeichert.");
+  }
   $("bkSel").value = String(backupEveryDays());
   { const d = backupEveryDays(), r = $("bkRemind"), l = $("bkRemindLbl");   // einfacher Modus: ein Schalter, der Abstand steht dabei
     if (r) r.checked = d > 0;
     if (l) l.textContent = tr("Ans Sichern erinnern") + " · " + tr(d === 14 ? "alle 2 Wochen" : d === 90 ? "alle 3 Monate" : "alle 4 Wochen"); }
-  try { const e = $("sumBackup"); if (e) e.textContent = $("bkLast").textContent; } catch (e) {}   // Zusammenfassung zeigt den Stand gleich mit
+  try { const e = $("sumBackup"); if (e) e.textContent = sum; } catch (e) {}   // Zusammenfassung zeigt den Stand gleich mit (kurz)
 }
 
 /* Speicherwarnung: nur bei echter Gefahr, ein ruhiger Hinweis beim Entsperren */
@@ -3541,30 +3575,58 @@ function bkDirErrText(code) {
     perm: tr("Chiffre darf nicht mehr in den Ordner schreiben. Wähle den Ordner neu."),
     err: tr("Die Sicherung konnte nicht in den Ordner geschrieben werden."),
     big: tr("Die Sicherung ist zu groß. Entferne einige Bilder."),
+    img: tr("Ein Bild ließ sich nicht lesen, deshalb wurde nichts in den Ordner geschrieben."),
     nopw: tr("Lege zuerst ein Sicherungspasswort fest.")
   })[code] || "";
 }
-async function vaultSig() {
-  const bytes = new TextEncoder().encode(lsGet("chiffre.vault"));
+async function vaultSig(raw) {
+  const bytes = new TextEncoder().encode(raw === undefined ? lsGet(STORE_KEY) : raw);
   const d = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return Array.from(d, x => x.toString(16).padStart(2, "0")).join("");
 }
-// Wichtig: backupWithImages() muss gestartet sein, bevor lock() die Notizen leert (es merkt sich die Bild-Kennungen sofort).
+/* Ordner-Sicherung (seit 1.45.85): Erst laufende Speichervorgänge abwarten, dann Tresor und Kennung vom selben Stand nehmen.
+   Vorher konnte beim Sperren direkt nach dem Speichern der ältere Stand in die Datei kommen, die Kennung aber schon vom neueren;
+   der Ordner galt dann als aktuell, obwohl die letzte Änderung fehlte. Die Kennung wird erst gesetzt, wenn die Sicherung vollständig
+   ist und Android sie geschrieben und zurückgelesen hat; jeder Fehler löscht sie, damit der nächste Versuch nicht ausfällt.
+   Wichtig: backupJob() muss vor dem ersten await laufen, weil lock() die Notizen gleich nach dem Aufruf leert. */
 async function bkDirWrite(force) {
   const n = bkNative();
   if (!n || !lsGet("chiffre.bkDirSet")) return "none";
   if (noLock() && !nlBackupPw()) { lsSet("chiffre.bkDirErr", "nopw"); return "nopw"; }
-  const pv = exportVault(true);
-  let v; try { v = await pv; } catch (e) { return "err"; }
-  if (!v) return "err";
-  const sig = await vaultSig();
-  if (!force && lsGet("chiffre.bkDirSig") === sig && !lsGet("chiffre.bkDirErr")) return "same";
-  const body = JSON.stringify(v);
-  if (body.length > BACKUP_MAX_CHARS) { lsSet("chiffre.bkDirErr", "big"); return "big"; }
+  const job = backupJob(true), gen = wipeGen;
+  const gone = () => gen !== wipeGen;   // inzwischen gelöscht: nichts schreiben, nichts vermerken
+  const fail = code => { lsSet("chiffre.bkDirErr", code); lsDel("chiffre.bkDirSig"); return code; };
+  const now = await vaultNow();
+  if (gone()) return "none";
+  if (!now.v) return fail("err");
+  const sig = await vaultSig(now.raw);
+  if (gone()) return "none";
+  // Unvollständig (beschädigte Bilder) gilt nie als „schon gesichert“: dann wird bei jedem Sperren neu geprüft und geschrieben
+  if (!force && lsGet("chiffre.bkDirSig") === sig && !lsGet("chiffre.bkDirErr") && !lsGet("chiffre.bkDirWarn")) return "same";
+  let res; try { res = await job(now.v); } catch (e) { return gone() ? "none" : fail(e && e.code === "img" ? "img" : "err"); }
+  if (gone()) return "none";
+  if (!res) return fail("err");
+  const body = JSON.stringify(res.v);
+  if (body.length > BACKUP_MAX_CHARS) return fail("big");
   let r = "err"; try { r = String(n.writeBackupFile(body)); } catch (e) {}
-  if (r === "ok") { lsSet("chiffre.bkDirLast", Date.now()); lsSet("chiffre.bkDirSig", sig); lsDel("chiffre.bkDirErr"); markBackup(); }
-  else lsSet("chiffre.bkDirErr", r);
-  return r;
+  if (r !== "ok") return fail(r);
+  lsSet("chiffre.bkDirLast", Date.now()); lsDel("chiffre.bkDirErr");
+  // Nur eine vollständige Sicherung gilt als aktuell. Bei einer unvollständigen wird die Kennung gelöscht (Löschen scheitert nie
+  // am vollen Speicher, Schreiben schon): Das nächste Sperren sichert dann sicher erneut, auch wenn die Warnung nicht gespeichert werden konnte.
+  if (res.damaged.length) {
+    lsDel("chiffre.bkDirSig");
+    lsSet("chiffre.bkDirWarn", JSON.stringify(res.damaged));   // nur Bild-Kennungen, keine Titel
+    markPartial(res.damaged);   // „Letzte Sicherung im Ordner“ zeigt trotzdem, dass geschrieben wurde
+  } else {
+    lsDel("chiffre.bkDirWarn");
+    lsSet("chiffre.bkDirSig", sig);
+    markBackup();
+  }
+  return res.damaged.length ? "part" : "ok";
+}
+function bkDirWarnIds() {   // beschädigte Bilder, die in der Sicherung im Ordner fehlen
+  if (!bkNative() || !lsGet("chiffre.bkDirSet")) return [];
+  try { const a = JSON.parse(lsGet("chiffre.bkDirWarn") || "[]"); return Array.isArray(a) ? a.filter(x => typeof x === "string") : []; } catch (e) { return []; }
 }
 function bkDirAuto() {   // beim Sperren; läuft, solange ein Ordner gewählt ist
   if (!key || !bkNative() || !lsGet("chiffre.bkDirSet")) return;
@@ -3583,7 +3645,7 @@ function refreshBackupDir() {
   wrap.hidden = !n || !advMode();
   if (!n) return;
   const info = bkDirInfo() || { set: false };
-  if (info.set) lsSet("chiffre.bkDirSet", "1"); else { lsDel("chiffre.bkDirSet"); lsDel("chiffre.bkDirErr"); }
+  if (info.set) lsSet("chiffre.bkDirSet", "1"); else { lsDel("chiffre.bkDirSet"); lsDel("chiffre.bkDirErr"); lsDel("chiffre.bkDirWarn"); }
   const last = lsNum("chiffre.bkDirLast");
   const when = last ? new Date(last).toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
   const lines = [];
@@ -3593,6 +3655,8 @@ function refreshBackupDir() {
     lines.push(last ? tr("Letzte Sicherung im Ordner: {when}.", { when }) : tr("Noch nichts im Ordner gespeichert."));
     const code = info.state === "perm" ? "perm" : (lsGet("chiffre.bkDirErr") || (info.state === "away" ? "away" : ""));
     if (code) lines.push(bkDirErrText(code));
+    const warn = bkDirWarnIds();
+    if (warn.length) lines.push(damagedText(warn, "dir"));
   }
   $("bkDirState").replaceChildren(...lines.flatMap((t, i) => i ? [h("br"), t] : [t]));
   $("bkDirPick").textContent = tr(info.set ? "Ordner ändern" : "Ordner wählen");
@@ -3603,12 +3667,13 @@ async function onBkDirNow() {
   if (!key) return;
   const r = await bkDirWrite(true);
   refreshBackupDir(); refreshBackupHint();
+  if (r === "part") { toast(damagedText(bkDirWarnIds(), "dir"), 9000); return; }
   toast(r === "ok" ? "Sicherung im Ordner gespeichert" : (bkDirErrText(r) || tr("Die Sicherung konnte nicht in den Ordner geschrieben werden.")));
 }
 function onBkDirOff() {
   const n = bkNative(); if (!n) return;
   try { n.clearBackupDir(); } catch (e) {}
-  ["chiffre.bkDirSet", "chiffre.bkDirErr", "chiffre.bkDirLast", "chiffre.bkDirSig"].forEach(lsDel);
+  ["chiffre.bkDirSet", "chiffre.bkDirErr", "chiffre.bkDirLast", "chiffre.bkDirSig", "chiffre.bkDirWarn"].forEach(lsDel);
   refreshBackupDir(); refreshBackupHint();
   toast("Ordner entfernt. Die Datei im Ordner bleibt liegen.");
 }
@@ -3671,31 +3736,46 @@ async function onExportFile() {
     try { $("bkPw1").focus(); } catch (e) {}
     toast("Lege zuerst ein Sicherungspasswort fest."); return;
   }
-  const v = await exportVault(true); if (!v) return;
-  const body = JSON.stringify(v);
+  bkSavedNote = null;
+  let r;
+  try { r = await exportBackup(true); } catch (e) { toast(e && e.code === "img" ? e.message : "Das hat nicht geklappt.", 5000); return; }
+  if (!r) return;
+  const body = JSON.stringify(r.v);
   if (body.length > BACKUP_MAX_CHARS) { toast("Die Sicherung ist zu groß. Entferne einige Bilder."); return; }
+  // Unvollständig (beschädigte Bilder fehlen): steht im Dateinamen und in der Meldung nach dem Speichern
+  const part = r.damaged.length > 0, note = part ? damagedText(r.damaged, "file") : "";
   const d = new Date();
-  const name = "chiffre-sicherung-" + d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + ".json";
+  const name = "chiffre-sicherung-" + d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + (part ? "-unvollstaendig" : "") + ".json";
   if (window.ChiffreNative && typeof window.ChiffreNative.saveFile === "function") {
+    bkSavedNote = part ? { note, ids: r.damaged } : null;   // erst vermerken und zeigen, wenn Android gespeichert hat (chiffreSaved)
     window.ChiffreNative.saveFile(name, body);
     return;
   }
   downloadText(name, body);
-  markBackup();
-  toast("Sicherung erstellt");
+  if (part) { markPartial(r.damaged); toast(note, 9000); } else { markBackup(); toast("Sicherung erstellt"); }
+}
+let bkSavedNote = null;
+function onFileSaved() {   // Android hat die Sicherungsdatei gespeichert
+  const p = bkSavedNote; bkSavedNote = null;
+  if (p) { markPartial(p.ids); toast(p.note, 9000); } else markBackup();
 }
 async function onExportCopy() {
   if (noLock() && !nlBackupPw()) { bkPwAsk = true; refreshNoLockUI(); toast("Lege zuerst ein Sicherungspasswort fest."); return; }
-  const v = await exportVault(false); if (!v) return;
+  let v;
+  try { v = await exportVault(false); } catch (e) { toast("Das hat nicht geklappt."); return; }
+  if (!v) return;
   const text = JSON.stringify(v), n = window.ChiffreNative;
-  const imgs = imgTotal() ? " " + tr("Bilder sind nur in der Datei.") : "";
+  // Der kopierte Text ist die verschlüsselte Sicherung ohne Bilder. Nur wenn keine Notiz Bilder hat, ist er vollständig und zählt
+  // als Sicherung; sonst bleibt der Sicherungsstatus unverändert (weder vollständig noch unvollständig vermerkt, seit 1.45.85).
+  const hasImgs = imgTotal() > 0, imgs = hasImgs ? " " + tr("Bilder sind nur in der Datei.") : "";
+  const done = () => { if (!hasImgs) markBackup(); };
   // Die Android-Hülle leert die Zwischenablage nach 30 Sekunden (und kopiert ohne Vorschau). Sehr große Texte gehen nur über den Browser-Weg.
   if (n && typeof n.copyText === "function" && text.length <= 200000) {
-    try { n.copyText(text); markBackup(); toast(tr("Text kopiert. Die Zwischenablage wird in 30 Sekunden geleert.") + imgs); }
+    try { n.copyText(text); done(); toast(tr("Text kopiert. Die Zwischenablage wird in 30 Sekunden geleert.") + imgs); }
     catch (e) { toast("Kopieren nicht möglich. Nutze die Datei."); }
     return;
   }
-  try { await navigator.clipboard.writeText(text); markBackup(); toast(tr("Text kopiert.") + imgs); }
+  try { await navigator.clipboard.writeText(text); done(); toast(tr("Text kopiert.") + imgs); }
   catch (e) { toast("Kopieren nicht erlaubt. Nutze die Datei."); return; }
   clearTimeout(clipTimer);
   clipTimer = setTimeout(async () => {
@@ -4948,10 +5028,23 @@ async function sealImg(k, id, kind, u8) {
   return { iv, ct: await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: imgAad(id, kind) }, k, u8), a: 1 };
 }
 async function openImg(k, id, kind, o) {
+  if (!o || typeof o !== "object" || !imgFmtOk(o)) throw new DOMException("unbekanntes Format", "OperationError");   // wie beschädigt, überall gleich
   if (o.a === 1) return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: o.iv, additionalData: imgAad(id, kind) }, k, o.ct));
   return unsealBytes(k, o);
 }
-const imgJson = o => Object.assign({ iv: b64(o.iv), ct: b64(new Uint8Array(o.ct)) }, o.a === 1 ? { a: 1 } : {});
+const u8of = x => x instanceof Uint8Array ? x : ArrayBuffer.isView(x) ? new Uint8Array(x.buffer, x.byteOffset, x.byteLength) : new Uint8Array(x);
+const imgJson = o => Object.assign({ iv: b64(u8of(o.iv)), ct: b64(u8of(o.ct)) }, o.a === 1 ? { a: 1 } : {});
+/* Strukturell vollständig (seit 1.45.85): Vorschau und großes Bild, jeweils IV (12 Byte), Chiffretext samt Prüfsumme
+   (mindestens 16 Byte) und ein bekanntes Formatkennzeichen: a === 1 (an Kennung und Art gebunden) oder fehlt (älteres Format).
+   Jeder andere Wert gilt als beschädigt, statt still als älteres Format behandelt zu werden. Gilt für Passwortwechsel, beide
+   Sicherungsarten und das Wiederherstellen. Ob der Inhalt unversehrt ist, zeigt erst das Entschlüsseln (AES-GCM prüft die Prüfsumme). */
+const imgFmtOk = o => o.a === undefined || o.a === 1;
+function imgPartOk(o) {
+  if (!o || typeof o !== "object") return false;
+  const len = x => x instanceof ArrayBuffer || ArrayBuffer.isView(x) ? x.byteLength : -1;
+  return len(o.iv) === 12 && len(o.ct) >= 16 && imgFmtOk(o);
+}
+const imgRecOk = rec => !!rec && typeof rec === "object" && imgPartOk(rec.t) && imgPartOk(rec.f);
 const imgFromJson = o => Object.assign({ iv: ub64(o.iv), ct: ub64(o.ct) }, o.a === 1 ? { a: 1 } : {});
 /* Maße aus dem Dateikopf, ohne das Bild zu dekodieren (JPEG, PNG, GIF, WebP, BMP, HEIC/AVIF); null, wenn sie sich nicht
    lesen lassen. So wird ein Bild mit sehr vielen Bildpunkten abgelehnt, bevor es Speicher belegt (seit 1.45.84). */
@@ -5662,36 +5755,93 @@ async function bkKey() {
   bkCache = { pw, meta: m, key: await keyFor(pw, m) };
   return bkCache;
 }
-async function exportVault(withImages) {   // was in die Sicherungsdatei kommt; null = geht gerade nicht
-  if (!noLock()) return withImages === false ? loadVault() : backupWithImages();
-  if (!key) return null;
-  const startNotes = notes, startKey = key;
-  const bk = await bkKey(); if (!bk) return null;
-  const v = await seal(bk.key, startNotes, bk.meta);
-  if (withImages === false || !imgAvailable()) return v;
-  const imgs = {};
-  for (const n of startNotes) for (const id of (n.img || [])) {
-    if (imgs[id]) continue;
-    try {
-      const rec = await imgGet(id); if (!rec) continue;
-      const t = await sealImg(bk.key, id, "t", await openImg(startKey, id, "t", rec.t)), f = await sealImg(bk.key, id, "f", await openImg(startKey, id, "f", rec.f));
-      imgs[id] = { t: imgJson(t), f: imgJson(f) };
-    } catch (e) {}
-  }
-  return Object.keys(imgs).length ? Object.assign({}, v, { imgs }) : v;
+/* Bilder in Sicherungen (seit 1.45.85), drei Fälle:
+   - Der Speicher liefert einen Eintrag nicht (Lesefehler, vorübergehend): Das Erstellen wirft einen Fehler mit code "img", die
+     Sicherung wird nicht verwendet und später erneut versucht. Vorher wurde das Bild still weggelassen.
+   - Den Eintrag gibt es nicht (mehr): übergangen, es fehlt nichts, was noch da wäre.
+   - Der Eintrag ist beschädigt (unvollständig, oder ohne Passwort: die Prüfsumme stimmt beim Entschlüsseln nicht): Das Bild fehlt
+     in der Sicherung, alles andere wird gesichert, und die Sicherung gilt als unvollständig (damaged). Abbrechen würde nichts
+     retten, aber jede künftige Sicherung verhindern. Mit Passwort werden die Bilder verschlüsselt kopiert, ohne Schlüssel: Geprüft
+     wird dort nur der Aufbau; ein Eintrag mit beschädigtem Inhalt wird unverändert mitkopiert. */
+const IMG_DAMAGED = "damaged";
+function bkImgErr() {
+  const e = new Error(tr("Ein Bild ließ sich nicht lesen, deshalb wurde die Sicherung nicht gespeichert. Bitte versuche es gleich noch einmal."));
+  e.code = "img";
+  return e;
 }
-async function backupWithImages() {
-  const v = loadVault(); if (!v) return null;
-  const ids = []; for (const n of notes) for (const id of (n.img || [])) ids.push(id);
-  if (!ids.length || !imgAvailable()) return v;
-  const imgs = {};
-  for (const id of ids) {
-    try {
-      const rec = await imgGet(id); if (!rec) continue;
-      imgs[id] = { t: imgJson(rec.t), f: imgJson(rec.f) };
-    } catch (e) {}
+async function imgForBackup(id) {   // Eintrag; null = gibt es nicht (mehr); IMG_DAMAGED = unvollständig; wirft bei einem Lesefehler
+  let rec;
+  try { rec = await imgGet(id); } catch (e) { throw bkImgErr(); }
+  if (rec === undefined || rec === null) return null;
+  return imgRecOk(rec) ? rec : IMG_DAMAGED;
+}
+function imgsOf(list) { const s = new Set(); for (const n of list) for (const id of (n.img || [])) s.add(id); return [...s]; }
+/* Der gespeicherte Tresor, nachdem alle laufenden Speichervorgänge geschrieben sind. raw und v stammen aus demselben Moment
+   (kein await dazwischen), damit die Kennung „schon gesichert“ genau zu dem Stand passt, der in die Sicherung kommt. */
+async function vaultNow() {
+  await persistTail;
+  return { raw: lsGet(STORE_KEY), v: loadVault() };
+}
+/* Merkt sich beim Aufruf sofort, was gesichert wird (Notizen, Schlüssel, Bild-Kennungen): lock() leert sie gleich danach.
+   Ergebnis: eine Funktion, die aus dem gespeicherten Tresor die Sicherung baut: { v, damaged } (Kennungen beschädigter Bilder,
+   die fehlen); null = geht gerade nicht. */
+function backupJob(withImages) {
+  const want = withImages !== false && imgAvailable();
+  if (!noLock()) {   // mit Passwort: der gespeicherte Tresor und die schon verschlüsselten Bilder, unverändert
+    const ids = want ? imgsOf(notes) : [];
+    return async v => {
+      if (!v) return null;
+      const imgs = {}, damaged = [];
+      for (const id of ids) {
+        const rec = await imgForBackup(id);
+        if (rec === IMG_DAMAGED) damaged.push(id);
+        else if (rec) imgs[id] = { t: imgJson(rec.t), f: imgJson(rec.f) };
+      }
+      return { v: Object.keys(imgs).length ? Object.assign({}, v, { imgs }) : v, damaged };
+    };
   }
-  return Object.keys(imgs).length ? Object.assign({}, v, { imgs }) : v;
+  const startNotes = notes, startKey = key;   // ohne Passwort: mit dem Sicherungspasswort neu verschlüsselt
+  return async () => {
+    if (!startKey) return null;
+    const bk = await bkKey(); if (!bk) return null;
+    const v = await seal(bk.key, startNotes, bk.meta);
+    const imgs = {}, damaged = [];
+    if (!want) return { v, damaged };
+    for (const id of imgsOf(startNotes)) {
+      const rec = await imgForBackup(id);
+      if (!rec) continue;
+      if (rec === IMG_DAMAGED) { damaged.push(id); continue; }
+      let tb, fb;
+      try { tb = await openImg(startKey, id, "t", rec.t); fb = await openImg(startKey, id, "f", rec.f); }
+      catch (e) { if (e && e.name === "OperationError") { damaged.push(id); continue; } throw e; }   // Prüfsumme stimmt nicht: beschädigt
+      imgs[id] = { t: imgJson(await sealImg(bk.key, id, "t", tb)), f: imgJson(await sealImg(bk.key, id, "f", fb)) };
+    }
+    return { v: Object.keys(imgs).length ? Object.assign({}, v, { imgs }) : v, damaged };
+  };
+}
+async function exportBackup(withImages) {   // { v, damaged }; null = geht gerade nicht; wirft (code "img") bei einem Lesefehler des Speichers
+  const job = backupJob(withImages);
+  return job((await vaultNow()).v);
+}
+async function exportVault(withImages) {   // nur der Inhalt der Sicherungsdatei
+  const r = await exportBackup(withImages);
+  return r ? r.v : null;
+}
+/* Wo beschädigte Bilder liegen: „in der Notiz „A““ oder „in den Notizen „A“, „B““ (höchstens drei); "" = keine Notiz gefunden.
+   Notiztitel werden nur angezeigt, nie unverschlüsselt gespeichert; gemerkt werden höchstens die Bild-Kennungen. */
+function damagedWhere(ids) {
+  if (!key || !ids || !ids.length) return "";
+  const q = l => LANG === "en" ? "“" + l + "”" : "„" + l + "“";
+  const hit = notes.filter(n => (n.img || []).some(id => ids.includes(id))).slice(0, 3).map(noteLabel);
+  if (!hit.length) return "";
+  return hit.length === 1 ? tr("in der Notiz {name}", { name: q(hit[0]) }) : tr("in den Notizen {names}", { names: hit.map(q).join(", ") });
+}
+function damagedText(ids, lead) {   // lead: "file" (gerade gespeicherte Datei), "dir" (Sicherungsordner) oder "last" (Erinnerung)
+  const n = ids.length, where = damagedWhere(ids);
+  const head = lead === "dir" ? tr("Die Sicherung im Ordner ist unvollständig.") : lead === "last" ? tr("Deine letzte Sicherung ist unvollständig.") : tr("Die Sicherung ist gespeichert, aber unvollständig.");
+  const what = !where ? tr(n === 1 ? "Ein beschädigtes Bild fehlt darin." : "{n} beschädigte Bilder fehlen darin.", { n })
+    : tr(n === 1 ? "Ein beschädigtes Bild {where} fehlt darin." : "{n} beschädigte Bilder {where} fehlen darin.", { n, where });
+  return head + " " + what + " " + tr("Alles andere ist gesichert. Entferne beschädigte Bilder aus ihren Notizen, dann ist die nächste Sicherung wieder vollständig.");
 }
 /* Bilder einer Sicherung: erst alle entschlüsseln und prüfen (nichts wird verändert), dann ablegen.
    Ergebnis: wie viele Bilder die Notizen erwarten und welche davon lesbar waren. */
@@ -5700,7 +5850,7 @@ async function openBackupImages(imgs, k, list) {
   for (const note of list) for (const id of (note.img || [])) {
     want++;
     const r = imgs && typeof imgs === "object" ? imgs[id] : null;
-    if (!r || typeof r !== "object" || !r.t || !r.f) continue;
+    if (!r || typeof r !== "object" || !r.t || !r.f || typeof r.t !== "object" || typeof r.f !== "object" || !imgFmtOk(r.t) || !imgFmtOk(r.f)) continue;   // unbekanntes Format: beschädigt
     try { out.push({ id, tb: await openImg(k, id, "t", imgFromJson(r.t)), fb: await openImg(k, id, "f", imgFromJson(r.f)) }); } catch (e) {}
   }
   return { want, ok: out };
@@ -5955,7 +6105,7 @@ function refreshNewDraw() {
   $("drawNew").textContent = tr(newDraw ? "Zeichnung bearbeiten" : "Zeichnen");
   $("addBtn").disabled = !($("composer").value.trim() || $("titleNew").value.trim() || newDraw || newImgs.length);
 }
-const ABOUT = { version: "1.45.84", name: "Andree Wijchers", mail: "chiffre@tuta.com", web: "chiffre.me", repo: "github.com/phone-company/chiffre" };
+const ABOUT = { version: "1.45.85", name: "Andree Wijchers", mail: "chiffre@tuta.com", web: "chiffre.me", repo: "github.com/phone-company/chiffre" };
 function copyPlain(text) {
   const n = window.ChiffreNative;
   if (n && typeof n.copyText === "function") {
@@ -5989,7 +6139,7 @@ function refreshGroups() {
   const ap = $("advPanel"); if (ap) ap.hidden = simple && w === 0;
   try { refreshNoLockUI(); } catch (e) {}
   const bkSet = !!lsGet("chiffre.bkDirSet");
-  set("bkDirSum", !bkSet ? tr("Nicht eingerichtet") : lsGet("chiffre.bkDirErr") ? tr("Fehler, Ordner prüfen") : bkDirMode() === "hand" ? tr("An, nur von Hand") : tr("An, beim Sperren"));
+  set("bkDirSum", !bkSet ? tr("Nicht eingerichtet") : lsGet("chiffre.bkDirErr") ? tr("Fehler, Ordner prüfen") : bkDirWarnIds().length ? tr("Unvollständig, siehe Hinweis") : bkDirMode() === "hand" ? tr("An, nur von Hand") : tr("An, beim Sperren"));
 }
 function refreshSetSums() {
   const set = (id, t) => { const e = $(id); if (e) e.textContent = t; };
@@ -6632,7 +6782,15 @@ async function onBioEnable(e) {
   } catch (err) { msg.textContent = tr("Das hat nicht geklappt."); }
   finally { btn.disabled = false; }
 }
-/* Alles unter einem neuen Schlüssel neu verschlüsseln (Passwortwechsel, Umstellung auf Argon2id). Der alte Tresor bleibt gültig, bis der neue vollständig gespeichert ist. */
+/* Alles unter einem neuen Schlüssel neu verschlüsseln (Passwortwechsel, Umstellung auf Argon2id). Der alte Tresor bleibt gültig, bis der neue vollständig gespeichert ist.
+   Lässt sich ein vorhandenes Bild nicht lesen, bricht der ganze Wechsel ab, auch nach mehreren schon umgeschlüsselten Bildern (seit 1.45.85):
+   Der Tresor wird dann nicht geschrieben, die neuen Bild-Einträge werden entfernt, das alte Passwort gilt weiter. Vorher galt ein Lesefehler
+   als „Bild gibt es nicht“; das Bild blieb unter dem alten Schlüssel liegen und war nach dem Wechsel verloren. Nur ein Eintrag, den es
+   wirklich nicht (mehr) gibt, wird übersprungen. Die Fehlerarten werden getrennt gemeldet: Liefert der Speicher den Eintrag nicht
+   (vorübergehend), heißt es „gleich noch einmal versuchen“. Ist der Eintrag unvollständig oder stimmt seine Prüfsumme nicht
+   (beschädigt, hilft kein neuer Versuch), nennt Chiffre die Notiz, aus der das Bild entfernt werden muss. */
+const REKEY_IMG_ERR = "Ein Bild ließ sich nicht lesen. Es wurde nichts geändert, bitte versuche es gleich noch einmal.";
+const REKEY_IMG_BAD = "Ein Bild in der Notiz „{name}“ ist beschädigt und lässt sich nicht öffnen. Es wurde nichts geändert. Entferne das Bild aus der Notiz und versuche es dann noch einmal.";
 async function rekey(oldKey, newKey, newMeta, vault, startKey, startNotes) {
   const idMap = new Map(), made = [];
   imgBusy++;
@@ -6641,11 +6799,15 @@ async function rekey(oldKey, newKey, newMeta, vault, startKey, startNotes) {
     if (imgAvailable()) {
       for (const n of startNotes) for (const id of (n.img || [])) {
         if (idMap.has(id)) continue;
-        let rec = null;
-        try { rec = await imgGet(id); } catch (e) {}
-        if (!rec || !rec.t || !rec.f) { idMap.set(id, id); continue; }
+        let rec, tb, fb;
+        try { rec = await imgGet(id); } catch (e) { throw new Error(tr(REKEY_IMG_ERR)); }   // Speicherfehler: vorübergehend
+        if (rec === undefined || rec === null) { idMap.set(id, id); continue; }   // gibt es wirklich nicht (mehr): nichts, was verloren gehen könnte
+        const bad = () => new Error(tr(REKEY_IMG_BAD, { name: noteLabel(n) }));
+        if (!imgRecOk(rec)) throw bad();   // unvollständig: Vorschau oder großes Bild fehlt
+        try { tb = await openImg(oldKey, id, "t", rec.t); fb = await openImg(oldKey, id, "f", rec.f); }
+        catch (e) { throw e && e.name === "OperationError" ? bad() : new Error(tr("Das hat nicht geklappt.")); }   // Prüfsumme stimmt nicht: beschädigt
         const nid = uid();
-        await imgPut({ id: nid, t: await sealImg(newKey, nid, "t", await openImg(oldKey, id, "t", rec.t)), f: await sealImg(newKey, nid, "f", await openImg(oldKey, id, "f", rec.f)) });
+        await imgPut({ id: nid, t: await sealImg(newKey, nid, "t", tb), f: await sealImg(newKey, nid, "f", fb) });
         made.push(nid); idMap.set(id, nid);
       }
     }
@@ -7092,14 +7254,14 @@ function refreshPwNextSafe() { if (!$("pwWrap").hidden) refreshPwNext(); }
   document.addEventListener("click", e => { if (e.target && e.target.type === "file") pickerUntil = Date.now() + 120000; }, true);
   pushLockDelay();
   refreshLockNote(); refreshWipeNote(); refreshBackupInfo(); refreshBackupDir();
-  window.chiffreSaved = markBackup;
+  window.chiffreSaved = onFileSaved;
   $("storeOk").addEventListener("click", () => { lsSet("chiffre.storeSnooze", Date.now() + 7 * DAY); refreshStoreHint(); });
   $("bkDirPick").addEventListener("click", () => { const n = bkNative(); if (n) { pickerUntil = Date.now() + 120000; n.pickBackupDir(); } });
   $("bkDirNow").addEventListener("click", onBkDirNow);
   $("bkDirOff").addEventListener("click", onBkDirOff);
   $("bkDirMode").addEventListener("change", () => { lsSet("chiffre.bkDirMode", $("bkDirMode").checked ? "lock" : "hand"); });
   window.chiffreBackupDir = () => {   // die Android-Ordnerauswahl ist fertig
-    lsSet("chiffre.bkDirSet", "1"); lsDel("chiffre.bkDirErr"); lsDel("chiffre.bkDirSig");
+    lsSet("chiffre.bkDirSet", "1"); lsDel("chiffre.bkDirErr"); lsDel("chiffre.bkDirSig"); lsDel("chiffre.bkDirWarn");
     refreshBackupDir();
     if (key) onBkDirNow();
   };

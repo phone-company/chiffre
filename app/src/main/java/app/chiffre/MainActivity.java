@@ -172,7 +172,13 @@ public class MainActivity extends Activity {
 
         configureWebView();
         web.loadUrl(START_URL);
-        if (!takeShareIntent(getIntent())) {
+        // Neu aufgebaut (etwa nach Wechsel auf dunkel) oder aus den zuletzt benutzten Apps gestartet: Android liefert dann
+        // den ursprünglichen Teilen-Intent noch einmal, samt Text und Dateiverweisen. Das ist kein neues Teilen.
+        boolean again = savedInstanceState != null
+                || (getIntent() != null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0);
+        if (again) {
+            forgetShare(getIntent());
+        } else if (!takeShareIntent(getIntent())) {
             takeShareMedia(getIntent());
         }
         takeOpenIntent(getIntent());
@@ -217,9 +223,34 @@ public class MainActivity extends Activity {
         String text = shareText(intent);
         if (text.isEmpty()) return false;
         keepShare(text);
-        // Nicht noch einmal übernehmen, wenn Android die Activity mit demselben Intent neu aufbaut
-        intent.setAction(Intent.ACTION_MAIN);
+        forgetShare(intent);
         return true;
+    }
+
+    /**
+     * Nach dem Übernehmen (seit 1.45.85): Text und Dateiverweise nicht im Intent der Activity liegen lassen, sonst
+     * blieben sie dort länger als die zehn Minuten, die Chiffre geteilte Inhalte aufhebt. Die Aktion wird MAIN, damit
+     * derselbe Intent nicht noch einmal übernommen wird.
+     */
+    private static void forgetShare(Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        String a = intent.getAction();
+        if (!Intent.ACTION_SEND.equals(a) && !Intent.ACTION_SEND_MULTIPLE.equals(a)) {
+            return;
+        }
+        intent.setAction(Intent.ACTION_MAIN);
+        try {
+            intent.removeExtra(Intent.EXTRA_TEXT);
+            intent.removeExtra(Intent.EXTRA_HTML_TEXT);
+            intent.removeExtra(Intent.EXTRA_SUBJECT);
+            intent.removeExtra(Intent.EXTRA_STREAM);
+            intent.setClipData(null);
+        } catch (RuntimeException e) {
+            // fremde Extras, die sich nicht entpacken lassen: dann alle weg
+            intent.replaceExtras((Bundle) null);
+        }
     }
 
     /*
@@ -306,13 +337,12 @@ public class MainActivity extends Activity {
                 ok.add(u);
             }
         }
-        // Nicht noch einmal übernehmen, wenn Android die Activity mit demselben Intent neu aufbaut
-        intent.setAction(Intent.ACTION_MAIN);
+        // Text, den die andere App mitschickt (Bildunterschrift, Link): kommt wie geteilter Text in die neue Notiz
+        String caption = ok.isEmpty() ? "" : shareText(intent);
+        forgetShare(intent);   // nicht noch einmal übernehmen und nichts davon im Intent liegen lassen
         if (ok.isEmpty()) {
             return false;
         }
-        // Text, den die andere App mitschickt (Bildunterschrift, Link): kommt wie geteilter Text in die neue Notiz
-        String caption = shareText(intent);
         if (!caption.isEmpty()) {
             keepShare(caption);
         }
@@ -471,12 +501,8 @@ public class MainActivity extends Activity {
         }
         InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(p);
         try {
-            job.attach(in, ShareLimits.READ_TIMEOUT_MS);
-            try {
-                data = ShareLimits.readAll(in, p.getStatSize(), ShareLimits.MAX_SRC_BYTES, read, job);
-            } finally {
-                job.detach(in);
-            }
+            // Zeitlimit während des Lesens: die Datei gilt als gescheitert, auch wenn das Lesen gerade noch endete
+            data = ShareLimits.readTimed(in, p.getStatSize(), ShareLimits.MAX_SRC_BYTES, read, job, ShareLimits.READ_TIMEOUT_MS);
         } finally {
             ShareLimits.closeQuietly(in);
         }

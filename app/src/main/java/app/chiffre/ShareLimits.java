@@ -60,6 +60,13 @@ final class ShareLimits {
         }
     }
 
+    /** Das Zeitlimit einer Datei ist abgelaufen, während sie gelesen wurde. Nur diese Datei scheitert. */
+    static final class TimedOut extends IOException {
+        TimedOut() {
+            super("timeout");
+        }
+    }
+
     interface Cancel {
         boolean cancelled();
     }
@@ -237,6 +244,28 @@ final class ShareLimits {
                 throw new TooBig("read");
             }
             n += r;
+        }
+    }
+
+    /**
+     * Liest eine geöffnete Datei mit Zeitlimit (seit 1.45.85). Hat das Zeitlimit während des Lesens zugeschlagen, gilt
+     * die Datei als gescheitert (TimedOut), auch wenn das Lesen danach scheinbar fertig wurde: Je nach Datei endet ein
+     * Lesen, dessen Datei gerade geschlossen wurde, wie ein normales Dateiende, und es kämen abgeschnittene Bytes zurück.
+     * Ein Abbruch bleibt ein Abbruch (Cancelled). Danach gilt das Zeitlimit nicht mehr.
+     */
+    static byte[] readTimed(InputStream in, long hint, long max, Budget read, Job job, long timeoutMs) throws IOException {
+        job.attach(in, timeoutMs);
+        try {
+            byte[] data = readAll(in, hint, max, read, job);
+            if (!job.holds(in)) {
+                if (job.cancelled()) {
+                    throw new Cancelled();
+                }
+                throw new TimedOut();
+            }
+            return data;
+        } finally {
+            job.detach(in);
         }
     }
 

@@ -131,6 +131,76 @@ public final class ShareLimitsTest {
         }
     }
 
+    /**
+     * Liefert langsam Bytes (alle stepMs ein Stück). Wird der Strom geschlossen, endet das Lesen wie ein normales
+     * Dateiende (-1), so wie es eine Pipe tun kann: Wer nicht prüft, bekäme abgeschnittene Bytes als vollständig.
+     */
+    private static final class EofOnClose extends InputStream {
+        private final int total;
+        private final long stepMs;
+        private int pos = 0;
+        private volatile boolean closed;
+
+        EofOnClose(int total, long stepMs) {
+            this.total = total;
+            this.stepMs = stepMs;
+        }
+
+        @Override
+        public int read() throws IOException {
+            byte[] one = new byte[1];
+            int r = read(one, 0, 1);
+            return r < 0 ? -1 : one[0] & 0xff;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            if (closed || pos >= total) {
+                return -1;
+            }
+            try {
+                Thread.sleep(stepMs);
+            } catch (InterruptedException e) {
+                throw new java.io.InterruptedIOException();
+            }
+            if (closed) {
+                return -1;
+            }
+            int k = Math.min(Math.min(len, 1000), total - pos);
+            pos += k;
+            return k;
+        }
+
+        @Override
+        public void close() {
+            closed = true;
+        }
+    }
+
+    /** Liest mit readTimed in einem eigenen Faden: "ok:<Bytes>", "zeitlimit", "abgebrochen" oder "fehler". */
+    private static String readTimedInThread(InputStream in, ShareLimits.Job job, long timeoutMs, long cancelAfterMs) throws Exception {
+        final String[] res = { "läuft" };
+        Thread th = new Thread(() -> {
+            try {
+                byte[] d = ShareLimits.readTimed(in, -1, ShareLimits.MAX_SRC_BYTES, unlimited(), job, timeoutMs);
+                res[0] = "ok:" + d.length;
+            } catch (ShareLimits.TimedOut e) {
+                res[0] = "zeitlimit";
+            } catch (ShareLimits.Cancelled e) {
+                res[0] = "abgebrochen";
+            } catch (IOException e) {
+                res[0] = "fehler";
+            }
+        });
+        th.start();
+        if (cancelAfterMs > 0) {
+            Thread.sleep(cancelAfterMs);
+            job.cancel();
+        }
+        th.join(10_000);
+        return res[0];
+    }
+
     /** Liest in einem eigenen Faden und gibt zurück, wie es endete ("ok", Fehlertext) und nach wie vielen ms. */
     private static Object[] readInThread(InputStream in, ShareLimits.Job job, long timeoutMs, Runnable meanwhile) throws Exception {
         final Object[] res = { "läuft", 0L };
@@ -487,6 +557,34 @@ public final class ShareLimitsTest {
         boolean wrong = jobJ.holds(other) || jobJ.holds(null);
         jobJ.detach(bJ);
         check(!wrong && !jobJ.holds(bJ) && !bJ.wasClosed, "PDF: nur die gerade offene Datei zählt; nach dem Fertiglesen keine mehr");
+        // Zeitlimit während des Lesens (1.45.85): eine Datei, die beim Schließen wie ein Dateiende endet
+        ShareLimits.Job jobT = new ShareLimits.Job();
+        String rt = readTimedInThread(new EofOnClose(100_000, 30), jobT, 300, 0);
+        check("zeitlimit".equals(rt) && !jobT.cancelled(), "Zeitlimit mitten im Lesen: die Datei gilt als gescheitert, obwohl das Lesen scheinbar endete (" + rt + ")");
+        ShareLimits.Job jobT0 = new ShareLimits.Job();
+        EofOnClose cut = new EofOnClose(100_000, 30);
+        jobT0.attach(cut, 300);
+        byte[] cutData;
+        try {
+            cutData = ShareLimits.readAll(cut, -1, ShareLimits.MAX_SRC_BYTES, unlimited(), jobT0);
+        } finally {
+            jobT0.detach(cut);
+        }
+        check(cutData.length > 0 && cutData.length < 100_000, "Gegenprobe: ohne diese Prüfung kämen abgeschnittene Bytes zurück (" + cutData.length + " von 100000)");
+        ShareLimits.Job jobT2 = new ShareLimits.Job();
+        String rt2 = readTimedInThread(new EofOnClose(5_000, 10), jobT2, 2_000, 0);
+        check("ok:5000".equals(rt2), "rechtzeitig fertig: alle Bytes kommen an (" + rt2 + ")");
+        ShareLimits.Job jobT3 = new ShareLimits.Job();
+        String rt3 = readTimedInThread(new EofOnClose(100_000, 30), jobT3, 30_000, 200);
+        check("abgebrochen".equals(rt3), "Abbruch mitten im Lesen bleibt ein Abbruch, auch wenn der Strom wie ein Dateiende endet (" + rt3 + ")");
+        ShareLimits.Job jobT4 = new ShareLimits.Job();
+        EofOnClose done4 = new EofOnClose(2_000, 5);
+        byte[] d4 = ShareLimits.readTimed(done4, -1, ShareLimits.MAX_SRC_BYTES, unlimited(), jobT4, 300);
+        Thread.sleep(600);
+        check(d4.length == 2_000 && !done4.closed && !jobT4.holds(done4), "nach readTimed gilt das Zeitlimit nicht mehr und schließt nichts nachträglich");
+        ShareLimits.Job jobT5 = new ShareLimits.Job();
+        String rt5 = readTimedInThread(new Blocking(), jobT5, 300, 0);
+        check("fehler".equals(rt5) || "zeitlimit".equals(rt5), "hängendes Lesen mit readTimed: nach dem Zeitlimit scheitert die Datei (" + rt5 + ")");
         // PDF-Plätze: höchstens zwei, auch wenn viele gleichzeitig wollen; frei erst nach release
         ShareLimits.Slots slots = new ShareLimits.Slots(2);
         AtomicInteger got = new AtomicInteger();

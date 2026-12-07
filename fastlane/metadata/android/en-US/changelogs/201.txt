@@ -1,0 +1,1 @@
+Security: if an image cannot be read or is damaged during a password change, nothing is changed and the old password stays valid. Backups with unreadable images are tried again; a damaged image is left out and the backup is marked as incomplete. The backup on lock always contains the last saved state. Shared content does not stay in the app longer than needed.
