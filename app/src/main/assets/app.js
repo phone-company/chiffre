@@ -758,6 +758,7 @@ Object.assign(EN, {"Datum und Uhrzeit": "Date and time", "Bitte Datum und Uhrzei
 Object.assign(EN, {"Neuer Ablauf, gerechnet ab jetzt": "New expiry, counted from now"});
 Object.assign(EN, {"Ein Bild ließ sich nicht lesen. Es wurde nichts geändert, bitte versuche es gleich noch einmal.": "An image could not be read. Nothing was changed, please try again in a moment.", "Ein Bild ließ sich nicht lesen, deshalb wurde die Sicherung nicht gespeichert. Bitte versuche es gleich noch einmal.": "An image could not be read, so the backup was not saved. Please try again in a moment.", "Ein Bild ließ sich nicht lesen, deshalb wurde nichts in den Ordner geschrieben.": "An image could not be read, so nothing was written to the folder."});
 Object.assign(EN, {"Ein Bild in der Notiz „{name}“ ist beschädigt und lässt sich nicht öffnen. Es wurde nichts geändert. Entferne das Bild aus der Notiz und versuche es dann noch einmal.": "An image in the note “{name}” is damaged and cannot be opened. Nothing was changed. Remove the image from the note and then try again.", "in der Notiz {name}": "in the note {name}", "in den Notizen {names}": "in the notes {names}", "Die Sicherung im Ordner ist unvollständig.": "The backup in the folder is incomplete.", "Die Sicherung ist gespeichert, aber unvollständig.": "The backup is saved, but incomplete.", "Ein beschädigtes Bild fehlt darin.": "A damaged image is missing from it.", "{n} beschädigte Bilder fehlen darin.": "{n} damaged images are missing from it.", "Ein beschädigtes Bild {where} fehlt darin.": "A damaged image {where} is missing from it.", "{n} beschädigte Bilder {where} fehlen darin.": "{n} damaged images {where} are missing from it.", "Alles andere ist gesichert. Entferne beschädigte Bilder aus ihren Notizen, dann ist die nächste Sicherung wieder vollständig.": "Everything else is backed up. Remove damaged images from their notes, then the next backup will be complete again.", "Unvollständig, siehe Hinweis": "Incomplete, see note", "Deine letzte Sicherung ist unvollständig.": "Your last backup is incomplete.", "Letzte Sicherung: {date}, unvollständig.": "Last backup: {date}, incomplete.", "Letzte vollständige Sicherung: {date}.": "Last complete backup: {date}.", "Noch keine vollständige Sicherung.": "No complete backup yet."});
+Object.assign(EN, {"Speichert …": "Saving …"});
 function langPref() { try { const v = localStorage.getItem("chiffre.lang"); if (v === "de" || v === "en") return v; } catch (e) {} return "system"; }
 function resolveLang() {
   const p = langPref();
@@ -3088,7 +3089,27 @@ let adding = false;
 async function addNote() {   // ein zweiter Tipp während des Speicherns legt keine zweite Notiz an
   if (adding) return;
   adding = true;
-  try { await addNoteNow(); } finally { adding = false; }
+  clearTimeout(saveBusyT); saveBusyT = setTimeout(() => setSaveBusy(true), SAVE_BUSY_MS);
+  try { await addNoteNow(); } finally { adding = false; setSaveBusy(false); }
+}
+/* Dauert das Speichern spürbar (viele Bilder, eine PDF mit vielen Seiten), zeigt der Knopf nach SAVE_BUSY_MS „Speichert …“.
+   Darunter passiert nichts, damit schnelles Speichern nicht flackert. Sperren beendet die Anzeige sofort. */
+const SAVE_BUSY_MS = 150;
+var saveBusyT = 0;   // var: lock() darf setSaveBusy schon aufrufen, bevor diese Zeile beim Start gelaufen ist
+function setSaveBusy(on) {
+  clearTimeout(saveBusyT); saveBusyT = 0;
+  for (const id of ["addBtn", "wSave"]) {
+    const b = $(id); if (!b) continue;
+    const veil = b.querySelector(".busy-veil");
+    if (!on) { if (veil) veil.remove(); b.classList.remove("busy"); b.removeAttribute("aria-busy"); continue; }
+    if (veil || !key) continue;
+    const label = h("span", { class: "busy-label" }, tr("Speichert …"));
+    const v = h("span", { class: "busy-veil", "aria-hidden": "true" }, h("span", { class: "busy-ring" }), label);
+    b.classList.add("busy"); b.setAttribute("aria-busy", "true"); b.append(v);
+    // Passt der Text nicht mit Luft zum Rand (schmaler Knopf oben), nur der Ring: Der Knopf wird nicht breiter
+    const br = b.getBoundingClientRect(), rr = v.firstChild.getBoundingClientRect(), lr = label.getBoundingClientRect();
+    if (br.width && (rr.left < br.left + 12 || lr.right > br.right - 12)) label.hidden = true;
+  }
 }
 async function addNoteNow() {
   diag("addNote", "start");
@@ -3994,6 +4015,7 @@ function addEyes() {
 function hideEyes() { document.querySelectorAll(".pwbox .eye").forEach(b => setEye(b, false)); }
 let wipingNow = false;
 function lock() {
+  setSaveBusy(false);   // eine Speichern-Anzeige bleibt nicht hinter dem Sperrbildschirm stehen
   saveDraftNow();   // angefangenen Text verschlüsselt sichern, solange der Schlüssel noch da ist
   lockGen++;
   clearCaptures();
@@ -6105,7 +6127,7 @@ function refreshNewDraw() {
   $("drawNew").textContent = tr(newDraw ? "Zeichnung bearbeiten" : "Zeichnen");
   $("addBtn").disabled = !($("composer").value.trim() || $("titleNew").value.trim() || newDraw || newImgs.length);
 }
-const ABOUT = { version: "1.45.85", name: "Andree Wijchers", mail: "chiffre@tuta.com", web: "chiffre.me", repo: "github.com/phone-company/chiffre" };
+const ABOUT = { version: "1.45.86", name: "Andree Wijchers", mail: "chiffre@tuta.com", web: "chiffre.me", repo: "github.com/phone-company/chiffre" };
 function copyPlain(text) {
   const n = window.ChiffreNative;
   if (n && typeof n.copyText === "function") {

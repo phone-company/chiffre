@@ -8,7 +8,8 @@ Wer etwas findet: Hinweise bitte wie in [SECURITY.md](../SECURITY.md) beschriebe
 
 ## Wie geprüft wird
 
-- **Automatische Prüfungen:** über 1600 Prüfungen vor jeder Veröffentlichung, offen im Ordner [`tests/`](../tests/README.md). Jeder behobene Fehler bekommt eine eigene Prüfung, damit er nicht wiederkommt.
+- **Prüfmethode:** statische Prüfung des Quellcodes durch ein KI-Werkzeug. Jede Korrektur ist durch automatisierte Tests abgesichert (JavaScript in Chromium und Java). Kein Penetrationstest, keine unabhängige Prüfung durch Dritte.
+- **Automatische Prüfungen:** über 1800 Prüfungen vor jeder Veröffentlichung, offen im Ordner [`tests/`](../tests/README.md). Jeder behobene Fehler bekommt eine eigene Prüfung, damit er nicht wiederkommt.
 - **Test auf echten Geräten** vor jeder Veröffentlichung, vor allem für die Android-Teile (Schlüsselspeicher, Fingerabdruck, Benachrichtigungen).
 - **Sicherheitskonzept:** [SECURITY-DESIGN.de.md](SECURITY-DESIGN.de.md) beschreibt, was Chiffre schützt und was bewusst nicht.
 

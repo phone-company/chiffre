@@ -27,6 +27,7 @@ import android.net.Uri;
 import android.database.Cursor;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
@@ -1831,8 +1832,15 @@ public class MainActivity extends Activity {
             boolean export = pendingExport;
             pendingSave = null;
             pendingExport = false;
-            if (resultCode == RESULT_OK && data != null && data.getData() != null && text != null) {
-                writeText(data.getData(), text, export);
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                if (text != null) {
+                    writeText(data.getData(), text, export);
+                } else {
+                    // Android hat Chiffre neu aufgebaut, während der Speichern-Dialog offen war (etwa beim Wechsel auf dunkel
+                    // oder bei knappem Speicher): Der Inhalt ist weg, die Datei hat Android aber schon angelegt. Eine leere
+                    // Datei wird wieder entfernt, eine gewählte vorhandene Datei mit Inhalt bleibt unberührt.
+                    dropEmptySave(data.getData());
+                }
             }
         } else if (requestCode == REQ_TREE) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
@@ -2081,6 +2089,29 @@ public class MainActivity extends Activity {
             }
             clipHandler.postDelayed(() -> CaptureProvider.cleanImport(MainActivity.this, prefix), 120_000L);
         });
+    }
+
+    /** Speichern unterbrochen: eine leere, gerade angelegte Datei löschen und Bescheid geben. Nie eine Datei mit Inhalt. */
+    private void dropEmptySave(final Uri uri) {
+        new Thread(() -> {
+            long size = -1;
+            try (Cursor c = getContentResolver().query(uri, new String[] { OpenableColumns.SIZE }, null, null, null)) {
+                if (c != null && c.moveToFirst() && !c.isNull(0)) {
+                    size = c.getLong(0);
+                }
+            } catch (RuntimeException e) {
+                size = -1;
+            }
+            if (size == 0) {
+                try {
+                    DocumentsContract.deleteDocument(getContentResolver(), uri);
+                } catch (Exception e) {
+                    // bleibt als leere Datei stehen; die Meldung sagt trotzdem, dass nichts gespeichert wurde
+                }
+            }
+            runOnUiThread(() -> Toast.makeText(this, Lang.of(this).getString(R.string.save_interrupted),
+                    Toast.LENGTH_LONG).show());
+        }).start();
     }
 
     private void writeText(final Uri uri, final String text, final boolean export) {

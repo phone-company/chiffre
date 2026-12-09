@@ -54,7 +54,7 @@ Voraussetzung: Android 8.0 (API 26) oder neuer.
 30:62:23:26:8B:B1:1A:DF:8F:1C:16:6B:C1:CD:DB:27:3B:54:4E:F8:75:18:8A:BC:DA:EB:30:9D:ED:7A:FC:F9
 ```
 
-Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.85.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
+Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.86.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
 
 ```
 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9
@@ -73,7 +73,7 @@ Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.85.apk`. 
 
 ## Was Chiffre schützt und was nicht
 
-Chiffre schützt gespeicherte Notizen, wenn jemand Zugriff auf das Gerät oder seinen Speicher hat, aber dein Passwort nicht kennt. Mehr verspricht es nicht. Meldungen zu Schwachstellen: siehe [SECURITY.md](SECURITY.md). Der technische Aufbau steht in [docs/SECURITY-DESIGN.de.md](docs/SECURITY-DESIGN.de.md) ([English](docs/SECURITY-DESIGN.md)). Befunde aus Prüfungen und ihre Behebung stehen in [docs/SECURITY-REVIEW.de.md](docs/SECURITY-REVIEW.de.md). Vor jeder Veröffentlichung laufen über 1700 automatische Prüfungen; sie liegen in [tests/](tests/README.md), und jeder kann sie selbst starten.
+Chiffre schützt gespeicherte Notizen, wenn jemand Zugriff auf das Gerät oder seinen Speicher hat, aber dein Passwort nicht kennt. Mehr verspricht es nicht. Meldungen zu Schwachstellen: siehe [SECURITY.md](SECURITY.md). Der technische Aufbau steht in [docs/SECURITY-DESIGN.de.md](docs/SECURITY-DESIGN.de.md) ([English](docs/SECURITY-DESIGN.md)). Befunde aus Prüfungen und ihre Behebung stehen in [docs/SECURITY-REVIEW.de.md](docs/SECURITY-REVIEW.de.md). Vor jeder Veröffentlichung laufen über 1800 automatische Prüfungen; sie liegen in [tests/](tests/README.md), und jeder kann sie selbst starten.
 
 - Die Verschlüsselung nutzt Standardverfahren aus dem Android-WebView (WebCrypto). Die eine Ausnahme ist Argon2id, das WebCrypto nicht anbietet: Chiffre nutzt dafür die offizielle Argon2-Referenzimplementierung (P-H-C/phc-winner-argon2, unverändert), zu einem kleinen WebAssembly-Modul übersetzt. Sie wurde Bit für Bit mit zwei unabhängigen Umsetzungen verglichen (libargon2 und Pythons `cryptography`) und wird von der App bei jedem Start getestet. Selbst geschriebenen Krypto-Code gibt es nicht. Die App als Ganzes wurde nicht unabhängig geprüft.
 - Das Passwort lässt sich nicht zurücksetzen. Wer es vergisst, kommt nicht mehr an die Notizen. Lege deshalb Sicherungen an.

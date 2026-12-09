@@ -5,6 +5,7 @@
     <string name="backup_failed">Backup could not be saved</string>
     <string name="export_saved">Export saved</string>
     <string name="export_failed">Export could not be saved</string>
+    <string name="save_interrupted">Saving was interrupted, nothing was saved. Please try again.</string>
     <string name="notif_channel">Note expiry</string>
     <string name="notif_channel_remind">Note reminders</string>
     <string name="notif_one">A note has expired</string>

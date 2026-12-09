@@ -1,0 +1,1 @@
+Saving: if it takes longer, for example with many images or a PDF, the button shows a ring. Android's “Remove animations” now applies to all motion. If Android restarts Chiffre during “Save as file”, no empty file is left behind and a message tells you. Reminders: snoozing from the notification and changes in the app no longer get in each other's way.

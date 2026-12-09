@@ -79,6 +79,14 @@ final class Reminders {
 
     private Reminders() {}
 
+    /*
+     * Gemeinsame Sperre: Alle Methoden, die Zeitpunkte, Schlummern, Meldungsstand oder Alarme lesen und wieder schreiben,
+     * sind "static synchronized" und stehen damit unter derselben Sperre (Reminders.class). Die Web-App ruft über die
+     * JavaBridge auf einem eigenen Thread auf, Alarme und Knöpfe der Meldung kommen über den Haupt-Thread. Ohne Sperre
+     * konnte etwa takeSnoozed ein gerade per Knopf vorgemerktes Schlummern überschreiben, oder ein veraltetes schedule
+     * stellte den Alarm nach einem neueren wieder auf den alten Zeitpunkt. Neue schreibende Methoden: ebenfalls synchronized.
+     */
+
     /** Ein Zeitpunkt mit Art. */
     static final class Entry implements Comparable<Entry> {
         final long time;
@@ -101,7 +109,7 @@ final class Reminders {
     }
 
     /** "1;450;127": an/aus, Uhrzeit in Minuten, Wochentage als Bits (für die App). */
-    static String morningState(Context c) {
+    static synchronized String morningState(Context c) {
         SharedPreferences p = prefs(c);
         boolean on = p.getBoolean(KEY_MORNING_ON, false);
         int min = p.getInt(KEY_MORNING_MIN, 450), days = p.getInt(KEY_MORNING_DAYS, MORNING_ALL_DAYS);
@@ -109,7 +117,7 @@ final class Reminders {
         return (on ? "1" : "0") + ";" + min + ";" + days + ";" + next;
     }
 
-    static void setMorning(Context c, boolean on, int minutes, int days) {
+    static synchronized void setMorning(Context c, boolean on, int minutes, int days) {
         int m = Math.max(0, Math.min(24 * 60 - 1, minutes));
         int d = days & MORNING_ALL_DAYS;
         // Beim Einstellen gilt der heutige Termin als erledigt, wenn er schon vorbei ist: kein Nachholen nach dem nächsten Neustart
@@ -147,7 +155,7 @@ final class Reminders {
         return PendingIntent.getBroadcast(c, 21, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    static void scheduleMorning(Context c) {
+    static synchronized void scheduleMorning(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
         SharedPreferences p = prefs(c);
@@ -251,7 +259,7 @@ final class Reminders {
     }
 
     /** Nach Neustart oder Update: einen heute verpassten Überblick nachholen. */
-    static void catchUpMorning(Context c) {
+    static synchronized void catchUpMorning(Context c) {
         SharedPreferences p = prefs(c);
         if (!p.getBoolean(KEY_MORNING_ON, false) || !isEnabled(c)) return;
         if (morningMissed(System.currentTimeMillis(), p.getInt(KEY_MORNING_MIN, 450),
@@ -261,7 +269,7 @@ final class Reminders {
     }
 
     /** Wird zur Uhrzeit des Überblicks aufgerufen: zählt, was heute ansteht, und stellt den nächsten Termin. */
-    static void onMorning(Context c) {
+    static synchronized void onMorning(Context c) {
         prefs(c).edit().putInt(KEY_MORNING_DONE, dayKey(System.currentTimeMillis())).apply();
         try {
             String text = isEnabled(c) ? morningText(c) : "";
@@ -275,7 +283,7 @@ final class Reminders {
         return prefs(c).getBoolean(KEY_ALARM, false);
     }
 
-    static void setAlarmMode(Context c, boolean on) {
+    static synchronized void setAlarmMode(Context c, boolean on) {
         prefs(c).edit().putBoolean(KEY_ALARM, on).apply();
         ensureChannels(c);
     }
@@ -321,13 +329,13 @@ final class Reminders {
         return prefs(c).getBoolean(KEY_ON, false);
     }
 
-    static void setEnabled(Context c, boolean on) {
+    static synchronized void setEnabled(Context c, boolean on) {
         prefs(c).edit().putBoolean(KEY_ON, on).apply();
         schedule(c);
     }
 
     /** Eintragsliste aus der Web-App, zum Beispiel "e1731000000000,w1731100000000". */
-    static void setTimes(Context c, String csv) {
+    static synchronized void setTimes(Context c, String csv) {
         List<Entry> list = parse(csv);
         // Noch nicht abgeholtes Schlummern: der neue Termin bleibt gestellt, auch wenn die App noch den alten kennt
         long now = System.currentTimeMillis();
@@ -399,7 +407,7 @@ final class Reminders {
     }
 
     /** Knopf in der Meldung: alle Erinnerungen, die gerade darin stehen, verschieben oder erledigen. */
-    static void onAction(Context c, String mode) {
+    static synchronized void onAction(Context c, String mode) {
         SharedPreferences p = prefs(c);
         List<Long> fired = parseLongs(p.getString(KEY_FIRED, ""));
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -420,12 +428,12 @@ final class Reminders {
     }
 
     /** Meldung weggewischt: nichts verschieben, nur vergessen, was darin stand. */
-    static void onDismiss(Context c) {
+    static synchronized void onDismiss(Context c) {
         prefs(c).edit().putString(KEY_FIRED, "").apply();
     }
 
     /** Die App hat keine fällige Erinnerung mehr (in der App erledigt): die stehende Meldung verschwindet. */
-    static void clearNotice(Context c) {
+    static synchronized void clearNotice(Context c) {
         SharedPreferences p = prefs(c);
         if (p.getString(KEY_FIRED, "").isEmpty()) return;
         p.edit().putString(KEY_FIRED, "").apply();
@@ -437,7 +445,7 @@ final class Reminders {
      * Tresor gelöscht: alle Zeitpunkte, vorgemerktes Schlummern und stehende Meldungen weg. Sonst klingelte eine
      * geschlummerte Erinnerung noch nach dem Löschen. Einstellungen (an/aus, Morgen-Überblick) bleiben.
      */
-    static void wipe(Context c) {
+    static synchronized void wipe(Context c) {
         prefs(c).edit().remove(KEY_TIMES).remove(KEY_SNOOZED).remove(KEY_FIRED).apply();
         schedule(c);
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -445,7 +453,7 @@ final class Reminders {
     }
 
     /** Für die App: vorgemerktes Schlummern und Erledigen abholen (danach leer). */
-    static String takeSnoozed(Context c) {
+    static synchronized String takeSnoozed(Context c) {
         SharedPreferences p = prefs(c);
         String s = p.getString(KEY_SNOOZED, "");
         if (!s.isEmpty()) p.edit().putString(KEY_SNOOZED, "").apply();
@@ -516,7 +524,7 @@ final class Reminders {
      * Zustand für die Anzeige im Menü: "an;nächster;anzahl;erlaubt;genau". "nächster" ist Art und
      * Zeitpunkt des nächsten künftigen Termins (zum Beispiel "w1731000000000") oder leer.
      */
-    static String status(Context c) {
+    static synchronized String status(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         long now = System.currentTimeMillis();
         Entry next = null;
@@ -543,7 +551,7 @@ final class Reminders {
      * Prüft den ganzen Weg: In einer Minute löst derselbe Alarmtyp wie bei den echten Terminen
      * eine neutrale Test-Benachrichtigung aus. Gibt false zurück, wenn Meldungen nicht erlaubt sind.
      */
-    static boolean scheduleTest(Context c) {
+    static synchronized boolean scheduleTest(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null || !canNotify(c)) return false;
         setAlarm(am, System.currentTimeMillis() + TEST_DELAY_MS, testIntent(c));
@@ -556,7 +564,7 @@ final class Reminders {
     }
 
     /** Stellt den Alarm auf den nächsten künftigen Zeitpunkt, oder löscht ihn. */
-    static void schedule(Context c) {
+    static synchronized void schedule(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
         PendingIntent pi = alarmIntent(c);
@@ -589,7 +597,7 @@ final class Reminders {
     }
 
     /** Wird vom Alarm aufgerufen: meldet fällige Zeitpunkte und stellt den nächsten Alarm. */
-    static void onAlarm(Context c) {
+    static synchronized void onAlarm(Context c) {
         long now = System.currentTimeMillis();
         int expired = 0;
         int warned = 0;

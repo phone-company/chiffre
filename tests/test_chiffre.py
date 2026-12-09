@@ -6982,6 +6982,144 @@ with sync_playwright() as p:
         pu.wait_for_timeout(500)
     check("Umlaute: ein falsches Passwort mit Umlaut zählt als ein Fehlversuch", pu.evaluate("Number(localStorage.getItem('chiffre.fails') || 0)") == f0_ + 1, [f0_, pu.evaluate("localStorage.getItem('chiffre.fails')")])
     cuml.close()
+
+    # ---------- 1.45.86 ----------
+    # Erinnerungen: Web-App (JavaBridge-Thread) und Meldung/Alarm (Haupt-Thread) schreiben unter derselben Sperre
+    _jd86 = os.path.join(OUT, "app/src/main/java/app/chiffre")
+    _r86 = open(os.path.join(_jd86, "Reminders.java"), encoding="utf-8").read()
+    _hd86 = list(_re.finditer(r"\n    ((?:private |public )?static (?:synchronized )?[\w<>\[\], ]+? (\w+)\([^)]*\)) \{", _r86))
+    _un86 = []
+    for _i, _m in enumerate(_hd86):
+        _b = _r86[_m.end():_hd86[_i + 1].start() if _i + 1 < len(_hd86) else len(_r86)]
+        if (".edit()" in _b or "setAlarm(" in _b or "am.cancel(" in _b) and "synchronized" not in _m.group(1): _un86.append(_m.group(2))
+    _need86 = {"setTimes", "takeSnoozed", "onAction", "onAlarm", "onDismiss", "clearNotice", "wipe", "schedule", "scheduleMorning", "setEnabled", "setMorning", "onMorning", "catchUpMorning", "setAlarmMode"}
+    _sy86 = {m.group(2) for m in _hd86 if "synchronized" in m.group(1)}
+    check("Erinnerungen: alle Methoden, die Zeitpunkte, Schlummern oder Alarme schreiben, stehen unter derselben Sperre (static synchronized)",
+          len(_hd86) > 30 and not _un86 and _need86 <= _sy86, (_un86, sorted(_need86 - _sy86)))
+    check("Erinnerungen: keine zweite Sperre auf einem anderen Objekt", "synchronized (" not in _r86 and "synchronized(" not in _r86)
+    _ot86 = [f for f in os.listdir(_jd86) if f.endswith(".java") and f != "Reminders.java" and '"chiffre_reminder"' in open(os.path.join(_jd86, f), encoding="utf-8").read()]
+    check("Erinnerungen: nur Reminders.java greift auf die gespeicherten Zeitpunkte zu", not _ot86, _ot86)
+
+    # Sicherung als Datei: baut Android Chiffre neu auf, während der Speichern-Dialog offen ist, bleibt keine stille leere Datei
+    _m86 = open(os.path.join(_jd86, "MainActivity.java"), encoding="utf-8").read()
+    _ar86 = _m86[_m86.index("protected void onActivityResult("):_m86.index("} else if (requestCode == REQ_TREE)")]
+    _de86 = _m86[_m86.index("private void dropEmptySave("):_m86.index("private void writeText(")]
+    check("Sicherung als Datei: Inhalt nach Neuaufbau verloren, dann wird eine leere angelegte Datei entfernt und gemeldet",
+          "dropEmptySave(data.getData())" in _ar86 and _ar86.index("if (text != null)") < _ar86.index("writeText(") < _ar86.index("dropEmptySave(")
+          and "OpenableColumns.SIZE" in _de86 and "if (size == 0)" in _de86 and "deleteDocument" in _de86 and "R.string.save_interrupted" in _de86, _ar86[-400:])
+    check("Sicherung als Datei: eine gewählte vorhandene Datei mit Inhalt wird dabei nie gelöscht (nur bei Größe 0)",
+          _de86.index("if (size == 0)") < _de86.index("deleteDocument") and _de86.count("deleteDocument") == 1)
+    _sv86 = [open(os.path.join(OUT, "app/src/main/res", d, "strings.xml"), encoding="utf-8").read() for d in ("values", "values-en")]
+    check("Sicherung als Datei: Meldung „Speichern unterbrochen“ auf Deutsch und Englisch",
+          'name="save_interrupted">Speichern unterbrochen' in _sv86[0] and 'name="save_interrupted">Saving was interrupted' in _sv86[1])
+
+    # Speichern dauert spürbar: der Knopf zeigt „Speichert …“, schnelles Speichern flackert nicht
+    SLOW86 = "(ms) => { if (!window.__op) window.__op = persist; persist = () => { const p = window.__op(); return new Promise(r => setTimeout(r, ms)).then(() => p); }; }"
+    BUSY86 = """() => { window.__busy = []; new MutationObserver(ms => ms.forEach(m => window.__busy.push([m.target.id, m.target.getAttribute('aria-busy')])))
+      .observe(document.body, { attributes: true, subtree: true, attributeFilter: ['aria-busy'] }); }"""
+    def sb_ctx(motion, lang=None):
+        CLASSIC_WRITE[0] = False
+        c = browser.new_context(viewport={"width": 400, "height": 850}, locale="de-DE", reduced_motion=motion)
+        CLASSIC_WRITE[0] = True
+        c.add_init_script("window.ChiffreNative = { setBars() {} };")
+        if lang: c.add_init_script("try { localStorage.setItem('chiffre.lang', '%s'); } catch (e) {}" % lang)
+        pg = c.new_page(); pg.goto(BASE)
+        pg.fill("#pw", PW); pg.fill("#pw2", PW); pg.click("#lockSubmit"); pg.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); pg.wait_for_timeout(700)
+        pg.evaluate(BUSY86)
+        return c, pg
+    def sb_write(pg, text):
+        if pg.evaluate("curPage") != "write": pg.evaluate("showPage('write')"); pg.wait_for_timeout(500)
+        pg.fill("#composer", text); pg.wait_for_timeout(150)
+    BSTATE86 = """() => ['addBtn', 'wSave'].map(id => { const b = document.getElementById(id), v = b.querySelector('.busy-veil'), l = v && v.querySelector('.busy-label'), r = v && v.querySelector('.busy-ring');
+      return { busy: b.getAttribute('aria-busy'), veil: !!v, label: l ? l.textContent : null, shown: l ? !l.hidden : null, w: Math.round(b.getBoundingClientRect().width * 10) / 10,
+               anim: r ? getComputedStyle(r).animationName : null, cls: b.classList.contains('busy') }; })"""
+    csb, psb = sb_ctx("no-preference")
+    sb_write(psb, "Schnell gespeichert")
+    psb.click("#wSave"); wait_js(psb, "curPage === 'notes'", 2000); psb.wait_for_timeout(500)
+    check("Speichern: schnelles Speichern zeigt keine Anzeige (kein Flackern)", psb.evaluate("window.__busy.length") == 0 and psb.evaluate("notes.some(n => n.text === 'Schnell gespeichert')"), psb.evaluate("window.__busy"))
+    psb.evaluate(SLOW86, 900)
+    sb_write(psb, "Langsam gespeichert")
+    w0 = psb.evaluate("Math.round(document.getElementById('wSave').getBoundingClientRect().width * 10) / 10")
+    psb.click("#wSave"); psb.wait_for_timeout(80)
+    st0 = psb.evaluate(BSTATE86)
+    psb.wait_for_timeout(170)
+    psb.click("#wSave")   # zweiter Tipp während der Anzeige
+    psb.wait_for_timeout(150)
+    st1 = psb.evaluate(BSTATE86)
+    check("Speichern: unter 150 ms noch keine Anzeige", st0[1]["busy"] is None and not st0[1]["veil"], st0)
+    check("Speichern: dauert es länger, zeigt der Knopf oben einen Ring (aria-busy); der Text passt dort nicht mit Luft, also nur der Ring",
+          st1[1]["busy"] == "true" and st1[1]["veil"] and st1[1]["label"] == "Speichert …" and st1[1]["shown"] is False and st1[1]["cls"], st1)
+    check("Speichern: der Knopf behält dabei seine Größe", abs(st1[1]["w"] - w0) < 0.6, (w0, st1[1]["w"]))
+    check("Speichern: der Ring dreht sich, wenn Bewegung erlaubt ist", st1[1]["anim"] == "busy-spin", st1[1]["anim"])
+    check("Speichern: noch auf der Schreiben-Seite, bis gespeichert ist", psb.evaluate("curPage") == "write")
+    wait_js(psb, "curPage === 'notes'", 3000); psb.wait_for_timeout(500)
+    st2 = psb.evaluate(BSTATE86)
+    check("Speichern: danach ist die Anzeige weg und die Notiz da", all(x["busy"] is None and not x["veil"] and not x["cls"] for x in st2) and psb.evaluate("notes.some(n => n.text === 'Langsam gespeichert')"), st2)
+    check("Speichern: ein zweiter Tipp während der Anzeige legt keine zweite Notiz an", psb.evaluate("notes.filter(n => n.text === 'Langsam gespeichert').length") == 1)
+    psb.evaluate(SLOW86, 2500)
+    sb_write(psb, "Gesperrt beim Speichern")
+    psb.click("#wSave"); psb.wait_for_timeout(400)
+    stl0 = psb.evaluate(BSTATE86)
+    psb.evaluate("lock()"); psb.wait_for_timeout(100)
+    stl1 = psb.evaluate(BSTATE86)
+    psb.wait_for_timeout(2700)
+    stl2 = psb.evaluate(BSTATE86)
+    check("Speichern: Sperren während der Anzeige beendet sie sofort, nichts bleibt hängen",
+          stl0[1]["busy"] == "true" and all(x["busy"] is None and not x["veil"] for x in stl1 + stl2), (stl0, stl1, stl2))
+    psb.evaluate("() => { persist = window.__op; }")
+    unlock(psb); psb.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); psb.wait_for_timeout(600)
+    check("Speichern: nach dem Entsperren sieht der Knopf normal aus", all(x["busy"] is None and not x["veil"] for x in psb.evaluate(BSTATE86)))
+    _td86 = psb.evaluate("getComputedStyle(document.getElementById('wSave')).transitionDuration")
+    check("Animationen erlaubt: Übergänge behalten ihre Dauer", "0.15s" in _td86, _td86)
+    csb.close()
+
+    # „Animationen entfernen“: stehender Ring, alle Übergänge enden sofort, englische Beschriftung
+    crm, prm = sb_ctx("reduce", lang="en")
+    prm.evaluate(SLOW86, 900)
+    sb_write(prm, "Reduced motion")
+    prm.click("#wSave"); prm.wait_for_timeout(400)
+    sr1 = prm.evaluate(BSTATE86)
+    check("Animationen entfernt: der Ring steht still", sr1[1]["veil"] and sr1[1]["anim"] == "none", sr1)
+    check("Englisch: „Saving …“ (bei schmalem Knopf nur der Ring, ohne ihn breiter zu machen)",
+          sr1[1]["label"] == "Saving …" and sr1[0]["label"] == "Saving …", sr1)
+    wait_js(prm, "curPage === 'notes'", 3000); prm.wait_for_timeout(300)
+    _rm86 = prm.evaluate("""() => { const s = getComputedStyle(document.querySelector('.check input'), '::after'), m = document.querySelector('.more > summary');
+      return [s.transitionDuration, m ? getComputedStyle(m, '::after').transitionDuration : '0s']; }""")
+    check("Animationen entfernt: auch kleine Bewegungen (Schalter-Knopf, drehende Pfeile) gibt es nicht mehr", all(all(float(x.rstrip("s")) == 0 for x in d.split(", ")) for d in _rm86), _rm86)
+    _css86 = open(os.path.join(OUT, "app/src/main/assets/index.html"), encoding="utf-8").read()
+    _cs86 = _re.sub(r"/\*[\s\S]*?\*/", "", _css86[_css86.index("<style>") + 7:_css86.index("</style>")])
+    _tr86, _off86, _st86, _bf86, _anim86 = [], set(), [], "", False
+    for _ch in _cs86:
+        if _ch == "{": _st86.append(_bf86.strip()); _bf86 = ""
+        elif _ch == "}":
+            _sel = _st86.pop() if _st86 else ""; _med = " ".join(x for x in _st86 if x.startswith("@media"))
+            for _m in _re.finditer(r"transition\s*:\s*([^;]+)", _bf86):
+                _v = _m.group(1).strip()
+                if "reduce" in _med and _v.startswith("none"): _off86.update(x.strip() for x in _sel.split(","))
+                elif not _v.startswith("none") and "no-preference" not in _med and _re.search(r"\b(transform|left|right|top|bottom|width|height|margin[\w-]*|translate|rotate|scale|inset)\b", _v): _tr86.append(_sel)
+            if "reduce" in _med and "animation-iteration-count: 1 !important" in _bf86 and "animation-duration: 0.01ms !important" in _bf86 and _sel.startswith("*"): _anim86 = True
+            _bf86 = ""
+        else: _bf86 += _ch
+    _miss86 = [x.strip() for t in _tr86 for x in t.split(",") if x.strip() not in _off86]
+    check("Animationen entfernt: jeder Übergang mit Bewegung ist abgeschaltet oder steht in einem Block „no-preference“ (auch künftige)", len(_tr86) >= 5 and not _miss86, (_miss86, _tr86))
+    check("Animationen entfernt: eine Regel für alle Animationen, endlose laufen nur einmal", _anim86)
+    crm.close()
+    # klassisches Schreiben: der breite Knopf zeigt Ring und „Speichert …“ mit Luft zu beiden Rändern
+    ccl = browser.new_context(viewport={"width": 400, "height": 850}, locale="de-DE", reduced_motion="no-preference")
+    ccl.add_init_script("window.ChiffreNative = { setBars() {} };")
+    pcl = ccl.new_page(); pcl.goto(BASE)
+    pcl.fill("#pw", PW); pcl.fill("#pw2", PW); pcl.click("#lockSubmit"); pcl.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); pcl.wait_for_timeout(700)
+    pcl.evaluate(SLOW86, 900)
+    if pcl.evaluate("curPage") != "write": pcl.evaluate("showPage('write')"); pcl.wait_for_timeout(400)
+    pcl.fill("#composer", "Klassisch langsam"); pcl.wait_for_timeout(150)
+    pcl.click("#addBtn"); pcl.wait_for_timeout(400)
+    cl_ = pcl.evaluate("""() => { const b = document.getElementById('addBtn').getBoundingClientRect(), v = document.querySelector('#addBtn .busy-veil');
+      if (!v) return null; const r = v.querySelector('.busy-ring').getBoundingClientRect(), l = v.querySelector('.busy-label');
+      return { shown: !l.hidden, text: l.textContent, left: Math.round(r.left - b.left), right: Math.round(b.right - l.getBoundingClientRect().right) }; }""")
+    check("Speichern (klassisch): der breite Knopf zeigt Ring und „Speichert …“ mit Luft zu beiden Rändern",
+          cl_ is not None and cl_["shown"] and cl_["text"] == "Speichert …" and cl_["left"] >= 12 and cl_["right"] >= 12, cl_)
+    wait_js(pcl, "curPage === 'notes'", 3000)
+    ccl.close()
     browser.close()
 
 failed = [n for n, ok in results if not ok]

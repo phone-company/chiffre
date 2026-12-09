@@ -8,7 +8,8 @@ If you find something, please report it as described in [SECURITY.md](../SECURIT
 
 ## How Chiffre is checked
 
-- **Automated checks:** more than 1600 checks before every release, public in the [`tests/`](../tests/README.md) folder. Every fixed bug gets its own check so it does not come back.
+- **Review method:** static review of the source code by an AI tool. Every fix is covered by automated tests (JavaScript in Chromium and Java). No penetration test, no independent third-party review.
+- **Automated checks:** more than 1800 checks before every release, public in the [`tests/`](../tests/README.md) folder. Every fixed bug gets its own check so it does not come back.
 - **Testing on real devices** before every release, especially for the Android parts (keystore, fingerprint, notifications).
 - **Security design:** [SECURITY-DESIGN.md](SECURITY-DESIGN.md) describes what Chiffre protects and what it deliberately does not.
 

@@ -279,6 +279,15 @@ body.nav .toast { bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
 }
 .btn:active { box-shadow: inset 0 0 0 999px var(--state); }
 @media (hover: hover) { .btn:hover { box-shadow: inset 0 0 0 999px var(--state); } }
+/* Speichern dauert spürbar (viele Bilder, eine PDF): Der Knopf zeigt „Speichert …“ mit einem kleinen Ring. Die Schicht liegt
+   über dem Knopftext, der Knopf behält so seine Größe. Ohne Bewegung (Animationen entfernt) steht der Ring still. */
+.btn.busy { position: relative; overflow: hidden; }
+.btn .busy-veil { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; background: inherit; border-radius: inherit; color: inherit; white-space: nowrap; pointer-events: none; }
+.busy-ring { flex: none; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  .busy-ring { animation: busy-spin 1.1s linear infinite; }
+  @keyframes busy-spin { to { transform: rotate(360deg); } }
+}
 .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .btn.primary:disabled, .btn.primary:disabled:hover, .btn.primary:disabled:active { opacity: 0.38; cursor: not-allowed; box-shadow: none; }
 /* Speichern im Editor solange leer: gut lesbar, aber erkennbar nicht aktiv (statt nur blass) */
@@ -1010,6 +1019,18 @@ html.oled { --bar-glass: 88%; }
   .tabs, html.oled .tabs { background: color-mix(in srgb, var(--sc) var(--bar-glass), transparent); -webkit-backdrop-filter: var(--bar-fx); backdrop-filter: var(--bar-fx); }
   html.oled .tabs { background: color-mix(in srgb, #000000 var(--bar-glass), transparent); }
   .filterbar { background: color-mix(in srgb, var(--surface) var(--bar-glass), transparent); -webkit-backdrop-filter: var(--bar-fx); backdrop-filter: var(--bar-fx); }
+}
+/* „Animationen entfernen“ in Android: Was sich sonst noch bewegt (drehende Pfeile, der Schalter-Knopf, das Häkchen, der
+   Ring auf dem Sperrbildschirm), springt sofort an seinen Platz. Reine Farb- und Deckkraftwechsel bleiben weich, sie
+   sind keine Bewegung. Bewusst einzeln statt mit einer Regel für alle Elemente: Eine solche Regel macht entweder aus
+   jeder Stiländerung einen Mini-Übergang (dann liest das Programm für einen Augenblick alte Werte, etwa Farben und
+   Maße) oder verzögerte mit „transition: none“ in Chromium das Umwandeln neuer Bilder. Eine Prüfung in tests/ stellt
+   sicher, dass jeder neue Übergang mit Bewegung hier oder in einem Block „no-preference“ landet.
+   Animationen springen sofort an ihr Ende, auch künftige; endlose laufen nur einmal (sonst flackerten sie mit 0,01 ms
+   pro Runde). Was sich dreht, hat dafür eine stehende Fassung. */
+@media (prefers-reduced-motion: reduce) {
+  .more > summary::after, details.panel > summary::after, .lock-icon.lock-ring svg.logo, .fin svg, .check input::after { transition: none; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
 </style>
 <style id="dynColors"></style>
