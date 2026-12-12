@@ -48,8 +48,50 @@ final class Biometrics {
      * nach der nächsten Passworteingabe geschieht.
      */
     static final int KIND_RESEAL = 4;
+    /**
+     * Android hat die Abfrage selbst abgebrochen (BIOMETRIC_ERROR_CANCELED), nicht du. Das passiert, wenn Chiffre in
+     * den Hintergrund geht, der Bildschirm ausgeht oder eine andere Abfrage noch nicht ganz zu ist. MainActivity
+     * entscheidet (BioGate), ob still, ein zweiter Versuch oder ein Hinweis folgt.
+     */
+    static final int KIND_SYS_CANCELED = 5;
     /** So lange wird vor dem zweiten Versuch gewartet: direkt nach dem Entsperren des Handys kann es ein Moment sein. */
     static final long RETRY_MS = 600L;
+
+    /** Schritte für die Diagnose (nur Zustände und Fehlercodes, nie Passwort oder Notizinhalt). */
+    interface StepLog {
+        void step(String s);
+    }
+
+    /** Wird von MainActivity gesetzt, solange sie lebt. */
+    static volatile StepLog log;
+
+    private static void step(String s) {
+        StepLog l = log;
+        if (l != null) {
+            try {
+                l.step(s);
+            } catch (RuntimeException ignored) {
+                // Diagnose darf nie stören
+            }
+        }
+    }
+
+    /** Die offene Abfrage, damit sie beim Verlassen von Chiffre oder bei einem Hänger beendet werden kann. */
+    private static CancellationSignal active;
+
+    /** Beendet eine offene Abfrage. Android meldet dann BIOMETRIC_ERROR_CANCELED (siehe KIND_SYS_CANCELED). */
+    static void cancelActive() {
+        CancellationSignal s = active;
+        active = null;
+        if (s != null) {
+            try {
+                s.cancel();
+                step("abfrage beendet");
+            } catch (RuntimeException ignored) {
+                // war schon zu
+            }
+        }
+    }
 
     static final int STATUS_UNSUPPORTED = 0;
     static final int STATUS_NOT_ENROLLED = 1;
@@ -83,6 +125,19 @@ final class Biometrics {
 
     static boolean isEnabled(Context c) {
         return prefs(c).getString(K_BLOB, null) != null && prefs(c).getString(K_IV, null) != null;
+    }
+
+    /**
+     * Nummer des laufenden Einrichtens. Jedes neue Einrichten und jedes Ausschalten zählt weiter. Ergebnisse älterer
+     * Vorgänge (verspätete Rückmeldung von Android) speichern und löschen danach nichts mehr: sie könnten sonst einen
+     * inzwischen neu eingerichteten Fingerabdruck überschreiben oder löschen.
+     */
+    private static final java.util.concurrent.atomic.AtomicInteger ENABLE_GEN = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Fingerabdruck ausschalten (auch beim Zerstörungscode): löscht alles und macht laufende Einrichtungen ungültig. */
+    static void disable(Context c) {
+        ENABLE_GEN.incrementAndGet();
+        clear(c);
     }
 
     /** Löscht Schlüssel und gemerktes Passwort. */
@@ -195,7 +250,7 @@ final class Biometrics {
             cb.onFailure(KIND_ERROR, "api");
             return;
         }
-        enableTry(a, secret, cb, true);
+        enableTry(a, secret, cb, true, ENABLE_GEN.incrementAndGet());
     }
 
     /**
@@ -204,7 +259,14 @@ final class Biometrics {
      * (IllegalBlockSizeException/KeyStoreException). Dann folgt ein zweiter Versuch ohne diese Zusatzbedingung,
      * mit einer zweiten Abfrage. Der Schlüssel braucht auch dann bei jeder Benutzung einen Fingerabdruck.
      */
-    private static void enableTry(Activity a, byte[] secret, Callback cb, boolean strict) {
+    private static void enableTry(Activity a, byte[] secret, Callback cb, boolean strict, int gen) {
+        if (gen != ENABLE_GEN.get()) {
+            // inzwischen neu eingerichtet oder ausgeschaltet: diesen Vorgang nicht fortsetzen
+            Arrays.fill(secret, (byte) 0);
+            step("einrichten veraltet, abgebrochen");
+            cb.onFailure(KIND_CANCELED, "stale");
+            return;
+        }
         final Cipher cipher;
         String step = "key";
         try {
@@ -214,7 +276,7 @@ final class Biometrics {
                 key = createKey(strict);
             } catch (Exception e) {
                 if (!strict) throw e;
-                enableTry(a, secret, cb, false);
+                enableTry(a, secret, cb, false, gen);
                 return;
             }
             step = "init";
@@ -223,7 +285,7 @@ final class Biometrics {
                 c.init(Cipher.ENCRYPT_MODE, key);
             } catch (Exception e) {
                 if (!strict) throw e;
-                enableTry(a, secret, cb, false);
+                enableTry(a, secret, cb, false, gen);
                 return;
             }
             cipher = c;
@@ -237,6 +299,13 @@ final class Biometrics {
             @SuppressLint("ApplySharedPref")   // bewusst commit(): erst gespeichert, dann "eingerichtet" melden
             @Override
             public void onSuccess(byte[] unused) {
+                if (gen != ENABLE_GEN.get()) {
+                    // verspäteter Erfolg eines abgelösten Vorgangs: nichts speichern, nichts löschen
+                    Arrays.fill(secret, (byte) 0);
+                    step("einrichten veraltet, nichts gespeichert");
+                    cb.onFailure(KIND_CANCELED, "stale");
+                    return;
+                }
                 Cipher c = authed != null ? authed : cipher;
                 try {
                     byte[] ct = c.doFinal(secret);
@@ -255,7 +324,7 @@ final class Biometrics {
                     if (strict) {
                         // Schlüssel ohne "nur bei entsperrtem Gerät" probieren (zweite Abfrage). Kurz warten,
                         // bis die erste Abfrage ganz zu ist, sonst bricht Android die zweite gleich wieder ab.
-                        new Handler(Looper.getMainLooper()).postDelayed(() -> enableTry(a, secret, cb, false), 400L);
+                        new Handler(Looper.getMainLooper()).postDelayed(() -> enableTry(a, secret, cb, false, gen), 400L);
                         return;
                     }
                     Arrays.fill(secret, (byte) 0);
@@ -265,38 +334,59 @@ final class Biometrics {
 
             @Override
             public void onFailure(int kind, String detail) {
-                clear(a);
                 Arrays.fill(secret, (byte) 0);
+                if (gen != ENABLE_GEN.get()) {
+                    // verspäteter Abbruch eines abgelösten Vorgangs: den neueren Fingerabdruck nicht löschen
+                    step("einrichten veraltet, nichts geloescht");
+                    cb.onFailure(kind, detail);
+                    return;
+                }
+                clear(a);
                 cb.onFailure(kind, detail);
             }
         });
     }
 
-    /** Fragt den Fingerabdruck ab und liefert bei Erfolg das gemerkte Passwort. */
-    static void unlock(Activity a, Callback cb) {
-        unlockTry(a, cb, 0);
+    /**
+     * Fragt den Fingerabdruck ab und liefert bei Erfolg das gemerkte Passwort.
+     *
+     * @param manual du hast auf "Mit Fingerabdruck entsperren" getippt. Dann antwortet Chiffre immer: mit dem Fenster
+     *               von Android oder mit einem Hinweis. Die automatische Abfrage beim Öffnen bleibt bei einem gesperrten
+     *               Gerät still.
+     */
+    static void unlock(Activity a, boolean manual, Callback cb) {
+        unlockTry(a, manual, cb, 0);
     }
 
-    private static void unlockTry(Activity a, Callback cb, int attempt) {
+    private static void unlockTry(Activity a, boolean manual, Callback cb, int attempt) {
         if (a.isFinishing() || a.isDestroyed()) {
+            step("app wird beendet");
             cb.onFailure(KIND_CANCELED, "");
             return;
         }
         if (Build.VERSION.SDK_INT < 28 || !isEnabled(a)) {
+            step("nicht eingerichtet");
             cb.onFailure(KIND_ERROR, "na");
             return;
         }
         if (deviceLocked(a)) {
-            // Der Schlüssel ist bei gesperrtem Gerät nicht benutzbar. Das ist kein Defekt: still bleiben,
-            // nichts löschen. Der Knopf "Mit Fingerabdruck entsperren" geht später wieder.
-            cb.onFailure(KIND_CANCELED, "");
-            return;
+            if (!manual) {
+                // Der Schlüssel ist bei gesperrtem Gerät nicht benutzbar. Das ist kein Defekt: still bleiben,
+                // nichts löschen. Der Knopf "Mit Fingerabdruck entsperren" geht später wieder.
+                step("auto: geraet gesperrt, still");
+                cb.onFailure(KIND_CANCELED, "");
+                return;
+            }
+            // Du hast getippt, also ist Chiffre zu sehen. Meldet Android trotzdem "gesperrt", trotzdem versuchen:
+            // klappt es nicht, kommt eine Meldung statt Stille.
+            step("tippen: geraet meldet gesperrt, versuche trotzdem");
         }
         final Cipher cipher;
         final byte[] blob;
         try {
             SecretKey key = loadKey();
             if (key == null) {
+                step("kein schluessel");
                 clear(a);
                 cb.onFailure(KIND_INVALID, "nokey");
                 return;
@@ -307,11 +397,13 @@ final class Biometrics {
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));
         } catch (KeyPermanentlyInvalidatedException | UnrecoverableKeyException e) {
             // Android hat den Schlüssel ungültig gemacht (neuer Fingerabdruck, geänderte Displaysperre)
+            step("schluessel ungueltig");
             clear(a);
             cb.onFailure(KIND_INVALID, "");
             return;
         } catch (IllegalArgumentException e) {
             // gemerkte Daten beschädigt
+            step("daten beschaedigt");
             clear(a);
             cb.onFailure(KIND_INVALID, "data");
             return;
@@ -319,17 +411,20 @@ final class Biometrics {
             // Android lässt den Schlüssel gerade nicht benutzen, obwohl das Gerät entsperrt ist. Direkt nach dem
             // Entsperren des Handys kann das ein Moment sein: einmal still noch einmal versuchen. Bleibt es so, hilft
             // nur Neueinrichten; das übernimmt die Web-App nach der nächsten Passworteingabe. Nichts wird gelöscht.
+            step("init: nicht angemeldet, versuch " + (attempt + 1));
             if (attempt == 0) {
-                new Handler(Looper.getMainLooper()).postDelayed(() -> unlockTry(a, cb, 1), RETRY_MS);
+                new Handler(Looper.getMainLooper()).postDelayed(() -> unlockTry(a, manual, cb, 1), RETRY_MS);
                 return;
             }
             cb.onFailure(KIND_RESEAL, "init:" + describe(e));
             return;
         } catch (Exception e) {
             // Alles andere kann vorübergehend sein. Schlüssel und Passwort bleiben erhalten.
+            step("init fehler " + describe(e));
             cb.onFailure(KIND_ERROR, "init:" + describe(e));
             return;
         }
+        step("abfrage oeffnet");
         prompt(a, Lang.of(a).getString(R.string.bio_title_unlock), cipher, new Authed() {
             @Override
             public void onSuccess(byte[] unused) {
@@ -343,6 +438,7 @@ final class Biometrics {
                     // mehreren Fehlschlägen in Folge wird aufgegeben.
                     boolean broken = has(e, KeyPermanentlyInvalidatedException.class)
                             || has(e, javax.crypto.AEADBadTagException.class);
+                    step("entschluesseln fehler " + describe(e));
                     int fails = prefs(a).getInt(K_FAILS, 0) + 1;
                     if (broken || fails >= MAX_FAILS) {
                         clear(a);
@@ -370,42 +466,61 @@ final class Biometrics {
             cb.onFailure(KIND_ERROR, "api");
             return;
         }
+        final CancellationSignal sig = new CancellationSignal();
         BiometricPrompt.Builder builder = new BiometricPrompt.Builder(a)
                 .setTitle(title)
                 .setNegativeButton(Lang.of(a).getString(R.string.bio_cancel), a.getMainExecutor(),
-                        (dialog, which) -> cb.onFailure(KIND_CANCELED, ""));
+                        (dialog, which) -> {
+                            if (active == sig) active = null;
+                            step("abgebrochen (knopf)");
+                            cb.onFailure(KIND_CANCELED, "");
+                        });
         if (Build.VERSION.SDK_INT >= 30) {
             builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG);
         }
-        BiometricPrompt prompt = builder.build();
-        prompt.authenticate(new BiometricPrompt.CryptoObject(cipher), new CancellationSignal(),
-                a.getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
-                    @Override
-                    public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
-                        // Mit dem Cipher weiterarbeiten, den die Abfrage freigegeben hat
-                        Cipher c = null;
-                        try {
-                            BiometricPrompt.CryptoObject o = result.getCryptoObject();
-                            if (o != null) c = o.getCipher();
-                        } catch (Exception ignored) {
+        active = sig;
+        try {
+            builder.build().authenticate(new BiometricPrompt.CryptoObject(cipher), sig,
+                    a.getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                            if (active == sig) active = null;
+                            step("abfrage ok");
+                            // Mit dem Cipher weiterarbeiten, den die Abfrage freigegeben hat
+                            Cipher c = null;
+                            try {
+                                BiometricPrompt.CryptoObject o = result.getCryptoObject();
+                                if (o != null) c = o.getCipher();
+                            } catch (Exception ignored) {
+                            }
+                            if (cb instanceof Authed) ((Authed) cb).authed = c;
+                            cb.onSuccess(new byte[0]);
                         }
-                        if (cb instanceof Authed) ((Authed) cb).authed = c;
-                        cb.onSuccess(new byte[0]);
-                    }
 
-                    @Override
-                    public void onAuthenticationError(int errorCode, CharSequence errString) {
-                        // Der Knopf "Abbrechen" ruft den eigenen Listener auf, nicht diese Methode.
-                        if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
-                                || errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
-                            cb.onFailure(KIND_CANCELED, "");
-                        } else if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT
-                                || errorCode == BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT) {
-                            cb.onFailure(KIND_LOCKOUT, "E" + errorCode);
-                        } else {
-                            cb.onFailure(KIND_ERROR, "E" + errorCode);
+                        @Override
+                        public void onAuthenticationError(int errorCode, CharSequence errString) {
+                            if (active == sig) active = null;
+                            step("abfrage fehler E" + errorCode);
+                            // Der Knopf "Abbrechen" ruft den eigenen Listener auf, nicht diese Methode.
+                            if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED) {
+                                // du hast abgebrochen (Zurück, neben das Fenster getippt): still
+                                cb.onFailure(KIND_CANCELED, "");
+                            } else if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
+                                // Android hat abgebrochen. Ob still, neu oder mit Hinweis, entscheidet MainActivity (BioGate)
+                                cb.onFailure(KIND_SYS_CANCELED, "E" + errorCode);
+                            } else if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT
+                                    || errorCode == BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT) {
+                                cb.onFailure(KIND_LOCKOUT, "E" + errorCode);
+                            } else {
+                                cb.onFailure(KIND_ERROR, "E" + errorCode);
+                            }
                         }
-                    }
-                });
+                    });
+        } catch (RuntimeException e) {
+            // Android lehnt die Abfrage schon beim Start ab: lieber eine Meldung als nichts
+            if (active == sig) active = null;
+            step("abfrage start fehler " + describe(e));
+            cb.onFailure(KIND_ERROR, "prompt:" + describe(e));
+        }
     }
 }

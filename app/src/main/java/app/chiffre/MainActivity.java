@@ -135,7 +135,25 @@ public class MainActivity extends Activity {
     private int clipToken = 0;
     private long ownClipAt = 0L;
     private boolean clipListening = false;
-    private boolean bioBusy = false;
+    /**
+     * Fingerabdruck-Abfragen: ob eine läuft, ob sie hängt, welche Rückmeldung noch zählt (BioGate). Ersetzt den
+     * früheren Merker bioBusy, der hängen bleiben konnte, wenn Android nicht antwortete (dann tat der Knopf nichts mehr).
+     */
+    private final BioGate bioGate = new BioGate();
+    private final Handler bioHandler = new Handler(Looper.getMainLooper());
+    /** Chiffre ist im Vordergrund (zwischen onResume und onPause). */
+    private boolean resumed = false;
+    /** Die automatische Abfrage wartet, bis Chiffre wirklich vorne ist und das Fenster den Fokus hat. */
+    private boolean bioAutoPending = false;
+    private boolean bioAutoScheduled = false;
+    /** Kurz warten, nachdem Chiffre vorne ist: sonst bricht Android ein Fenster ab, das noch im Übergang startet. */
+    private static final long BIO_AUTO_DELAY_MS = 250L;
+    /** Nach einem Abbruch durch Android kurz prüfen, ob Chiffre noch vorne ist (Bildschirm aus, App verlassen). */
+    private static final long BIO_CANCEL_CHECK_MS = 350L;
+    /** Abstand vor dem stillen zweiten Versuch, damit das erste Fenster ganz zu ist. */
+    private static final long BIO_RETRY_MS = 500L;
+    private final Biometrics.StepLog bioStepLog = this::bioLog;
+    private final Runnable bioAutoRun = this::fireBioAuto;
     /** Die Seite meldet, dass der erste Bildschirm fertig ist. Bis dahin bleibt der Android-Startbildschirm stehen (sonst sieht man kurz eine leere Fläche). */
     private volatile boolean pageReady = false;
     /** Wo der Ring im Entsperrbildschirm sitzt (Anteile der Seitenbreite/-höhe), damit das Logo des Startbildschirms dorthin gleiten kann. */
@@ -145,6 +163,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Biometrics.log = bioStepLog;
         // Übrig gebliebene Kamerafotos aufräumen, im Hintergrund, damit der Start nicht darauf wartet.
         // Gelöscht wird nur, was vor diesem Moment entstanden ist; ein neues Foto bleibt unberührt.
         final long startedAt = System.currentTimeMillis();
@@ -158,7 +177,8 @@ public class MainActivity extends Activity {
                 WindowManager.LayoutParams.FLAG_SECURE);
 
         FrameLayout root = new FrameLayout(this);
-        web = new WebView(this);
+        // Tastatur-Inkognito: die Tastatur lernt aus Chiffre keine Wörter (siehe PrivateWebView)
+        web = new PrivateWebView(this);
         web.setBackgroundColor(Color.TRANSPARENT);
         root.addView(web, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -814,6 +834,9 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
+        // Auch content://-Adressen lädt die Seite nicht selbst. Ausgewählte Bilder, Fotos und PDF-Seiten kommen als
+        // Dateien über die Dateiauswahl, geteilte Bilder als Daten über die Brücke; beides bleibt davon unberührt.
+        s.setAllowContentAccess(false);
         s.setGeolocationEnabled(false);
         s.setSupportMultipleWindows(false);
         s.setJavaScriptCanOpenWindowsAutomatically(false);
@@ -1399,7 +1422,7 @@ public class MainActivity extends Activity {
                     // weiter
                 }
                 try {
-                    Biometrics.clear(MainActivity.this);
+                    Biometrics.disable(MainActivity.this);
                 } catch (RuntimeException e) {
                     // weiter
                 }
@@ -1446,34 +1469,73 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void disableBiometric() {
             runOnUiThread(() -> {
-                Biometrics.clear(MainActivity.this);
+                Biometrics.disable(MainActivity.this);
                 tellBio(false, "");
             });
         }
 
+        /** Du hast auf "Mit Fingerabdruck entsperren" getippt: Chiffre antwortet immer (Fenster oder Hinweis). */
         @JavascriptInterface
         public void unlockBiometric() {
-            runOnUiThread(MainActivity.this::startBioUnlock);
+            runOnUiThread(() -> startBioUnlock(true));
+        }
+
+        /**
+         * Automatische Abfrage beim Öffnen oder Zurückkehren. Sie startet erst, wenn Chiffre wirklich vorne ist und das
+         * Fenster den Fokus hat; vorher lehnt Android das Fenster ab oder antwortet gar nicht.
+         */
+        @JavascriptInterface
+        public void unlockBiometricAuto() {
+            runOnUiThread(MainActivity.this::requestBioAuto);
         }
     }
 
     private void startBioEnable(byte[] secret) {
-        if (bioBusy) {
+        int r = bioGate.request(SystemClock.elapsedRealtime());
+        if (r == BioGate.IGNORE) {
+            bioLog("einrichten: laeuft schon");
+            Arrays.fill(secret, (byte) 0);
             return;
         }
-        bioBusy = true;
+        if (r == BioGate.TAKEOVER) {
+            bioLog("einrichten: haengende abfrage freigegeben");
+            Biometrics.cancelActive();
+        }
+        final int t = bioGate.begin(SystemClock.elapsedRealtime());
+        bioLog("einrichten");
         Biometrics.enable(this, secret, new Biometrics.Callback() {
             @Override
             public void onSuccess(byte[] data) {
-                bioBusy = false;
+                int s = bioGate.settle(t);
+                if (s != BioGate.DELIVER) {
+                    // verspätet: läuft etwas Neueres, meldet das sein Ergebnis; sonst die Seite still auf den Stand bringen
+                    bioLog("einrichten: alte erfolgsmeldung " + (s == BioGate.DROP ? "verworfen" : "still"));
+                    if (s == BioGate.REFRESH) {
+                        tellBio(Biometrics.isEnabled(MainActivity.this), "", "");
+                    }
+                    return;
+                }
+                bioLog("eingerichtet");
                 tellBio(true, "");
             }
 
             @Override
             public void onFailure(int kind, String detail) {
-                bioBusy = false;
+                int s = bioGate.settle(t);
+                if (s != BioGate.DELIVER) {
+                    // gehört zu einer abgelösten Abfrage: nie in einen laufenden Vorgang hineinfunken
+                    bioLog("einrichten: alte rueckmeldung " + kind + (s == BioGate.DROP ? " verworfen" : " still"));
+                    if (s == BioGate.REFRESH) {
+                        tellBio(Biometrics.isEnabled(MainActivity.this), "", "");
+                    }
+                    return;
+                }
                 if (kind == Biometrics.KIND_CANCELED) {
                     tellBio(false, "", "");
+                } else if (kind == Biometrics.KIND_SYS_CANCELED) {
+                    // Android hat abgebrochen: still, wenn Chiffre verlassen wurde, sonst ein Hinweis
+                    bioHandler.postDelayed(() -> tellBio(false, bioForeground() ? "canceled" : "", bioForeground() ? detail : ""),
+                            BIO_CANCEL_CHECK_MS);
                 } else if (kind == Biometrics.KIND_LOCKOUT) {
                     tellBio(false, "lockout", detail);
                 } else {
@@ -1483,15 +1545,40 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void startBioUnlock() {
-        if (bioBusy || web == null) {
+    /** Fingerabdruck zum Entsperren. manual: du hast getippt (dann gibt es immer eine Antwort). */
+    private void startBioUnlock(boolean manual) {
+        if (web == null) {
             return;
         }
-        bioBusy = true;
-        Biometrics.unlock(this, new Biometrics.Callback() {
+        int r = bioGate.request(SystemClock.elapsedRealtime());
+        if (r == BioGate.IGNORE) {
+            bioLog((manual ? "tippen" : "auto") + ": laeuft schon");
+            return;
+        }
+        if (r == BioGate.TAKEOVER) {
+            // Eine frühere Abfrage hat nie geantwortet. Bis 1.45.86 blieb der Knopf danach stumm.
+            bioLog((manual ? "tippen" : "auto") + ": haengende abfrage freigegeben");
+            Biometrics.cancelActive();
+        }
+        runBioUnlock(manual, 0);
+    }
+
+    private void runBioUnlock(final boolean manual, final int retries) {
+        if (web == null) {
+            return;
+        }
+        final int t = bioGate.begin(SystemClock.elapsedRealtime());
+        bioLog((manual ? "tippen" : "auto") + (retries > 0 ? " (neuer versuch)" : ""));
+        Biometrics.unlock(this, manual, new Biometrics.Callback() {
             @Override
             public void onSuccess(byte[] data) {
-                bioBusy = false;
+                if (bioGate.settle(t) != BioGate.DELIVER) {
+                    // verspäteter Erfolg (App inzwischen verlassen oder neuere Abfrage): Passwort nicht übergeben
+                    Arrays.fill(data, (byte) 0);
+                    bioLog("alte erfolgsmeldung verworfen");
+                    return;
+                }
+                bioLog("entsperrt");
                 String b64 = Base64.encodeToString(data, Base64.NO_WRAP);
                 Arrays.fill(data, (byte) 0);
                 if (web != null) {
@@ -1502,7 +1589,44 @@ public class MainActivity extends Activity {
 
             @Override
             public void onFailure(int kind, String detail) {
-                bioBusy = false;
+                if (!bioGate.current(t)) {
+                    // abgelöste Abfrage: nie in eine laufende hineinfunken. Läuft nichts mehr, und der Schlüssel ist
+                    // ungültig geworden, erfährt es die Seite still (sonst meldet es die laufende Abfrage selbst).
+                    int s = bioGate.settle(t);
+                    bioLog("alte rueckmeldung " + kind + (s == BioGate.DROP ? " verworfen" : " still"));
+                    if (s == BioGate.REFRESH && kind == Biometrics.KIND_INVALID) {
+                        tellBio(false, "", "");
+                    }
+                    return;
+                }
+                if (kind == Biometrics.KIND_SYS_CANCELED) {
+                    // Android hat abgebrochen, nicht du. Kurz warten, ob Chiffre noch vorne ist (Bildschirm aus, App
+                    // verlassen: still). Sonst einmal still neu versuchen, danach ein Hinweis mit Fehlercode.
+                    bioHandler.postDelayed(() -> {
+                        if (!bioGate.current(t)) {
+                            return;
+                        }
+                        int d = BioGate.onSystemCancel(bioForeground(), retries);
+                        if (d == BioGate.RETRY) {
+                            bioLog("android-abbruch, neuer versuch");
+                            bioHandler.postDelayed(() -> {
+                                if (bioGate.current(t)) {
+                                    runBioUnlock(manual, retries + 1);
+                                }
+                            }, BIO_RETRY_MS);
+                            return;
+                        }
+                        bioGate.end(t);
+                        if (d == BioGate.REPORT) {
+                            bioLog("android-abbruch gemeldet");
+                            tellBio(Biometrics.isEnabled(MainActivity.this), "canceled", detail);
+                        } else {
+                            bioLog("android-abbruch, chiffre nicht vorne: still");
+                        }
+                    }, BIO_CANCEL_CHECK_MS);
+                    return;
+                }
+                bioGate.end(t);
                 if (kind == Biometrics.KIND_INVALID) {
                     tellBio(false, "invalid", detail);
                 } else if (kind == Biometrics.KIND_LOCKOUT) {
@@ -1513,7 +1637,80 @@ public class MainActivity extends Activity {
                     // Schlüssel unbrauchbar, obwohl das Gerät entsperrt ist: nach der nächsten Passworteingabe neu einrichten
                     tellBio(Biometrics.isEnabled(MainActivity.this), "reseal", detail);
                 }
-                // Abbruch durch dich oder gesperrtes Gerät: keine Meldung, das Passwort bleibt möglich.
+                // Nur dein eigenes Abbrechen (und die automatische Abfrage bei gesperrtem Gerät) bleibt ohne Meldung.
+            }
+        });
+    }
+
+    /** Automatische Abfrage anmelden: läuft sofort, wenn Chiffre vorne ist, sonst sobald das Fenster den Fokus bekommt. */
+    private void requestBioAuto() {
+        if (web == null) {
+            return;
+        }
+        bioAutoPending = true;
+        if (resumed && hasWindowFocus()) {
+            scheduleBioAuto();
+        } else {
+            bioLog("auto: wartet, bis chiffre vorne ist");
+        }
+    }
+
+    private void scheduleBioAuto() {
+        bioAutoPending = false;
+        bioAutoScheduled = true;
+        bioHandler.removeCallbacks(bioAutoRun);
+        bioHandler.postDelayed(bioAutoRun, BIO_AUTO_DELAY_MS);
+    }
+
+    private void fireBioAuto() {
+        bioAutoScheduled = false;
+        if (web == null) {
+            return;
+        }
+        if (!resumed || !hasWindowFocus()) {
+            bioAutoPending = true;   // gleich wieder verdeckt: beim nächsten Fokus
+            return;
+        }
+        // Die Seite entscheidet, ob noch gefragt werden soll (inzwischen mit Passwort entsperrt? Code offen?)
+        web.evaluateJavascript("window.chiffreBioWanted ? window.chiffreBioWanted() === true : false", v -> {
+            if ("true".equals(v)) {
+                startBioUnlock(false);
+            } else {
+                bioLog("auto: nicht noetig");
+            }
+        });
+    }
+
+    /** Chiffre ist zu sehen: im Vordergrund, Bildschirm an, Gerät entsperrt. */
+    private boolean bioForeground() {
+        if (!resumed || isFinishing()) {
+            return false;
+        }
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null && !pm.isInteractive()) {
+                return false;
+            }
+            android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+            return km == null || !km.isDeviceLocked();
+        } catch (RuntimeException e) {
+            return true;
+        }
+    }
+
+    /** Fingerabdruck-Schritt in die Diagnose der Seite (Einstellungen > Über Chiffre, 5 x auf die Version tippen). */
+    private void bioLog(String step) {
+        if (step == null) {
+            return;
+        }
+        String s = step.replaceAll("[^A-Za-z0-9 :._/()-]", "");
+        if (s.length() > 80) {
+            s = s.substring(0, 80);
+        }
+        final String js = "window.chiffreDiag && window.chiffreDiag('" + s + "');";
+        runOnUiThread(() -> {
+            if (web != null) {
+                web.evaluateJavascript(js, null);
             }
         });
     }
@@ -2257,9 +2454,45 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+        if (bioAutoPending && hasWindowFocus()) {
+            scheduleBioAuto();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        super.onPause();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // Erst jetzt ist Chiffre wirklich vorne: eine wartende automatische Fingerabdruck-Abfrage darf starten
+        if (hasFocus && resumed && bioAutoPending) {
+            scheduleBioAuto();
+        }
+    }
+
+    @Override
     protected void onStop() {
         super.onStop();
         stoppedAt = SystemClock.elapsedRealtime();
+        // Chiffre ist nicht mehr zu sehen: eine offene Fingerabdruck-Abfrage beenden und nichts als "läuft" stehen
+        // lassen. Eine geplante automatische Abfrage wartet auf die Rückkehr.
+        if (bioAutoScheduled) {
+            bioHandler.removeCallbacks(bioAutoRun);
+            bioAutoScheduled = false;
+            bioAutoPending = true;
+        }
+        if (bioGate.busy()) {
+            bioLog("app verlassen: abfrage beendet");
+        }
+        Biometrics.cancelActive();
+        bioGate.reset();
     }
 
     @Override
@@ -2286,6 +2519,10 @@ public class MainActivity extends Activity {
             for (ShareLimits.Job pj : pdfJobs) {
                 pj.cancel();
             }
+        }
+        bioHandler.removeCallbacksAndMessages(null);
+        if (Biometrics.log == bioStepLog) {
+            Biometrics.log = null;
         }
         if (web != null) {
             web.destroy();

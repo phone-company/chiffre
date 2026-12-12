@@ -5011,7 +5011,7 @@ with sync_playwright() as p:
           'return "de".equals(l) || "en".equals(l) ? l : "";' in _lg)
     _ut = _bi[_bi.index("private static void unlockTry("):_bi.index("prompt(a, Lang.of(a).getString(R.string.bio_title_unlock)")]
     check("Android: nimmt Android den Fingerabdruck-Schlüssel nicht an, wird einmal still wiederholt, dann neu eingerichtet statt gelöscht",
-          "catch (UserNotAuthenticatedException e) {" in _ut and "if (attempt == 0) {\n                new Handler(Looper.getMainLooper()).postDelayed(() -> unlockTry(a, cb, 1), RETRY_MS);" in _ut
+          "catch (UserNotAuthenticatedException e) {" in _ut and "if (attempt == 0) {\n                new Handler(Looper.getMainLooper()).postDelayed(() -> unlockTry(a, manual, cb, 1), RETRY_MS);" in _ut
           and "cb.onFailure(KIND_RESEAL, \"init:\" + describe(e));" in _ut and "clear(a)" not in _ut[_ut.index("catch (UserNotAuthenticatedException e) {"):_ut.index("catch (Exception e) {")]
           and "RETRY_MS = 600L" in _bi and "} else if (kind == Biometrics.KIND_RESEAL) {" in _mx and "tellBio(Biometrics.isEnabled(MainActivity.this), \"reseal\", detail);" in _mx)
     # Android: keine Übertragung von Gerät zu Gerät
@@ -6171,7 +6171,7 @@ with sync_playwright() as p:
     if _jdk:
         _jr = subprocess.run(["bash", os.path.join(OUT, "tests/java/run.sh")], capture_output=True, text=True, timeout=300)
         _jl = [l for l in _jr.stdout.splitlines() if l.startswith("FEHLER")]
-        check("Android: Java-Tests laufen durch (Grenzen beim Teilen; Austausch im Sicherungsordner mit eingestreuten Fehlern)", _jr.returncode == 0 and _jr.stdout.count(" ok, 0 Fehler") == 2, _jl or _jr.stdout[-300:] + _jr.stderr[-300:])
+        check("Android: Java-Tests laufen durch (Grenzen beim Teilen; Austausch im Sicherungsordner mit eingestreuten Fehlern; Regeln für Fingerabdruck-Abfragen)", _jr.returncode == 0 and _jr.stdout.count(" ok, 0 Fehler") == 3, _jl or _jr.stdout[-300:] + _jr.stderr[-300:])
     else:
         print("Hinweis: kein JDK gefunden, der Java-Test der Grenzen beim Teilen wird übersprungen (bash tests/java/run.sh)")
     # Sicherungen mit doppelten Kennungen und zu vielen Notizen; geteilter Text mit Zeitlimit (1.45.84)
@@ -7120,6 +7120,257 @@ with sync_playwright() as p:
           cl_ is not None and cl_["shown"] and cl_["text"] == "Speichert …" and cl_["left"] >= 12 and cl_["right"] >= 12, cl_)
     wait_js(pcl, "curPage === 'notes'", 3000)
     ccl.close()
+
+    # ---------- 1.45.87 ----------
+    # Fingerabdruck: kam die Abfrage nicht, blieb Chiffre bis 1.45.86 stumm (auch das Tippen auf den Knopf tat nichts)
+    _jd87 = os.path.join(OUT, "app/src/main/java/app/chiffre")
+    _m87 = open(os.path.join(_jd87, "MainActivity.java"), encoding="utf-8").read()
+    _b87 = open(os.path.join(_jd87, "Biometrics.java"), encoding="utf-8").read()
+    def _cut87(src, start, end): i = src.index(start); return src[i:src.index(end, i + len(start))]
+    _su87 = _cut87(_m87, "private void startBioUnlock(boolean manual) {", "private void runBioUnlock(")
+    _ru87 = _cut87(_m87, "private void runBioUnlock(", "private void requestBioAuto() {")
+    _se87 = _cut87(_m87, "private void startBioEnable(byte[] secret) {", "private void startBioUnlock(")
+    _ra87 = _cut87(_m87, "private void requestBioAuto() {", "private void scheduleBioAuto() {")
+    _fa87 = _cut87(_m87, "private void fireBioAuto() {", "private boolean bioForeground() {")
+    _wf87 = _cut87(_m87, "public void onWindowFocusChanged(boolean hasFocus) {", "protected void onStop() {")
+    _st87 = _cut87(_m87, "protected void onStop() {", "protected void onStart() {")
+    _ut87 = _cut87(_b87, "private static void unlockTry(", "private static void prompt(")
+    _pr87 = _b87[_b87.index("private static void prompt("):]
+    check("Fingerabdruck: der Merker, der hängen bleiben konnte (bioBusy), ist weg; Entsperren und Einrichten gehen über BioGate",
+          "bioBusy =" not in _m87 and "private boolean bioBusy" not in _m87 and "bioGate.request(" in _su87 and "bioGate.request(" in _se87 and "bioGate.begin(" in _ru87)
+    check("Fingerabdruck: antwortet Android nie, gibt das nächste Tippen die alte Abfrage frei und startet neu",
+          _su87.index("BioGate.TAKEOVER") < _su87.index("Biometrics.cancelActive()") < _su87.index("runBioUnlock(manual, 0)"))
+    check("Fingerabdruck: Tippen auf den Knopf ist „von Hand“, die automatische Abfrage meldet sich nur an",
+          "public void unlockBiometric() {\n            runOnUiThread(() -> startBioUnlock(true));" in _m87
+          and "public void unlockBiometricAuto() {\n            runOnUiThread(MainActivity.this::requestBioAuto);" in _m87)
+    check("Fingerabdruck: die automatische Abfrage startet erst, wenn Chiffre vorne ist und das Fenster den Fokus hat",
+          "if (resumed && hasWindowFocus()) {" in _ra87 and "hasFocus && resumed && bioAutoPending" in _wf87
+          and "if (!resumed || !hasWindowFocus()) {" in _fa87 and "window.chiffreBioWanted" in _fa87 and "startBioUnlock(false)" in _fa87)
+    check("Fingerabdruck: beim Verlassen von Chiffre wird eine offene Abfrage beendet, nichts bleibt als „läuft“ stehen",
+          "Biometrics.cancelActive();" in _st87 and "bioGate.reset();" in _st87 and "bioAutoPending = true;" in _st87)
+    check("Fingerabdruck: Abbruch durch Android (E5) gilt nicht mehr als „du hast abgebrochen“",
+          "BIOMETRIC_ERROR_USER_CANCELED) {" in _pr87 and "|| errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED" not in _pr87
+          and _pr87.index("errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED") < _pr87.index("KIND_SYS_CANCELED, \"E\" + errorCode"))
+    check("Fingerabdruck: nach einem Android-Abbruch still nur, wenn Chiffre nicht vorne ist; sonst ein stiller neuer Versuch, dann ein Hinweis",
+          "BioGate.onSystemCancel(bioForeground(), retries)" in _ru87 and "runBioUnlock(manual, retries + 1)" in _ru87 and "\"canceled\", detail" in _ru87)
+    _kinds87 = set(_re.findall(r"static final int KIND_(\w+) = ", _b87))
+    check("Fingerabdruck: jede Art von Fehlschlag außer deinem Abbrechen führt beim Entsperren zu einer Meldung",
+          len(_kinds87) >= 6 and all("Biometrics.KIND_" + k in _ru87 for k in _kinds87 - {"CANCELED"}) and "Biometrics.KIND_CANCELED" not in _ru87, sorted(_kinds87))
+    check("Fingerabdruck: ein gesperrtes Gerät bleibt nur bei der automatischen Abfrage still, beim Tippen wird es trotzdem versucht",
+          _ut87.index("if (deviceLocked(a)) {") < _ut87.index("if (!manual) {") < _ut87.index("cb.onFailure(KIND_CANCELED, \"\");\n                return;\n            }\n"))
+    check("Fingerabdruck: lehnt Android die Abfrage schon beim Start ab, kommt eine Meldung statt Stille",
+          _pr87.index("try {") < _pr87.index(".authenticate(") < _pr87.index("catch (RuntimeException e)") and "cb.onFailure(KIND_ERROR, \"prompt:\"" in _pr87)
+    _steps87 = _re.findall(r"step\(([^;]*)\);", _b87)
+    check("Diagnose: die Fingerabdruck-Schritte enthalten nur Zustände und Fehlercodes, nie Passwort oder Daten",
+          len(_steps87) >= 10 and not any(_re.search(r"\b(secret|pw|blob|ct|data|cipher|key)\b", x) for x in _steps87 if not x.startswith('"')), _steps87)
+    check("Diagnose: die Hülle lässt nur harmlose Zeichen in die Seite (kein Anführungszeichen, kein Backslash)",
+          "step.replaceAll(\"[^A-Za-z0-9 :._/()-]\", \"\")" in _m87 and "window.chiffreDiag && window.chiffreDiag('" in _m87)
+
+    # Prüfbefund 10.12.2026: verspätete Rückmeldungen dürfen weder das Passwort übergeben noch einen neueren Vorgang stören
+    _ok87 = _ru87[_ru87.index("public void onSuccess(byte[] data) {"):_ru87.index("public void onFailure(int kind, String detail) {")]
+    check("Fingerabdruck: ein verspäteter Erfolg beim Entsperren übergibt das Passwort nicht, die Bytes werden gelöscht",
+          _ok87.index("bioGate.settle(t) != BioGate.DELIVER") < _ok87.index("Arrays.fill(data, (byte) 0);") < _ok87.index("return;") < _ok87.index("window.chiffreBioUnlock"), _ok87)
+    _es87 = _se87[_se87.index("public void onSuccess(byte[] data) {"):]
+    check("Fingerabdruck: verspätete Ergebnisse beim Einrichten melden nichts in einen laufenden Vorgang, höchstens ein stilles Auffrischen",
+          _es87.count("int s = bioGate.settle(t);") == 2 and _es87.count("if (s == BioGate.REFRESH) {\n                        tellBio(Biometrics.isEnabled(MainActivity.this), \"\", \"\");") == 2
+          and "bioGate.end(t)" not in _se87 and _es87.index("if (s != BioGate.DELIVER) {") < _es87.index("tellBio(true, \"\");"))
+    _fl87 = _ru87[_ru87.index("public void onFailure(int kind, String detail) {"):]
+    check("Fingerabdruck: eine verspätete Fehlermeldung beim Entsperren meldet nur still, und nur wenn nichts anderes läuft",
+          "int s = bioGate.settle(t);" in _fl87 and "if (s == BioGate.REFRESH && kind == Biometrics.KIND_INVALID) {\n                        tellBio(false, \"\", \"\");" in _fl87
+          and "tellBio(false, \"invalid\", detail);\n                    }\n                    return;" not in _fl87)
+    _et87 = _cut87(_b87, "private static void enableTry(", "static void unlock(Activity a, boolean manual, Callback cb)")
+    _ef87 = _et87[_et87.index("public void onFailure(int kind, String detail) {"):]
+    check("Fingerabdruck: Einrichten hat eine eigene Nummer; Ausschalten und Zerstörungscode machen laufende Einrichtungen ungültig",
+          "ENABLE_GEN.incrementAndGet()" in _cut87(_b87, "static void disable(Context c) {", "static void clear(Context c) {")
+          and "enableTry(a, secret, cb, true, ENABLE_GEN.incrementAndGet());" in _b87 and "Biometrics.clear(" not in _m87 and _m87.count("Biometrics.disable(MainActivity.this);") == 2)
+    check("Fingerabdruck: ein verspäteter Erfolg einer alten Einrichtung speichert nichts",
+          _et87.index("public void onSuccess(byte[] unused) {") < _et87.index("if (gen != ENABLE_GEN.get()) {", _et87.index("public void onSuccess(byte[] unused) {")) < _et87.index("c.doFinal(secret)"))
+    check("Fingerabdruck: ein verspäteter Abbruch einer alten Einrichtung löscht den neu eingerichteten Fingerabdruck nicht",
+          _ef87.index("if (gen != ENABLE_GEN.get()) {") < _ef87.index("return;") < _ef87.index("clear(a);"), _ef87)
+    check("Fingerabdruck: auch der zweite Einrichtungsversuch (ohne „nur entsperrt“) bleibt beim selben Vorgang",
+          _et87.count("enableTry(a, secret, cb, false, gen)") == 3 and "enableTry(a, secret, cb, false)" not in _b87)
+
+    BIO87 = """window.__log = []; window.ChiffreNative = { _pw: null, setBars() {}, biometricStatus() { return 2; }, biometricEnabled() { return this._pw !== null; },
+      enableBiometric(pw) { this._pw = pw; setTimeout(() => window.chiffreBioState(true, ''), 10); },
+      disableBiometric() { window.__log.push('disable'); this._pw = null; setTimeout(() => window.chiffreBioState(false, ''), 10); },
+      unlockBiometric() { window.__log.push('unlock'); }, unlockBiometricAuto() { window.__log.push('auto'); } };"""
+    def bio87_ctx(lang=None):
+        c = browser.new_context(viewport={"width": 400, "height": 850}, locale="de-DE")
+        c.add_init_script(BIO87)
+        if lang: c.add_init_script("try { localStorage.setItem('chiffre.lang', '%s'); } catch (e) {}" % lang)
+        pg = c.new_page(); pg.goto(BASE)
+        pg.fill("#pw", PW); pg.fill("#pw2", PW); pg.click("#lockSubmit"); pg.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); pg.wait_for_timeout(500)
+        pg.evaluate("(pw) => { window.ChiffreNative._pw = pw; window.__log.length = 0; }", PW)
+        return c, pg
+    cb87, pb87 = bio87_ctx()
+    pb87.evaluate("window.chiffreLock()"); pb87.wait_for_timeout(300)
+    check("Fingerabdruck: nach dem Sperren meldet die Seite die automatische Abfrage nur an (die Hülle startet sie, wenn Chiffre vorne ist)",
+          pb87.evaluate("window.__log") == ["auto"], pb87.evaluate("window.__log"))
+    check("Fingerabdruck: die Hülle fragt nach, ob noch nötig: ja, solange gesperrt", pb87.evaluate("window.chiffreBioWanted() === true"))
+    pb87.evaluate("codePending = 'x'")
+    check("Fingerabdruck: wartet schon die Code-Eingabe nach dem Fingerabdruck, keine zweite Abfrage", pb87.evaluate("window.chiffreBioWanted() === false"))
+    pb87.evaluate("codePending = null")
+    pb87.evaluate("window.chiffreBioState(true, 'canceled', 'E5')"); pb87.wait_for_timeout(100)
+    check("Fingerabdruck: bricht Android ab, steht auf dem Sperrbildschirm ein Hinweis mit Fehlercode, nichts wird abgeschaltet",
+          "abgebrochen" in pb87.inner_text("#lockMsg") and "E5" in pb87.inner_text("#lockDiag") and pb87.is_visible("#bioBtn") and "disable" not in pb87.evaluate("window.__log"),
+          [pb87.inner_text("#lockMsg"), pb87.inner_text("#lockDiag")])
+    _lh87 = pb87.evaluate("(() => { const m = document.getElementById('lockMsg'), cs = getComputedStyle(m); return [m.getBoundingClientRect().height, parseFloat(cs.minHeight)]; })()")
+    check("Fingerabdruck: der Hinweis passt in die zwei Zeilen, die dafür frei sind (nichts springt)", _lh87[0] <= _lh87[1] + 0.5, _lh87)
+    pb87.click("#bioBtn")
+    check("Fingerabdruck: Tippen nimmt den alten Hinweis weg und fragt die Hülle von Hand",
+          pb87.inner_text("#lockMsg") == "" and not pb87.is_visible("#lockDiag") and pb87.evaluate("window.__log").count("unlock") == 1, [pb87.inner_text("#lockMsg"), pb87.evaluate("window.__log")])
+    pb87.evaluate("window.chiffreDiag('auto: wartet, bis chiffre vorne ist')")
+    check("Diagnose: Fingerabdruck-Schritte der Hülle stehen in „Diagnose kopieren“", "fp auto: wartet, bis chiffre vorne ist" in pb87.evaluate("diagText()"))
+    unlock(pb87); pb87.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); pb87.wait_for_timeout(300)
+    check("Fingerabdruck: nach dem Entsperren mit Passwort fragt die Hülle nicht mehr", pb87.evaluate("window.chiffreBioWanted() === false"))
+    cb87.close()
+    ce87, pe87 = bio87_ctx("en")
+    pe87.evaluate("window.chiffreLock()"); pe87.wait_for_timeout(200)
+    pe87.evaluate("window.chiffreBioState(true, 'canceled', 'E5')"); pe87.wait_for_timeout(100)
+    _le87 = pe87.evaluate("(() => { const m = document.getElementById('lockMsg'), cs = getComputedStyle(m); return [m.getBoundingClientRect().height, parseFloat(cs.minHeight)]; })()")
+    check("Englisch: der Hinweis passt in die zwei freien Zeilen", _le87[0] <= _le87[1] + 0.5, _le87)
+    check("Englisch: Hinweis, wenn Android die Abfrage abbricht", "Android cancelled the prompt" in pe87.inner_text("#lockMsg") and "Error code: E5" in pe87.inner_text("#lockDiag"),
+          [pe87.inner_text("#lockMsg"), pe87.inner_text("#lockDiag")])
+    ce87.close()
+
+    # Speichern einer bestehenden Notiz: dauert es, zeigt „Speichern“ oben dieselbe Anzeige wie beim Schreiben
+    ESTATE87 = """() => { const li = document.querySelector('ul li.note.open'), g = [...document.body.children].find(e => e.tagName === 'LI' && e !== li);
+      const st = b => { if (!b) return null; const v = b.querySelector('.busy-veil'), r = v && v.querySelector('.busy-ring');
+        return { busy: b.getAttribute('aria-busy'), veil: !!v, w: Math.round(b.getBoundingClientRect().width * 10) / 10, anim: r ? getComputedStyle(r).animationName : null }; };
+      return { real: st(li && li.querySelector('.note-save')), ghost: st(g && g.querySelector('.note-save')), ghostHidden: g ? g.getAttribute('aria-hidden') : null }; }"""
+    def ed87_open(pg, text):
+        pg.evaluate("if (!window.__eid) window.__eid = notes.find(n => n.text.includes('Bearbeiten 87')).id; startEdit(window.__eid)"); pg.wait_for_timeout(500)
+        pg.fill("ul li.note.open textarea[id^='edit-']", text); pg.wait_for_timeout(120)
+    ced, ped = sb_ctx("no-preference")
+    sb_write(ped, "Bearbeiten 87"); ped.click("#wSave"); wait_js(ped, "curPage === 'notes'", 3000); ped.wait_for_timeout(400)
+    ped.evaluate("window.__busy.length = 0")
+    ed87_open(ped, "schnell geändert")
+    ped.click("ul li.note.open .note-save"); ped.wait_for_timeout(700)
+    check("Bearbeiten: schnelles Speichern zeigt keine Anzeige (kein Flackern)", ped.evaluate("window.__busy.length") == 0 and ped.evaluate("notes.some(n => n.text.includes('schnell geändert'))"), ped.evaluate("window.__busy"))
+    ped.evaluate(SLOW86, 900)
+    n87 = ped.evaluate("notes.length")
+    ed87_open(ped, "langsam geändert")
+    w87 = ped.evaluate("Math.round(document.querySelector('ul li.note.open .note-save').getBoundingClientRect().width * 10) / 10")
+    ped.click("ul li.note.open .note-save"); ped.wait_for_timeout(80)
+    e0 = ped.evaluate(ESTATE87)
+    ped.wait_for_timeout(230)
+    e1 = ped.evaluate(ESTATE87)
+    check("Bearbeiten: unter 150 ms noch keine Anzeige", e0["real"] and not e0["real"]["veil"] and (e0["ghost"] is None or not e0["ghost"]["veil"]), e0)
+    check("Bearbeiten: dauert es länger, zeigt „Speichern“ den Ring, auch auf dem Abbild, das über der Notiz liegt",
+          e1["real"]["busy"] == "true" and e1["real"]["veil"] and e1["ghost"] is not None and e1["ghost"]["veil"] and e1["ghost"]["anim"] == "busy-spin", e1)
+    check("Bearbeiten: nur der echte Knopf meldet „beschäftigt“, das Abbild bleibt für Screenreader verborgen", e1["ghostHidden"] == "true" and e1["ghost"]["busy"] is None, e1)
+    check("Bearbeiten: der Knopf behält dabei seine Größe", abs(e1["real"]["w"] - w87) < 0.6 and abs(e1["ghost"]["w"] - w87) < 0.6, (w87, e1))
+    ped.click("ul li.note.open .note-save", force=True); ped.wait_for_timeout(50)   # zweiter Tipp während der Anzeige
+    wait_js(ped, "!document.querySelector('ul li.note.open')", 4000); ped.wait_for_timeout(700)
+    check("Bearbeiten: danach ist die Anzeige weg, die Änderung gespeichert, und es gibt die Notiz nur einmal",
+          ped.evaluate("document.querySelectorAll('.busy-veil').length") == 0 and ped.evaluate("notes.filter(n => n.text.includes('langsam geändert')).length") == 1
+          and ped.evaluate("notes.length") == n87)
+    ed87_open(ped, "zurück geändert")
+    ped.evaluate("closeNote()"); ped.wait_for_timeout(320)
+    e2 = ped.evaluate(ESTATE87)
+    check("Bearbeiten: auch Zurück speichert mit Anzeige", e2["real"] is not None and e2["real"]["veil"] and e2["ghost"] is not None and e2["ghost"]["veil"], e2)
+    wait_js(ped, "!document.querySelector('ul li.note.open')", 4000); ped.wait_for_timeout(700)
+    check("Bearbeiten: nach Zurück ist alles wieder ruhig und gespeichert", ped.evaluate("document.querySelectorAll('.busy-veil').length") == 0 and ped.evaluate("notes.some(n => n.text.includes('zurück geändert'))"))
+    ped.evaluate(SLOW86, 2500)
+    ed87_open(ped, "gesperrt geändert")
+    ped.click("ul li.note.open .note-save"); ped.wait_for_timeout(400)
+    e3 = ped.evaluate(ESTATE87)
+    ped.evaluate("lock()"); ped.wait_for_timeout(100)
+    n3 = ped.evaluate("document.querySelectorAll('.busy-veil').length + document.querySelectorAll('[aria-busy]').length")
+    ped.wait_for_timeout(2700)
+    check("Bearbeiten: Sperren während der Anzeige beendet sie sofort, nichts bleibt hängen",
+          e3["real"]["veil"] and n3 == 0 and ped.evaluate("document.querySelectorAll('.busy-veil').length + document.querySelectorAll('[aria-busy]').length") == 0, (e3, n3))
+    ped.evaluate("() => { persist = window.__op; }")
+    ced.close()
+    crd, prd = sb_ctx("reduce")
+    sb_write(prd, "Bearbeiten 87"); prd.click("#wSave"); wait_js(prd, "curPage === 'notes'", 3000); prd.wait_for_timeout(400)
+    prd.evaluate(SLOW86, 900)
+    ed87_open(prd, "ohne Bewegung")
+    prd.click("ul li.note.open .note-save"); prd.wait_for_timeout(400)
+    e4 = prd.evaluate(ESTATE87)
+    check("Bearbeiten, Animationen entfernt: kein Abbild, die Notiz selbst zeigt den stehenden Ring",
+          e4["ghost"] is None and e4["real"]["veil"] and e4["real"]["anim"] == "none" and e4["real"]["busy"] == "true", e4)
+    wait_js(prd, "!document.querySelector('ul li.note.open')", 4000)
+    crd.close()
+
+    # Härtung nach Prüfvorschlägen (10.12.2026): Kopieren über das Markieren-Menü, Tastatur-Inkognito, kein content:// in der WebView
+    _pw87 = open(os.path.join(_jd87, "PrivateWebView.java"), encoding="utf-8").read()
+    _oc87 = _cut87(_pw87, "public InputConnection onCreateInputConnection(EditorInfo outAttrs) {", "\n    }\n")
+    check("Tastatur-Inkognito: Chiffre nutzt eine eigene WebView, die jedes Textfeld als „nicht lernen“ meldet",
+          "final class PrivateWebView extends WebView" in _pw87 and _oc87.index("super.onCreateInputConnection(outAttrs)")
+          < _oc87.index("outAttrs.imeOptions |= EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;") < _oc87.index("return ic;"), _oc87)
+    check("Tastatur-Inkognito: die App baut genau diese WebView, keine gewöhnliche", "web = new PrivateWebView(this);" in _m87 and "new WebView(" not in _m87)
+    _cw87 = _cut87(_m87, "private void configureWebView() {", "web.setWebViewClient(")
+    check("WebView: die Seite lädt weder Dateien noch content://-Adressen selbst",
+          "s.setAllowFileAccess(false);" in _cw87 and "s.setAllowContentAccess(false);" in _cw87
+          and "FromFileURLs(true)" not in _m87 and "setAllowContentAccess(true)" not in _m87)
+    check("WebView: Bilder, Fotos und PDF-Seiten kommen weiter über die Dateiauswahl, geteilte Bilder als Daten über die Brücke",
+          _m87.count("pickCallback.onReceiveValue(result);") == 2 and "Base64.encodeToString(shareItems.get(i), Base64.NO_WRAP)" in _m87)
+    _js87 = open(os.path.join(OUT, "app/src/main/assets/app.js"), encoding="utf-8").read()
+    check("Kopieren: Chiffre fängt Kopieren und Ausschneiden ab, bevor andere Teile der Seite es sehen",
+          'document.addEventListener("copy", selectionCopy, true);' in _js87 and 'document.addEventListener("cut", selectionCopy, true);' in _js87)
+
+    CLIP87 = """window.__clip = []; window.__dp = []; window.ChiffreNative = { setBars() {}, copyText(t) { if (window.__clipFail) throw new Error('nein'); window.__clip.push(t); } };
+      addEventListener('copy', e => window.__dp.push(['copy', e.defaultPrevented])); addEventListener('cut', e => window.__dp.push(['cut', e.defaultPrevented]));"""
+    SEL87 = "([a, b]) => { const c = document.getElementById('composer'); c.focus(); c.setSelectionRange(a, b); window.__dp.length = 0; }"
+    ccl, pcl = feat_ctx(CLIP87)
+    pcl.evaluate("showPage('write')"); pcl.wait_for_timeout(400)
+    pcl.fill("#composer", "Alpha Beta Gamma"); pcl.wait_for_timeout(100)
+    pcl.evaluate(SEL87, [6, 10]); pcl.keyboard.press("Control+C"); pcl.wait_for_timeout(150)
+    check("Kopieren über das Menü: markierter Notiztext geht über die Android-Hülle (ohne Vorschau, nach 30 s geleert), nicht über den Browser",
+          pcl.evaluate("window.__clip") == ["Beta"] and pcl.evaluate("window.__dp") == [["copy", True]], [pcl.evaluate("window.__clip"), pcl.evaluate("window.__dp")])
+    check("Kopieren über das Menü: derselbe ruhige Hinweis wie beim Kopieren-Knopf", pcl.is_visible("#toast") and pcl.inner_text("#toast") == "Kopiert. Die Zwischenablage wird in 30 Sekunden geleert.", pcl.inner_text("#toast"))
+    pcl.evaluate("() => { window.__in = 0; document.getElementById('composer').addEventListener('input', () => window.__in++); }")
+    pcl.evaluate(SEL87, [0, 6]); pcl.keyboard.press("Control+X"); pcl.wait_for_timeout(150)
+    check("Ausschneiden über das Menü: der Text geht über die Hülle, verschwindet aus dem Feld, und die App bemerkt die Änderung",
+          pcl.evaluate("window.__clip[1]") == "Alpha " and pcl.input_value("#composer") == "Beta Gamma" and pcl.evaluate("window.__in") >= 1
+          and pcl.evaluate("window.__dp") == [["cut", True]], [pcl.evaluate("window.__clip"), pcl.input_value("#composer"), pcl.evaluate("window.__in"), pcl.evaluate("window.__dp")])
+    pcl.evaluate("() => { window.__ex = document.execCommand; document.execCommand = () => false; window.__in = 0; }")
+    pcl.evaluate(SEL87, [4, 10]); pcl.keyboard.press("Control+X"); pcl.wait_for_timeout(150)
+    pcl.evaluate("() => { document.execCommand = window.__ex; }")
+    check("Ausschneiden: auch wenn das System das Löschen verweigert, verschwindet der Text und die App bemerkt es",
+          pcl.evaluate("window.__clip[2]") == " Gamma" and pcl.input_value("#composer") == "Beta" and pcl.evaluate("window.__in") == 1,
+          [pcl.evaluate("window.__clip"), pcl.input_value("#composer"), pcl.evaluate("window.__in")])
+    pcl.evaluate("() => { toast('Gelöscht'); undoFn = () => {}; }")
+    pcl.evaluate(SEL87, [0, 4]); pcl.keyboard.press("Control+C"); pcl.wait_for_timeout(150)
+    check("Kopieren über das Menü: ein offenes „Rückgängig“ bleibt stehen, der Hinweis verdrängt es nicht",
+          pcl.evaluate("window.__clip[3]") == "Beta" and pcl.inner_text("#toast").startswith("Gelöscht") and pcl.evaluate("typeof undoFn === 'function'"), pcl.inner_text("#toast"))
+    pcl.evaluate("undoFn = null")
+    pcl.evaluate("window.__clipFail = true"); n0 = len(pcl.evaluate("window.__clip"))
+    pcl.evaluate(SEL87, [0, 4]); pcl.keyboard.press("Control+C"); pcl.wait_for_timeout(100)
+    check("Kopieren über das Menü: klappt die Hülle nicht, bleibt der übliche Weg (nichts wird verschluckt)",
+          len(pcl.evaluate("window.__clip")) == n0 and pcl.evaluate("window.__dp") == [["copy", False]], pcl.evaluate("window.__dp"))
+    pcl.evaluate("window.__clipFail = false")
+    pcl.fill("#composer", "x" * 200001); pcl.wait_for_timeout(100)
+    pcl.evaluate(SEL87, [0, 200001]); pcl.keyboard.press("Control+C"); pcl.wait_for_timeout(150)
+    check("Kopieren über das Menü: sehr große Auswahl geht wie bei der Sicherung über den üblichen Weg",
+          len(pcl.evaluate("window.__clip")) == n0 and pcl.evaluate("window.__dp") == [["copy", False]], pcl.evaluate("window.__dp"))
+    open_menu(pcl, expand=False); pcl.click("#aboutPanel > summary"); pcl.wait_for_timeout(300)
+    _rs87 = pcl.evaluate("""() => { if (document.activeElement) document.activeElement.blur(); window.__dp.length = 0;
+      const t = document.getElementById('aboutMail').firstChild, r = document.createRange(); r.setStart(t, 0); r.setEnd(t, 7);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r); return String(s); }""")
+    pcl.keyboard.press("Control+C"); pcl.wait_for_timeout(150)
+    check("Kopieren über das Menü: auch markierter Text außerhalb von Feldern (Adresse unter „Über Chiffre“) geht über die Hülle",
+          _rs87 == "chiffre" and pcl.evaluate("window.__clip[window.__clip.length - 1]") == "chiffre" and pcl.evaluate("window.__dp") == [["copy", True]],
+          [_rs87, pcl.evaluate("window.__clip"), pcl.evaluate("window.__dp")])
+    close_menu(pcl)
+    pcl.evaluate("lock()"); pcl.wait_for_timeout(400)
+    n1 = len(pcl.evaluate("window.__clip"))
+    pcl.fill("#pw", "geheim-12345"); pcl.evaluate("() => { const p = document.getElementById('pw'); p.focus(); p.select(); window.__dp.length = 0; }")
+    pcl.keyboard.press("Control+C"); pcl.wait_for_timeout(150)
+    check("Kopieren über das Menü: aus dem Passwortfeld kopiert Chiffre nie etwas", len(pcl.evaluate("window.__clip")) == n1 and ["copy", True] not in pcl.evaluate("window.__dp"),
+          [pcl.evaluate("window.__clip"), pcl.evaluate("window.__dp")])
+    ccl.close()
+    cbr, pbr = feat_ctx("window.__dp = []; window.ChiffreNative = { setBars() {} }; addEventListener('copy', e => window.__dp.push(['copy', e.defaultPrevented]));")
+    pbr.evaluate("showPage('write')"); pbr.wait_for_timeout(400); pbr.fill("#composer", "Nur im Browser")
+    pbr.evaluate(SEL87, [0, 3]); pbr.keyboard.press("Control+C"); pbr.wait_for_timeout(150)
+    check("Kopieren im Browser (ohne Android-Hülle): alles wie bisher, Chiffre greift nicht ein", pbr.evaluate("window.__dp") == [["copy", False]], pbr.evaluate("window.__dp"))
+    cbr.close()
+    cen, pen = feat_ctx(CLIP87 + " try { localStorage.setItem('chiffre.lang', 'en'); } catch (e) {}")
+    pen.evaluate("showPage('write')"); pen.wait_for_timeout(400); pen.fill("#composer", "Alpha Beta")
+    pen.evaluate(SEL87, [0, 5]); pen.keyboard.press("Control+C"); pen.wait_for_timeout(150)
+    check("Englisch: Hinweis nach dem Kopieren über das Menü", pen.evaluate("window.__clip") == ["Alpha"] and pen.inner_text("#toast") == "Copied. The clipboard is cleared in 30 seconds.", pen.inner_text("#toast"))
+    cen.close()
     browser.close()
 
 failed = [n for n, ok in results if not ok]

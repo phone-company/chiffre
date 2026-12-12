@@ -54,7 +54,7 @@ Requires Android 8.0 (API 26) or newer.
 30:62:23:26:8B:B1:1A:DF:8F:1C:16:6B:C1:CD:DB:27:3B:54:4E:F8:75:18:8A:BC:DA:EB:30:9D:ED:7A:FC:F9
 ```
 
-You can check it with `apksigner verify --print-certs chiffre-1.45.86.apk`. It shows the same value in lowercase and without colons:
+You can check it with `apksigner verify --print-certs chiffre-1.45.87.apk`. It shows the same value in lowercase and without colons:
 
 ```
 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9
@@ -73,7 +73,7 @@ You can check it with `apksigner verify --print-certs chiffre-1.45.86.apk`. It s
 
 ## What Chiffre protects and what it does not
 
-Chiffre protects stored notes when someone has access to the device or its storage but does not know your password. It promises nothing more. To report vulnerabilities, see [SECURITY.md](SECURITY.md). The technical design is in [docs/SECURITY-DESIGN.md](docs/SECURITY-DESIGN.md) ([Deutsch](docs/SECURITY-DESIGN.de.md)). Findings from reviews and their fixes are listed in [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md). More than 1800 automated checks run before every release; they are in [tests/](tests/README.md) and anyone can run them.
+Chiffre protects stored notes when someone has access to the device or its storage but does not know your password. It promises nothing more. To report vulnerabilities, see [SECURITY.md](SECURITY.md). The technical design is in [docs/SECURITY-DESIGN.md](docs/SECURITY-DESIGN.md) ([Deutsch](docs/SECURITY-DESIGN.de.md)). Findings from reviews and their fixes are listed in [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md). More than 1900 automated checks run before every release; they are in [tests/](tests/README.md) and anyone can run them.
 
 - The encryption uses standard procedures from the Android WebView (Web Crypto). The one exception is Argon2id, which Web Crypto does not offer: Chiffre uses the official Argon2 reference implementation (P-H-C/phc-winner-argon2, unchanged), compiled to a small WebAssembly module. It was checked bit for bit against two independent implementations (libargon2 and Python's `cryptography`), and the app tests it on every start. There is no self-written cryptographic code. The app as a whole has not been independently audited.
 - The password cannot be reset. If you forget it, you cannot get to the notes any more. So make backups.
