@@ -1735,6 +1735,9 @@ with sync_playwright() as p:
 
     # Checklisten
     cl, pl = feat_ctx()
+    # Nach dem Entsperren setzt Chiffre den Cursor nach 250 ms ans Textende (writeReady). Fällt das mitten in ein fill(),
+    # hängt Playwright den Text an, statt ihn zu ersetzen. Darum erst abwarten.
+    pl.wait_for_timeout(400)
     go(pl, "write")
     pl.fill("#composer", "Milch\nBrot\nEier")
     pl.click("#ckNew")
@@ -2680,7 +2683,7 @@ with sync_playwright() as p:
     pi2.evaluate("gcImages()"); pi2.wait_for_timeout(300)
     check("Bilder: Aufräumen entfernt das nicht mehr benutzte Bild", sorted(idb_ids(pi2)) == sorted(now_ids), (idb_ids(pi2), now_ids))
     pi2.fill("#searchBox", "beleg"); check("Bilder: Notiz mit Bildern bleibt durchsuchbar", live_n(pi2) == 1); pi2.fill("#searchBox", "")
-    pi2.evaluate("(async () => { await imgDel(notes.find(n => n.img).img[1]); imgUrlCache.clear(); render(); })()"); pi2.wait_for_timeout(500)
+    pi2.evaluate("(async () => { await imgDel(notes.find(n => n.img).img[1]); clearImgCache(); render(); })()"); pi2.wait_for_timeout(500)   # seit 1.45.89 lädt eine Karte ihre Vorschaubilder neu, wenn der Bildspeicher geleert wurde
     check("Bilder: fehlendes Bild zeigt Platzhalter statt Fehler", pi2.locator(":is(#soonList, #activeList) li.note .imgmiss").count() == 1 and pi2.locator(":is(#soonList, #activeList) li.note img.th").count() == 1)
     # nur Bild, ohne Text
     go(pi2, "write"); pick(pi2, "#imgNew", [wide]); exp_click(pi2, "1 Woche"); addclick(pi2); pi2.wait_for_timeout(500)
@@ -7305,7 +7308,7 @@ with sync_playwright() as p:
           "s.setAllowFileAccess(false);" in _cw87 and "s.setAllowContentAccess(false);" in _cw87
           and "FromFileURLs(true)" not in _m87 and "setAllowContentAccess(true)" not in _m87)
     check("WebView: Bilder, Fotos und PDF-Seiten kommen weiter über die Dateiauswahl, geteilte Bilder als Daten über die Brücke",
-          _m87.count("pickCallback.onReceiveValue(result);") == 2 and "Base64.encodeToString(shareItems.get(i), Base64.NO_WRAP)" in _m87)
+          _m87.count("shrinkPicked(result, cb, ") == 2 and "cb.onReceiveValue(out);" in _m87 and "Base64.encodeToString(shareItems.get(i), Base64.NO_WRAP)" in _m87)
     _js87 = open(os.path.join(OUT, "app/src/main/assets/app.js"), encoding="utf-8").read()
     check("Kopieren: Chiffre fängt Kopieren und Ausschneiden ab, bevor andere Teile der Seite es sehen",
           'document.addEventListener("copy", selectionCopy, true);' in _js87 and 'document.addEventListener("cut", selectionCopy, true);' in _js87)
@@ -7371,6 +7374,276 @@ with sync_playwright() as p:
     pen.evaluate(SEL87, [0, 5]); pen.keyboard.press("Control+C"); pen.wait_for_timeout(150)
     check("Englisch: Hinweis nach dem Kopieren über das Menü", pen.evaluate("window.__clip") == ["Alpha"] and pen.inner_text("#toast") == "Copied. The clipboard is cleared in 30 seconds.", pen.inner_text("#toast"))
     cen.close()
+
+    # Entwurf beim Bearbeiten (1.45.88): ungespeicherte Änderungen an bestehenden Notizen überstehen Sperren und App-Ende
+    _js88 = open(os.path.join(OUT, "app/src/main/assets/app.js"), encoding="utf-8").read()
+    check("Entwurf beim Bearbeiten: eigener Speicherplatz und eigene Bindung, getrennt vom Entwurf im Schreiben-Bildschirm",
+          'const EDIT_DRAFT_KEY = "chiffre.draftEdit";' in _js88 and 'enc.encode("chiffre-draft-edit-v1")' in _js88 and 'additionalData: editDraftAad()' in _js88)
+    _lk88 = _js88[_js88.index("function lock() {"):_js88.index("lockGen++;", _js88.index("function lock() {"))]
+    check("Entwurf beim Bearbeiten: Sperren sichert zuerst den offenen Editor, solange der Schlüssel noch da ist, und vergisst ihn dann im Speicher",
+          _lk88.index("saveDraftNow();") < _lk88.index("editDrafts = {}; editFresh.clear(); editLoaded = false;"), _lk88)
+    check("Entwurf beim Bearbeiten: Tresor löschen nimmt ihn mit", "dropEditDrafts();   // ebenso die Entwürfe beim Bearbeiten" in _js88[_js88.index("function wipeVault() {"):_js88.index("function wipeVault() {") + 1500])
+    # Galeriebilder und Kamerafotos verkleinert Android (1.45.88), so wie geteilte Bilder
+    _ma88 = open(os.path.join(_jd87, "MainActivity.java"), encoding="utf-8").read()
+    _cp88 = open(os.path.join(_jd87, "CaptureProvider.java"), encoding="utf-8").read()
+    _sl88 = open(os.path.join(_jd87, "ShareLimits.java"), encoding="utf-8").read()
+    _rp88 = _ma88[_ma88.index("} else if (requestCode == REQ_PICK) {"):_ma88.index("} else if (requestCode == REQ_PDF) {")]
+    check("Bilder: Auswahl aus der Galerie und Kamerafoto gehen erst durch Android (verkleinern), nicht mehr direkt an die Web-App",
+          _rp88.count("shrinkPicked(result, cb, ") == 2 and "pickCallback.onReceiveValue(result)" not in _rp88, _rp88[:400])
+    _sp88 = _ma88[_ma88.index("private void shrinkPicked("):_ma88.index("Wandelt eine PDF in Bilder um")]
+    check("Bilder: das Verkleinern läuft im Hintergrund, nie im Hauptfaden (die Oberfläche bleibt bedienbar)",
+          'new Thread(() -> {' in _sp88 and '"chiffre-pick").start();' in _sp88 and "runOnUiThread(() -> {" in _sp88)
+    check("Bilder: derselbe geprüfte Weg wie beim Teilen (30 MB, 100 Megapixel, Zeitlimit, Drehung, JPEG ohne Metadaten), kleine lesbare Bilder bleiben, wie sie sind",
+          "imageToJpeg(src[i], job, new ShareLimits.Budget(ShareLimits.MAX_SRC_BYTES), true)" in _sp88
+          and _ma88.index('throw new ShareLimits.TooBig("pixels")') < _ma88.index("if (keepSmall && ShareLimits.keepOriginal(") < _ma88.index("orient = new ExifInterface("))
+    check("Bilder: klappt das Verkleinern nicht, bekommt die Web-App das Original und meldet selbst „zu groß“ oder „nicht lesbar“",
+          "final Uri[] out = src.clone();" in _sp88 and "} catch (Exception | OutOfMemoryError e) {" in _sp88)
+    check("Bilder: ein verkleinertes Kamerafoto wird sofort gelöscht, ein nicht verkleinertes wie bisher nach dem Einlesen",
+          "if (shrunkCapture) {" in _sp88 and "CaptureProvider.deleteNames(MainActivity.this, new String[] { captureFile });" in _sp88)
+    _nm88 = "foto-1765551234567-3.jpg"
+    check("Bilder: die kleinen Dateien heißen wie Fotos, also löschen Web-App (nach dem Einlesen) und Sperren sie mit",
+          'return new File(dir(c), "foto-" + stamp + "-" + (i + 1) + ".jpg");' in _cp88 and re.match(r"^(foto|pdf)-\d+(-\d+)?\.jpg$", _nm88) is not None
+          and _re.fullmatch(r"(foto|pdf)-[0-9]+(-[0-9]+)?\.jpg", _nm88) is not None and "/^(foto|pdf)-\\d+(-\\d+)?\\.jpg$/" in _js88)
+    check("Bilder: beim Beenden der App bricht auch das Verkleinern ab, spätestens nach zwei Minuten sind die Dateien weg",
+          "for (ShareLimits.Job pj : pickJobs) {" in _ma88 and "clipHandler.postDelayed(() -> CaptureProvider.cleanImport(MainActivity.this, prefix), 120_000L);" in _sp88)
+    check("Bilder: unverändert bleiben nur Bilder bis 2560 Pixel in JPEG, PNG, WebP, GIF oder BMP (HEIC wandelt Android um)",
+          '"image/jpeg".equals(mime) || "image/png".equals(mime) || "image/webp".equals(mime)' in _sl88 and "heic" not in _sl88[_sl88.index("static boolean keepOriginal("):_sl88.index("static boolean keepOriginal(") + 600].lower())
+    SH88 = "window.__share = ''; window.ChiffreNative = { setBars() {}, takeShared() { const s = window.__share; window.__share = ''; return s; } };"
+    ced, ped = feat_ctx(SH88)
+    def relock88(pg, before=""):
+        pg.evaluate("lock()"); pg.wait_for_timeout(400)
+        if before: pg.evaluate(before)
+        pg.fill("#pw", PW); pg.click("#lockSubmit"); pg.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); pg.wait_for_timeout(1500)
+    ped.evaluate("""async () => { const t = Date.now();
+      notes.push({ id: 'ed01', text: 'Einkauf\\nMilch', created: t, expires: t + 5 * 864e5, edited: t - 1000 });
+      notes.push({ id: 'ed02', text: 'Zweite Notiz', created: t, expires: t + 5 * 864e5, edited: t - 2000, color: 'green', pinned: true });
+      await persist(); render(); showPage('notes'); }""")
+    ped.wait_for_timeout(500)
+    ped.evaluate("startEdit('ed01')"); ped.wait_for_timeout(500)
+    ped.fill("#title-ed01", "Einkauf neu"); ped.fill("#edit-ed01", "Milch und Brot geheim"); ped.wait_for_timeout(1300)
+    e1 = ped.evaluate("(() => { const r = localStorage.getItem('chiffre.draftEdit') || ''; return [r.length > 100, !r.includes('Brot'), !r.includes('Einkauf'), notes.find(n => n.id === 'ed01').text]; })()")
+    check("Entwurf beim Bearbeiten: Änderungen liegen nach kurzer Pause nur verschlüsselt gespeichert, die Notiz selbst bleibt unverändert",
+          e1 == [True, True, True, "Einkauf\nMilch"], e1)
+    relock88(ped)
+    e2 = ped.evaluate("""[curPage, openId, (document.getElementById('title-ed01') || {}).value, (document.getElementById('edit-ed01') || {}).value,
+      document.getElementById('toast').textContent, notes.find(n => n.id === 'ed01').text, Object.keys(editDrafts.ed01 || {}).sort()]""")
+    check("Entwurf beim Bearbeiten: nach Sperren und Entsperren ist die Notiz wieder im Editor offen, mit Titel und Text von vorhin",
+          e2[:4] == ["notes", "ed01", "Einkauf neu", "Milch und Brot geheim"], e2)
+    check("Entwurf beim Bearbeiten: ein ruhiger Hinweis sagt, was passiert ist", e2[4] == "Ungespeicherte Änderungen wiederhergestellt.", e2[4])
+    check("Entwurf beim Bearbeiten: gespeichert wird erst mit Speichern, und der Entwurf enthält nur, was sich geändert hat",
+          e2[5] == "Einkauf\nMilch" and e2[6] == ["at", "text"], e2[5:])
+    ped.evaluate("render()"); ped.wait_for_timeout(300)
+    e2b = ped.evaluate("[(document.getElementById('edit-ed01') || {}).value, document.getElementById('toast').textContent]")
+    check("Entwurf beim Bearbeiten: wird der Editor neu aufgebaut, bleibt der Text, und der Hinweis kommt nicht noch einmal",
+          e2b[0] == "Milch und Brot geheim", e2b)
+    ped.evaluate("closeNote()"); ped.wait_for_timeout(1500)
+    e3 = ped.evaluate("[notes.find(n => n.id === 'ed01').text, localStorage.getItem('chiffre.draftEdit'), Object.keys(editDrafts).length, openId]")
+    check("Entwurf beim Bearbeiten: Zurück speichert die Notiz, danach ist der Entwurf weg", e3 == ["# Einkauf neu\nMilch und Brot geheim", None, 0, None], e3)
+    relock88(ped)
+    check("Entwurf beim Bearbeiten: nach dem Speichern öffnet sich beim Entsperren nichts mehr", ped.evaluate("[openId, readId]") == [None, None], ped.evaluate("[openId, readId]"))
+    # Verwerfen
+    ped.evaluate("showPage('notes'); startEdit('ed02')"); ped.wait_for_timeout(500)
+    ped.fill("#edit-ed02", "Wird verworfen"); ped.wait_for_timeout(1300)
+    had4 = ped.evaluate("!!localStorage.getItem('chiffre.draftEdit')")
+    ped.locator("li.note.open [aria-label=Mehr]").click(); ped.locator(".act-item", has_text="Änderungen verwerfen").click(); ped.wait_for_timeout(800)
+    e4 = ped.evaluate("[localStorage.getItem('chiffre.draftEdit'), notes.find(n => n.id === 'ed02').text, openId]")
+    relock88(ped)
+    check("Entwurf beim Bearbeiten: „Änderungen verwerfen“ nimmt ihn dauerhaft weg", had4 is True and e4 == [None, "Zweite Notiz", None] and ped.evaluate("openId") is None, [had4, e4])
+    # Einstellungen im Entwurf, unberührte Felder bleiben, wie sie gespeichert sind
+    ped.evaluate("showPage('notes'); startEdit('ed02')"); ped.wait_for_timeout(500)
+    ped.evaluate("""() => { const li = document.getElementById('edit-ed02').closest('li'); li.querySelector('#pin-ed02').click();
+      const sw = li.querySelector('.more-body .sw[data-c="blue"]'); if (sw) sw.click(); }""")
+    ped.wait_for_timeout(200)
+    relock88(ped)
+    e5 = ped.evaluate("""(() => { const li = document.getElementById('edit-ed02') && document.getElementById('edit-ed02').closest('li');
+      return [openId, li && li.dataset.c, li && li.querySelector('#pin-ed02').checked, Object.keys(editDrafts.ed02 || {}).sort(), document.getElementById('edit-ed02').value]; })()""")
+    check("Entwurf beim Bearbeiten: auch Farbe und Anheften kommen zurück, der Text bleibt wie gespeichert",
+          e5 == ["ed02", "blue", False, ["at", "color", "pin"], "Zweite Notiz"], e5)
+    ped.evaluate("closeNote()"); ped.wait_for_timeout(1500)
+    e5b = ped.evaluate("(() => { const n = notes.find(n => n.id === 'ed02'); return [n.color, !!n.pinned, localStorage.getItem('chiffre.draftEdit')]; })()")
+    check("Entwurf beim Bearbeiten: Speichern übernimmt die wiederhergestellten Einstellungen", e5b == ["blue", False, None], e5b)
+    # Geöffnet ohne Änderung oder zurückgetippt: kein Entwurf
+    ped.evaluate("showPage('notes'); startEdit('ed02')"); ped.wait_for_timeout(500)
+    ped.fill("#edit-ed02", "Kurz anders"); ped.wait_for_timeout(1300); ped.fill("#edit-ed02", "Zweite Notiz"); ped.wait_for_timeout(1300)
+    e6 = ped.evaluate("[localStorage.getItem('chiffre.draftEdit'), 'ed02' in editDrafts]")
+    relock88(ped)
+    check("Entwurf beim Bearbeiten: zurückgetippt auf den gespeicherten Stand gibt es keinen Entwurf, beim Entsperren öffnet sich nichts",
+          e6 == [None, False] and ped.evaluate("openId") is None, [e6, ped.evaluate("openId")])
+    # Geteiltes hat Vorrang; der Entwurf wartet, bis die Notiz wieder bearbeitet wird
+    ped.evaluate("showPage('notes'); startEdit('ed01')"); ped.wait_for_timeout(500)
+    ped.fill("#edit-ed01", "Später weiter"); ped.wait_for_timeout(1300)
+    relock88(ped, "window.__share = 'Geteilter Link https://example.org/x'")
+    e7 = ped.evaluate("[curPage, openId, document.getElementById('composer').value.includes('example.org/x'), 'ed01' in editDrafts]")
+    ped.evaluate("showPage('notes'); startEdit('ed01')"); ped.wait_for_timeout(600)
+    e7b = ped.evaluate("[document.getElementById('edit-ed01').value, document.getElementById('toast').textContent]")
+    check("Entwurf beim Bearbeiten: kommt gerade etwas Geteiltes an, bleibt der Schreiben-Bildschirm vorn, der Entwurf wartet",
+          e7 == ["write", None, True, True], e7)
+    check("Entwurf beim Bearbeiten: öffnet man die Notiz später zum Bearbeiten, sind die Änderungen da", e7b == ["Später weiter", "Ungespeicherte Änderungen wiederhergestellt."], e7b)
+    ped.evaluate("closeNote()"); ped.wait_for_timeout(1500)
+    ped.evaluate("clearDraft()"); ped.wait_for_timeout(300)
+    # Zusammen mit dem Entwurf im Schreiben-Bildschirm
+    ped.evaluate("showPage('write')"); ped.wait_for_timeout(400); ped.fill("#composer", "Neuer Gedanke"); ped.wait_for_timeout(1300)
+    ped.evaluate("showPage('notes'); startEdit('ed02')"); ped.wait_for_timeout(500); ped.fill("#edit-ed02", "Zweite Notiz, ergänzt"); ped.wait_for_timeout(300)
+    relock88(ped)
+    e8 = ped.evaluate("[document.getElementById('composer').value, openId, document.getElementById('edit-ed02').value]")
+    check("Entwurf beim Bearbeiten: beide Entwürfe kommen zurück, der angefangene im Schreiben-Bildschirm und der im Editor (auch direkt vor dem Sperren getippt)",
+          e8 == ["Neuer Gedanke", "ed02", "Zweite Notiz, ergänzt"], e8)
+    # Erinnerung im Entwurf, die inzwischen vorbei ist, gilt nicht (der Rest des Entwurfs schon)
+    e9 = ped.evaluate("""async () => { openId = null; render(); editDrafts.ed02 = { text: 'Zweite Notiz, ergänzt', remind: Date.now() - 60000, repeat: 'day', at: Date.now() };
+      startEdit('ed02'); await new Promise(r => setTimeout(r, 400));
+      return [openId, document.getElementById('remind-ed02').value, document.getElementById('edit-ed02').value]; }""")
+    check("Entwurf beim Bearbeiten: eine Erinnerung aus dem Entwurf, die inzwischen vorbei ist, wird nicht übernommen, der Text schon",
+          e9 == ["ed02", "", "Zweite Notiz, ergänzt"], e9)
+    # Gelöschte Notiz
+    ped.locator("li.note.open [aria-label=Mehr]").click(); ped.locator(".act-item", has_text="Löschen").click(); ped.wait_for_timeout(100)
+    ped.locator(".act-item", has_text="Wirklich löschen").click(); ped.wait_for_timeout(900)
+    e10 = ped.evaluate("[notes.some(n => n.id === 'ed02'), 'ed02' in editDrafts, localStorage.getItem('chiffre.draftEdit')]")
+    check("Entwurf beim Bearbeiten: wird die Notiz gelöscht, ist auch ihr Entwurf weg", e10 == [False, False, None], e10)
+    # Passt nicht zum Schlüssel: still verwerfen
+    ped.evaluate("showPage('notes'); startEdit('ed01')"); ped.wait_for_timeout(500); ped.fill("#edit-ed01", "Wird beschädigt"); ped.wait_for_timeout(1300)
+    relock88(ped, "(() => { const o = JSON.parse(localStorage.getItem('chiffre.draftEdit')); o.ct = o.ct.slice(0, -4) + (o.ct.slice(-4) === 'AAAA' ? 'BBBB' : 'AAAA'); localStorage.setItem('chiffre.draftEdit', JSON.stringify(o)); })()")
+    e11 = ped.evaluate("[openId, localStorage.getItem('chiffre.draftEdit'), !document.getElementById('appView').hidden]")
+    check("Entwurf beim Bearbeiten: ein beschädigter Entwurf wird still verworfen, die App öffnet normal", e11 == [None, None, True], e11)
+    # Auf einem anderen Weg geschlossen (nicht Zurück, Speichern oder Verwerfen): die Änderungen sind auf dem Bildschirm weg, der Entwurf auch
+    ped.evaluate("showPage('notes'); startEdit('ed01')"); ped.wait_for_timeout(500); ped.fill("#edit-ed01", "Nebenbei geschlossen"); ped.wait_for_timeout(1300)
+    e13a = ped.evaluate("!!localStorage.getItem('chiffre.draftEdit')")
+    ped.evaluate("openId = null; readId = 'ed01'; render()"); ped.wait_for_timeout(900)
+    e13 = ped.evaluate("['ed01' in editDrafts, localStorage.getItem('chiffre.draftEdit'), notes.find(n => n.id === 'ed01').text.includes('Nebenbei')]")
+    relock88(ped)
+    check("Entwurf beim Bearbeiten: schließt der Editor auf anderem Weg ohne Speichern, verschwindet auch der Entwurf und kommt nicht zurück",
+          e13a is True and e13 == [False, None, False] and ped.evaluate("openId") is None, [e13a, e13, ped.evaluate("openId")])
+    # Tresor löschen
+    ped.evaluate("showPage('notes'); startEdit('ed01')"); ped.wait_for_timeout(500); ped.fill("#edit-ed01", "Vor dem Löschen"); ped.wait_for_timeout(1300)
+    e12 = ped.evaluate("(() => { const had = !!localStorage.getItem('chiffre.draftEdit'); wipingNow = true; try { wipeVault(); } finally { wipingNow = false; } return [had, localStorage.getItem('chiffre.draftEdit')]; })()")
+    check("Entwurf beim Bearbeiten: Tresor löschen entfernt auch diesen Entwurf", e12 == [True, None], e12)
+    ced.close()
+    cen8, pen8 = feat_ctx(SH88 + " try { localStorage.setItem('chiffre.lang', 'en'); } catch (e) {}")
+    pen8.evaluate("async () => { const t = Date.now(); notes.push({ id: 'en01', text: 'Shopping', created: t, expires: t + 864e5 }); await persist(); render(); showPage('notes'); startEdit('en01'); }")
+    pen8.wait_for_timeout(500); pen8.fill("#edit-en01", "Shopping list"); pen8.wait_for_timeout(300)
+    relock88(pen8)
+    check("Englisch: Hinweis nach dem Wiederherstellen", pen8.evaluate("[openId, document.getElementById('toast').textContent]") == ["en01", "Unsaved changes restored."], pen8.evaluate("document.getElementById('toast').textContent"))
+    cen8.close()
+
+    # Flüssiger (1.45.89): unveränderte Karten bleiben stehen, nur geänderte werden neu gebaut
+    _js89 = open(os.path.join(OUT, "app/src/main/assets/app.js"), encoding="utf-8").read()
+    _rd89 = _js89[_js89.index("function render() {"):_js89.index("/* Aktionen */")]
+    check("Flüssiger: die Liste wird angeglichen statt neu befüllt, Karten kommen aus dem Zwischenspeicher",
+          _rd89.count("syncList($(") == 5 and "noteCard(n, now" not in _rd89.replace("noteCard(n, now, li.classList", "") and _rd89.count("cardFor(n, now") == 5, _rd89[:200])
+    _lt89 = _js89[_js89.index("function layoutTiles() {"):_js89.index("function applyView() {")]
+    check("Flüssiger: in Liste und Kompakt misst Chiffre die Karten nicht mehr (kein erzwungenes Layout)",
+          _lt89.index("if (!todo.length) return;") < _lt89.index("const keepY = window.scrollY;") and 'if (li.style.gridRowEnd) li.style.gridRowEnd = "";' in _lt89)
+    check("Flüssiger: Sperren und Tresor löschen vergessen alle Karten",
+          "forgetCards();   // keine Karte überlebt das Sperren" in _js89 and "forgetCards();" in _js89[_js89.index("function wipeVault() {"):_js89.index("function wipeVault() {") + 1800])
+    cf9, pf9 = feat_ctx()
+    pf9.evaluate("""async () => { const t = Date.now();
+      for (let i = 0; i < 6; i++) notes.push({ id: 'flx' + i, text: 'Karte ' + i + ' #liste', created: t - i * 1000, edited: t - i * 1000, expires: t + (10 + i) * 864e5 });   // weit weg von Grenzen der Zeitanzeige
+      notes.find(n => n.id === 'flx0').links = [{ i: 'flx5', l: 'Karte 5' }];
+      await persist(); render(); showPage('notes'); }""")
+    pf9.wait_for_timeout(600)
+    MARK9 = "(() => { document.querySelectorAll('li.note[data-id^=fl]').forEach(li => { li.__m = li.dataset.id; }); })()"
+    SAME9 = "(() => { const o = {}; document.querySelectorAll('ul li.note[data-id^=fl]').forEach(li => { o[li.dataset.id] = li.__m === li.dataset.id; }); return o; })()"
+    pf9.evaluate(MARK9); pf9.evaluate("render()")
+    s1 = pf9.evaluate(SAME9)
+    check("Flüssiger: ohne Änderung bleibt beim Neuzeichnen jede Karte dieselbe", len(s1) == 6 and all(s1.values()), s1)
+    pf9.locator("li.note[data-id=flx2] .note-main").click(); pf9.wait_for_timeout(700)
+    s2 = pf9.evaluate(SAME9)
+    check("Flüssiger: beim Öffnen einer Notiz bleiben alle anderen Karten stehen, nur die geöffnete ist neu",
+          s2.get("flx2") is False and all(v for k, v in s2.items() if k != "flx2") and pf9.evaluate("readId") == "flx2", s2)
+    pf9.evaluate("chiffreBack()"); pf9.wait_for_timeout(900)
+    s3 = pf9.evaluate(SAME9)
+    check("Flüssiger: nach dem Schließen ist die Karte wieder geschlossen und die anderen sind unverändert dieselben",
+          pf9.evaluate("!document.querySelector('li.note.open') && !!document.querySelector('li.note[data-id=flx2]:not(.open)')") and all(v for k, v in s3.items() if k != "flx2"), s3)
+    pf9.evaluate(MARK9)
+    pf9.evaluate("(() => { const n = notes.find(n => n.id === 'flx3'); n.text = 'Karte 3 geändert #liste'; render(); })()")
+    s4 = pf9.evaluate(SAME9)
+    check("Flüssiger: ändert sich eine Notiz, wird genau ihre Karte neu gebaut, mit dem neuen Text",
+          s4.get("flx3") is False and sum(1 for v in s4.values() if not v) == 1 and "geändert" in pf9.inner_text("li.note[data-id=flx3]"), s4)
+    pf9.evaluate(MARK9)
+    pf9.evaluate("(() => { const i = notes.findIndex(n => n.id === 'flx4'); notes[i] = JSON.parse(JSON.stringify(notes[i])); render(); })()")
+    s5 = pf9.evaluate(SAME9)
+    check("Flüssiger: wird eine Notiz durch eine gleiche Kopie ersetzt, entsteht eine neue Karte (die alte hielte die alte Notiz fest)",
+          s5.get("flx4") is False and sum(1 for v in s5.values() if not v) == 1, s5)
+    pf9.locator("li.note[data-id=flx4] .note-main").click(); pf9.wait_for_timeout(600)
+    check("Flüssiger: die neue Karte öffnet die aktuelle Notiz", pf9.evaluate("readId") == "flx4", pf9.evaluate("readId"))
+    pf9.evaluate("chiffreBack()"); pf9.wait_for_timeout(900)
+    # Zeitanzeige: wandert die Restzeit über eine Grenze, wird die Karte neu gebaut
+    pf9.evaluate(MARK9)
+    t6 = pf9.evaluate("(() => { const n = notes.find(n => n.id === 'flx1'); const before = document.querySelector('li.note[data-id=flx1] .state').textContent; n.expires = Date.now() + 2 * 3600e3; render(); return [before, document.querySelector('li.note[data-id=flx1] .state').textContent]; })()")
+    s6 = pf9.evaluate(SAME9)
+    check("Flüssiger: läuft eine Notiz bald ab, zeigt die Karte sofort die neue Restzeit", s6.get("flx1") is False and t6[0] != t6[1], [t6, s6])
+    # Einstellungen, die alle Karten betreffen: Suche, Auswahl, Sprache, Etiketten-Symbole
+    pf9.evaluate(MARK9)
+    pf9.evaluate("searchQ = 'Karte'; render()"); pf9.wait_for_timeout(300)
+    s7 = pf9.evaluate(SAME9); hits7 = pf9.evaluate("document.querySelectorAll('li.note[data-id^=fl] mark.hit').length")
+    check("Flüssiger: bei einer Suche werden die Karten neu gebaut und zeigen die Treffer markiert", hits7 >= 6 and not any(s7.values()), [hits7, s7])
+    pf9.evaluate("searchQ = ''; render()"); pf9.wait_for_timeout(300)
+    pf9.evaluate(MARK9)
+    pf9.evaluate("tagSyms = { liste: 'star' }; render()")
+    s8 = pf9.evaluate(SAME9); sy8 = pf9.evaluate("document.querySelectorAll('li.note[data-id^=fl] .syms svg').length")
+    check("Flüssiger: ein neues Symbol für ein Etikett erscheint sofort auf allen Karten", sy8 >= 6 and not any(s8.values()), [sy8, s8])
+    pf9.evaluate("tagSyms = {}; render()")
+    pf9.evaluate(MARK9)
+    pf9.evaluate("setLang('en')"); pf9.wait_for_timeout(300)
+    s9 = pf9.evaluate(SAME9); st9 = pf9.evaluate("document.querySelector('li.note[data-id=flx5] .state').textContent")
+    check("Flüssiger: nach dem Sprachwechsel sind alle Karten in der neuen Sprache", not any(s9.values()) and ("expire" in st9.lower() or "deleted" in st9.lower()), [st9, s9])
+    pf9.evaluate("setLang('de')"); pf9.wait_for_timeout(300)
+    # Verweis: wird das Ziel gelöscht, ändert sich die Verweis-Zahl auf der Karte
+    lk10 = pf9.evaluate("document.querySelectorAll('li.note[data-id=flx0] .lk-n').length")
+    pf9.evaluate("async () => { notes = notes.filter(n => n.id !== 'flx5'); await persist(); render(); }"); pf9.wait_for_timeout(300)
+    lk10b = pf9.evaluate("document.querySelectorAll('li.note[data-id=flx0] .lk-n').length")
+    check("Flüssiger: wird eine verlinkte Notiz gelöscht, verschwindet der Verweis-Hinweis auf der Karte", lk10 == 1 and lk10b == 0, [lk10, lk10b])
+    # Kacheln messen weiter
+    pf9.evaluate("setView('tiles')"); pf9.wait_for_timeout(500)
+    sp11 = pf9.evaluate("[...document.querySelectorAll('#activeList > li.note')].map(li => li.style.gridRowEnd)")
+    pf9.evaluate("setView('list')"); pf9.wait_for_timeout(300)
+    sp11b = pf9.evaluate("[...document.querySelectorAll('#activeList > li.note')].map(li => li.style.gridRowEnd)")
+    check("Flüssiger: Kacheln werden weiter vermessen, in der Liste ist davon nichts übrig",
+          len(sp11) >= 5 and all(x.startswith("span ") for x in sp11) and all(x == "" for x in sp11b), [sp11, sp11b])
+    pf9.evaluate("lock()"); pf9.wait_for_timeout(300)
+    check("Flüssiger: nach dem Sperren hält Chiffre keine Karte mehr fest", pf9.evaluate("cardCache.size") == 0 and pf9.evaluate("document.querySelectorAll('li.note').length") == 0)
+    cf9.close()
+
+    # Feinschliff (1.45.90): Entwürfe gelöschter Notizen gehen mit, Entwürfe überstehen einen neuen Schlüssel
+    _js90 = open(os.path.join(OUT, "app/src/main/assets/app.js"), encoding="utf-8").read()
+    _rd90 = _js90[_js90.index("function render() {"):_js90.index("function render() {") + 2500]
+    check("Feinschliff: jedes Neuzeichnen räumt Entwürfe gelöschter Notizen weg, gleich nach dem automatischen Löschen",
+          "pruneEditDrafts();" in _rd90 and _rd90.index("purgeBurn(now);") < _rd90.index("pruneEditDrafts();") < _rd90.index("cardGlobal = cardGlobalSig(now)"))
+    c90, p90 = feat_ctx()
+    p90.wait_for_timeout(400)
+    DEC90 = """async (sk) => { const raw = localStorage.getItem(sk); if (!raw) return null; const o = JSON.parse(raw);
+      const aad = sk === 'chiffre.draftEdit' ? editDraftAad() : draftAad();
+      try { return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ub64(o.iv), additionalData: aad }, key, ub64(o.ct)))); }
+      catch (e) { return 'passt-nicht'; } }"""
+    p90.evaluate("""async () => { const t = Date.now();
+      notes.push({ id: 'pr01', text: 'Bleibt', created: t, expires: t + 9 * 864e5, edited: t });
+      notes.push({ id: 'pr02', text: 'Läuft ab', created: t, expires: t + 9 * 864e5, edited: t, auto: true });
+      notes.push({ id: 'pr03', text: 'Wird ausgewählt', created: t, expires: t + 9 * 864e5, edited: t });
+      await persist(); render(); showPage('notes');
+      editDrafts = { pr01: { text: 'Bleibt geändert', at: t }, pr02: { text: 'Geheim zwei', at: t }, pr03: { text: 'Geheim drei', at: t } };
+      await saveDraftNow(); }""")
+    k0 = p90.evaluate("(" + DEC90 + ")('chiffre.draftEdit').then(m => m && typeof m === 'object' ? Object.keys(m).sort() : m)")
+    check("Feinschliff: Ausgangslage, drei Entwürfe liegen verschlüsselt gespeichert", k0 == ["pr01", "pr02", "pr03"], k0)
+    p90.evaluate("async () => { const n = notes.find(x => x.id === 'pr02'); n.expires = Date.now() - 1000; render(); await draftTail; }")
+    k1 = p90.evaluate("(" + DEC90 + ")('chiffre.draftEdit').then(m => m && typeof m === 'object' ? Object.keys(m).sort() : m)")
+    check("Feinschliff: wird eine Notiz automatisch gelöscht, verschwindet auch ihr Entwurf aus dem Speicher", k1 == ["pr01", "pr03"], k1)
+    p90.evaluate("async () => { selected.add('pr03'); await selDelete(); await selDelete(); await draftTail; }")
+    k2 = p90.evaluate("(" + DEC90 + ")('chiffre.draftEdit').then(m => m && typeof m === 'object' ? [Object.keys(m).sort(), m.pr01.text] : m)")
+    check("Feinschliff: in der Mehrfachauswahl gelöscht: Entwurf ebenso weg, die anderen Entwürfe bleiben", k2 == [["pr01"], "Bleibt geändert"], k2)
+    check("Feinschliff: im Text des Speichers steht nichts im Klartext",
+          p90.evaluate("['Geheim', 'Bleibt geändert'].every(w => !(localStorage.getItem('chiffre.draftEdit') || '').includes(w))"))
+    p90.evaluate("async () => { showPage('write'); const c = document.getElementById('composer'); c.value = 'Angefangen vor dem Passwortwechsel'; await saveDraftNow(); }")
+    NEWPW90 = "passwort-nach-dem-wechsel-2026"
+    r90 = p90.evaluate("async ([a, b]) => { try { await changePassword(a, b); } catch (e) { return String(e && e.message); }"
+                       " const d = await (" + DEC90 + ")('chiffre.draft'), e = await (" + DEC90 + ")('chiffre.draftEdit');"
+                       " return [d && d.text, e && e.pr01 && e.pr01.text]; }", [PW, NEWPW90])
+    check("Feinschliff: nach dem Passwortwechsel passen beide Entwürfe sofort zum neuen Schlüssel (nicht erst beim Sperren)",
+          r90 == ["Angefangen vor dem Passwortwechsel", "Bleibt geändert"], r90)
+    p90.evaluate("lock()"); p90.wait_for_timeout(400)
+    p90.fill("#pw", NEWPW90); p90.click("#lockSubmit"); p90.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); p90.wait_for_timeout(1500)
+    r90b = p90.evaluate("[document.getElementById('composer').value, openId, (document.getElementById('edit-pr01') || {}).value]")
+    check("Feinschliff: mit dem neuen Passwort entsperrt, sind Entwurf und Änderungen an der Notiz wieder da",
+          "Angefangen vor dem Passwortwechsel" in r90b[0] and r90b[1] == "pr01" and r90b[2] == "Bleibt geändert", r90b)
+    c90.close()
     browser.close()
 
 failed = [n for n, ok in results if not ok]

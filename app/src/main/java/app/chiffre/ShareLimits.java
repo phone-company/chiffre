@@ -295,6 +295,18 @@ final class ShareLimits {
         return s;
     }
 
+    /**
+     * Ein ausgewähltes Bild (Galerie oder Kamera) bleibt unverändert, wenn es klein genug ist und die Web-App sein
+     * Format selbst lesen kann. Sonst verkleinert Android es vorher (seit 1.45.88): große Fotos, HEIC und Unbekanntes.
+     */
+    static boolean keepOriginal(int w, int h, String mime, int longSide) {
+        if (w <= 0 || h <= 0 || longSide <= 0 || Math.max(w, h) > longSide) {
+            return false;
+        }
+        return "image/jpeg".equals(mime) || "image/png".equals(mime) || "image/webp".equals(mime)
+                || "image/gif".equals(mime) || "image/bmp".equals(mime);
+    }
+
     /** Wie viele Bytes zusammen erlaubt sind (JPEGs oder Gelesenes). Prüfen und Buchen in einem Schritt. */
     static final class Budget {
         private final long max;

@@ -1,0 +1,1 @@
+Flüssiger: Beim Öffnen und Schließen von Notizen und beim Wechsel zwischen Schreiben und Notizen ruckelt es nicht mehr. Chiffre baut dabei nur noch die Karten neu, die sich wirklich geändert haben, statt jedes Mal die ganze Liste.

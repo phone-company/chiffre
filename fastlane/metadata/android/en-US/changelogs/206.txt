@@ -1,0 +1,1 @@
+Polish: when a note is deleted automatically, as read-and-gone or in multi-select, its unsaved changes leave storage right away. When you change the password, drafts you started are re-encrypted with the new key at once.

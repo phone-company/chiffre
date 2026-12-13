@@ -677,6 +677,17 @@ public final class ShareLimitsTest {
         }
         check(cancelled && part.isEmpty(), "Abbruch während des letzten Bildes: auch dann nichts übrig");
 
+        System.out.println("— Ausgewählte Bilder (seit 1.45.88): klein und lesbar bleiben unverändert, sonst verkleinert Android");
+        check(ShareLimits.keepOriginal(1080, 2400, "image/png", 2560), "Bildschirmfoto 1080 × 2400 (PNG): bleibt unverändert");
+        check(ShareLimits.keepOriginal(2560, 1920, "image/jpeg", 2560), "Foto genau 2560 Pixel lang (JPEG): bleibt unverändert");
+        check(!ShareLimits.keepOriginal(2561, 1920, "image/jpeg", 2560), "ein Pixel länger: wird verkleinert");
+        check(!ShareLimits.keepOriginal(4080, 3072, "image/jpeg", 2560), "Pixel-Foto 12,5 MP: wird verkleinert");
+        check(!ShareLimits.keepOriginal(8160, 6144, "image/jpeg", 2560), "Pixel-Foto 50 MP: wird verkleinert");
+        check(!ShareLimits.keepOriginal(1200, 900, "image/heif", 2560), "kleines HEIC-Foto: Android wandelt es um (die Web-App liest HEIC nicht überall)");
+        check(!ShareLimits.keepOriginal(1200, 900, null, 2560), "unbekanntes Format: Android versucht es");
+        check(ShareLimits.keepOriginal(800, 600, "image/webp", 2560) && ShareLimits.keepOriginal(500, 500, "image/gif", 2560), "WebP und GIF, klein: bleiben unverändert");
+        check(!ShareLimits.keepOriginal(0, 600, "image/jpeg", 2560) && !ShareLimits.keepOriginal(600, -1, "image/jpeg", 2560), "ohne gültige Maße: nicht unverändert durchreichen");
+
         System.out.println();
         System.out.println(ok + " ok, " + bad + " Fehler");
         System.exit(bad == 0 ? 0 : 1);

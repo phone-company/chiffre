@@ -85,6 +85,14 @@ public class CaptureProvider extends ContentProvider {
         return new File(dir(c), "pdf-" + stamp + "-" + (page + 1) + ".jpg");
     }
 
+    /**
+     * Zieldatei für ein ausgewähltes oder fotografiertes Bild, das Android verkleinert hat (seit 1.45.88). Gleiches
+     * Namensmuster wie Fotos ("foto-Kennung-Nummer.jpg"): die Web-App löscht sie nach dem Einlesen, Sperren löscht alle.
+     */
+    static File pickFile(Context c, long stamp, int i) {
+        return new File(dir(c), "foto-" + stamp + "-" + (i + 1) + ".jpg");
+    }
+
     static Uri uriFor(Context c, File f) {
         return Uri.parse("content://" + authority(c) + "/" + f.getName());
     }

@@ -1,0 +1,1 @@
+Smoother: opening and closing notes and switching between Write and Notes no longer stutters. Chiffre now rebuilds only the cards that actually changed instead of the whole list every time.

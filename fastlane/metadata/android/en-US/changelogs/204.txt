@@ -1,0 +1,1 @@
+Draft while editing: if you change a note and Chiffre locks before you save, nothing is lost. After unlocking, the note is open again with the text, title and settings from before. It is only saved with "Save" or Back; "Discard changes" removes the draft. Images: Android now shrinks large photos from the gallery and camera first, which is faster and more stable.

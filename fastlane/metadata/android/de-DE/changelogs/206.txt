@@ -1,0 +1,1 @@
+Feinschliff: Wird eine Notiz automatisch, als Lese-und-weg oder in der Mehrfachauswahl gelöscht, verschwinden auch ihre ungespeicherten Änderungen sofort aus dem Speicher. Bei einem Passwortwechsel werden angefangene Entwürfe gleich mit dem neuen Schlüssel verschlüsselt.

@@ -301,6 +301,9 @@ public class MainActivity extends Activity {
     private static final int PDF_THREADS_MAX = 2;
     private final ShareLimits.Slots pdfSlots = new ShareLimits.Slots(PDF_THREADS_MAX);
     private final Set<ShareLimits.Job> pdfJobs = Collections.synchronizedSet(new HashSet<>());   // alle laufenden PDF-Vorgänge
+    private final Set<ShareLimits.Job> pickJobs = Collections.synchronizedSet(new HashSet<>());   // Bilder, die gerade verkleinert werden
+    /** Höchstens so viele Bilder einer Auswahl verkleinert Android (mehr nimmt eine Notiz ohnehin nicht). */
+    private static final int PICK_SHRINK_MAX = 20;
     private final AtomicInteger shareThreads = new AtomicInteger();
 
     /** Nur fremde Inhalte: content-Adressen anderer Apps, nie file:// und nie Dateien von Chiffre selbst. */
@@ -515,6 +518,11 @@ public class MainActivity extends Activity {
      * dekodieren, nach der Kamera-Angabe drehen und als JPEG ohne Metadaten neu kodieren.
      */
     private byte[] imageToJpeg(Uri u, ShareLimits.Job job, ShareLimits.Budget read) throws IOException {
+        return imageToJpeg(u, job, read, false);
+    }
+
+    /** keepSmall: ein kleines Bild in einem Format, das die Web-App selbst liest, bleibt unverändert (Ergebnis null). */
+    private byte[] imageToJpeg(Uri u, ShareLimits.Job job, ShareLimits.Budget read, boolean keepSmall) throws IOException {
         byte[] data;
         ParcelFileDescriptor p = openForJob(u, job);
         if (p == null) {
@@ -539,6 +547,9 @@ public class MainActivity extends Activity {
         }
         if (sample < 0) {
             throw new ShareLimits.TooBig("pixels");   // über 100 Megapixel: gar nicht erst dekodieren
+        }
+        if (keepSmall && ShareLimits.keepOriginal(bounds.outWidth, bounds.outHeight, bounds.outMimeType, SHARE_IMG_LONG)) {
+            return null;
         }
         int orient = ExifInterface.ORIENTATION_NORMAL;
         try {
@@ -2077,9 +2088,10 @@ public class MainActivity extends Activity {
                     result = new Uri[] { data.getData() };
                 }
             }
-            if (pickCallback != null) {
-                pickCallback.onReceiveValue(result);
-                pickCallback = null;
+            final ValueCallback<Uri[]> cb = pickCallback;
+            pickCallback = null;
+            if (cb != null) {
+                shrinkPicked(result, cb, null);   // große Bilder verkleinert Android vorher, siehe dort
             }
         } else if (requestCode == REQ_CAPTURE) {
             Uri[] result = null;
@@ -2087,14 +2099,16 @@ public class MainActivity extends Activity {
                 result = new Uri[] { captureUri };
             }
             captureUri = null;
-            if (pickCallback != null) {
-                pickCallback.onReceiveValue(result);
-                pickCallback = null;
-            }
-            // Das Foto liegt nur kurz im Cache der App: Chiffre liest es sofort und verkleinert es.
-            // Spätestens nach zwei Minuten wird genau dieses Foto gelöscht (nicht die Dateien eines späteren Imports).
+            // Das Foto liegt nur kurz im Cache der App: Android verkleinert es, löscht das Original gleich danach, und
+            // Chiffre liest das kleine Bild sofort ein. Spätestens nach zwei Minuten wird genau dieses Foto gelöscht
+            // (nicht die Dateien eines späteren Imports).
             final String name = captureName;
             captureName = null;
+            final ValueCallback<Uri[]> cb = pickCallback;
+            pickCallback = null;
+            if (cb != null) {
+                shrinkPicked(result, cb, name);
+            }
             if (name != null) {
                 clipHandler.postDelayed(() -> CaptureProvider.cleanImport(MainActivity.this, name), 120_000L);
             }
@@ -2109,6 +2123,67 @@ public class MainActivity extends Activity {
             }
             renderPdf(data.getData(), cb);
         }
+    }
+
+    /**
+     * Ausgewählte Bilder (Galerie) und Kamerafotos (seit 1.45.88): Android verkleinert große Bilder selbst, bevor die
+     * Web-App sie bekommt, so wie bei geteilten Bildern (höchstens 2560 Pixel an der langen Seite, gedreht nach der
+     * Kamera-Angabe, als JPEG ohne Metadaten). Die Web-App muss so kein Foto mit 30 MB mehr lesen und dekodieren.
+     * Kleine Bilder in Formaten, die die Web-App selbst liest, bleiben unverändert. Klappt das Verkleinern nicht (zu groß,
+     * kein Bild, Zeitlimit), bekommt die Web-App das Original wie bisher und meldet den Fehler selbst. Die kleinen Bilder
+     * liegen wie Fotos im Cache der App: die Web-App löscht sie nach dem Einlesen, Sperren löscht alle, spätestens nach
+     * zwei Minuten sind sie weg. Ein verkleinertes Kamerafoto (captureFile) wird sofort gelöscht.
+     */
+    private void shrinkPicked(final Uri[] src, final ValueCallback<Uri[]> cb, final String captureFile) {
+        if (src == null || src.length == 0) {
+            cb.onReceiveValue(src);
+            return;
+        }
+        final long importId = CaptureProvider.nextId();
+        final String prefix = "foto-" + importId + "-";
+        final ShareLimits.Job job = new ShareLimits.Job();
+        pickJobs.add(job);
+        new Thread(() -> {
+            final Uri[] out = src.clone();
+            boolean shrunkCapture = false;
+            try {
+                CaptureProvider.cleanStale(MainActivity.this);   // nur alte Reste, nie einen laufenden Import
+                for (int i = 0; i < out.length && i < PICK_SHRINK_MAX && !job.cancelled(); i++) {
+                    try {
+                        byte[] jpeg = imageToJpeg(src[i], job, new ShareLimits.Budget(ShareLimits.MAX_SRC_BYTES), true);
+                        if (jpeg == null || job.cancelled()) {
+                            continue;   // klein genug (oder abgebrochen): das Original wie bisher
+                        }
+                        File f = CaptureProvider.pickFile(MainActivity.this, importId, i);
+                        try (FileOutputStream fo = new FileOutputStream(f)) {
+                            fo.write(jpeg);
+                        } catch (IOException e) {
+                            f.delete();
+                            throw e;
+                        }
+                        out[i] = CaptureProvider.uriFor(MainActivity.this, f);
+                        if (captureFile != null && i == 0) {
+                            shrunkCapture = true;
+                        }
+                    } catch (Exception | OutOfMemoryError e) {
+                        // dieses Bild bekommt die Web-App unverändert und meldet selbst "zu groß" oder "nicht lesbar"
+                    }
+                }
+            } finally {
+                pickJobs.remove(job);
+                if (shrunkCapture) {
+                    CaptureProvider.deleteNames(MainActivity.this, new String[] { captureFile });   // Originalfoto sofort weg
+                }
+            }
+            runOnUiThread(() -> {
+                if (job.cancelled() || web == null) {
+                    CaptureProvider.cleanImport(MainActivity.this, prefix);   // App beendet: nichts mehr ausliefern
+                    return;
+                }
+                cb.onReceiveValue(out);
+                clipHandler.postDelayed(() -> CaptureProvider.cleanImport(MainActivity.this, prefix), 120_000L);
+            });
+        }, "chiffre-pick").start();
     }
 
     /**
@@ -2517,6 +2592,11 @@ public class MainActivity extends Activity {
         // alle PDF-Vorgänge, auch aufgegebene, die noch in Androids Renderer hängen
         synchronized (pdfJobs) {
             for (ShareLimits.Job pj : pdfJobs) {
+                pj.cancel();
+            }
+        }
+        synchronized (pickJobs) {   // ebenso Bilder, die gerade verkleinert werden
+            for (ShareLimits.Job pj : pickJobs) {
                 pj.cancel();
             }
         }
