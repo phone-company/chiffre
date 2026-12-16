@@ -54,7 +54,7 @@ Voraussetzung: Android 8.0 (API 26) oder neuer.
 30:62:23:26:8B:B1:1A:DF:8F:1C:16:6B:C1:CD:DB:27:3B:54:4E:F8:75:18:8A:BC:DA:EB:30:9D:ED:7A:FC:F9
 ```
 
-Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.90.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
+Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.91.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
 
 ```
 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9
@@ -73,7 +73,7 @@ Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.90.apk`. 
 
 ## Was Chiffre schützt und was nicht
 
-Chiffre schützt gespeicherte Notizen, wenn jemand Zugriff auf das Gerät oder seinen Speicher hat, aber dein Passwort nicht kennt. Mehr verspricht es nicht. Meldungen zu Schwachstellen: siehe [SECURITY.md](SECURITY.md). Der technische Aufbau steht in [docs/SECURITY-DESIGN.de.md](docs/SECURITY-DESIGN.de.md) ([English](docs/SECURITY-DESIGN.md)). Befunde aus Prüfungen und ihre Behebung stehen in [docs/SECURITY-REVIEW.de.md](docs/SECURITY-REVIEW.de.md). Vor jeder Veröffentlichung laufen über 1900 automatische Prüfungen; sie liegen in [tests/](tests/README.md), und jeder kann sie selbst starten.
+Chiffre schützt gespeicherte Notizen, wenn jemand Zugriff auf das Gerät oder seinen Speicher hat, aber dein Passwort nicht kennt. Mehr verspricht es nicht. Meldungen zu Schwachstellen: siehe [SECURITY.md](SECURITY.md). Der technische Aufbau steht in [docs/SECURITY-DESIGN.de.md](docs/SECURITY-DESIGN.de.md) ([English](docs/SECURITY-DESIGN.md)). Befunde aus Prüfungen und ihre Behebung stehen in [docs/SECURITY-REVIEW.de.md](docs/SECURITY-REVIEW.de.md). Vor jeder Veröffentlichung laufen über 2000 automatische Prüfungen; sie liegen in [tests/](tests/README.md), und jeder kann sie selbst starten.
 
 - Die Verschlüsselung nutzt Standardverfahren aus dem Android-WebView (WebCrypto). Die eine Ausnahme ist Argon2id, das WebCrypto nicht anbietet: Chiffre nutzt dafür die offizielle Argon2-Referenzimplementierung (P-H-C/phc-winner-argon2, unverändert), zu einem kleinen WebAssembly-Modul übersetzt. Sie wurde Bit für Bit mit zwei unabhängigen Umsetzungen verglichen (libargon2 und Pythons `cryptography`) und wird von der App bei jedem Start getestet. Selbst geschriebenen Krypto-Code gibt es nicht. Die App als Ganzes wurde nicht unabhängig geprüft.
 - Das Passwort lässt sich nicht zurücksetzen. Wer es vergisst, kommt nicht mehr an die Notizen. Lege deshalb Sicherungen an.
@@ -83,7 +83,8 @@ Chiffre schützt gespeicherte Notizen, wenn jemand Zugriff auf das Gerät oder s
 - Das Ablaufdatum dient der Ordnung. Es ist kein forensisch sicheres Löschen.
 - Das automatische Löschen geschieht erst beim nächsten Entsperren der App, denn nur dann kann Chiffre die Notizen lesen. Bis dahin liegt die Notiz weiter verschlüsselt auf dem Gerät. Eine automatisch gelöschte Notiz lässt sich nicht zurückholen, außer aus einer älteren Sicherung.
 - Für die Erinnerung merkt sich die App die Ablaufzeitpunkte der Notizen (Ablauf, Vorwarnung und Erinnerung an eine Notiz, bei wiederholten Erinnerungen auch die nächsten Termine, nur Uhrzeiten, nie Text) unverschlüsselt im privaten App-Speicher. Tippst du in der Meldung auf „In 15 Min.“, „Morgen früh“ oder „Erledigt“, merkt sich Android bis zum nächsten Öffnen nur „Termin → neuer Zeitpunkt“; die App trägt das dann in die Notiz ein. Ohne die Erinnerung bleibt dieser Speicher leer. Der Alarm ist genau, sofern Android das erlaubt.
-- Nach der Eingabe liegt der Schlüssel im Arbeitsspeicher, bis die App sich sperrt.
+- Nach der Eingabe liegt der Schlüssel im Arbeitsspeicher, bis die App sich sperrt. Solange die App entsperrt ist, liegen dort auch die entschlüsselten Notizen. Beim Sperren entfernt Chiffre sie von der Seite, JavaScript kann Speicher aber nicht zuverlässig löschen: Kopien können bleiben, bis dieser Speicher wieder benutzt wird.
+- Chiffre bittet die Tastatur, nichts aus deinen Eingaben zu lernen (Inkognito), damit Wörter aus Notizen nicht als Vorschläge in anderen Apps auftauchen. Gboard und die meisten Tastaturen halten sich daran, erzwingen lässt es sich nicht, und gegen eine bösartige Tastatur hilft es nicht.
 - Mit Fingerabdruck merkt sich Android dein Passwort, verschlüsselt mit einem Schlüssel aus der Sicherheits-Hardware (Android Keystore). Der Schlüssel ist nur nach einem Fingerabdruck (starke Biometrie) nutzbar und wird ungültig, sobald auf dem Gerät ein Fingerabdruck hinzukommt. Wer dich zwingen kann, deinen Finger aufzulegen, kommt damit an die Notizen. Ohne Fingerabdruck-Funktion wird nichts gemerkt. Das Passwort funktioniert immer.
 - Der optionale Code nach dem Fingerabdruck und der Zerstörungscode haben nur 4 bis 8 Ziffern. Sie helfen gegen jemanden, der dich am Sperrbildschirm zwingt, die App zu benutzen, aber nicht gegen einen Angreifer, der an einer Kopie der Daten arbeitet: 4 bis 8 Ziffern sind offline schnell erraten.
 - Damit du das Passwort nicht vergisst, fragt Chiffre trotz Fingerabdruck regelmäßig danach: alle 4 Wochen (Voreinstellung), alle 2 Wochen, jede Woche oder nie. Das ist eine Gedächtnisstütze und kein zusätzlicher Schutz. Der Zeitpunkt der letzten Passwort-Eingabe steht unverschlüsselt im Speicher der App (nur die Uhrzeit, nie das Passwort).

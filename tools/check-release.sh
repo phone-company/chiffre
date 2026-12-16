@@ -101,8 +101,16 @@ else:
             print("INFO    Android Lint: %d Warnungen (%s). Bericht: app/build/reports/lint-results-release.html" % (len(warns), ", ".join("%s %d" % kv for kv in sorted(ids.items(), key=lambda kv: -kv[1])[:6])))
 
 # Geheimnisse
-forbidden = re.compile(r'(^|/)(keystore\.properties|local\.properties|[^/]*\.(jks|keystore|p12|pem|env))$')
-pat = re.compile(rb'storePassword=(?!HIER)|keyPassword=(?!HIER)|BEGIN (RSA |EC )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}')
+forbidden = re.compile(r'(^|/)(keystore\.properties|local\.properties|[^/]*\.(jks|keystore|p12|pem|key|env))$')
+pat = re.compile(rb'storePassword=(?!HIER)|keyPassword=(?!HIER)|BEGIN ([A-Z]+ )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}')
+# .gitignore muss alle Schlüsseldateien ausschließen (seit 1.45.91 auch .pem, .key, .env)
+gi = open(".gitignore", encoding="utf-8").read().split("\n") if os.path.exists(".gitignore") else []
+need = ["*.jks", "*.keystore", "*.p12", "*.pem", "*.key", "*.env", "keystore.properties", "local.properties"]
+check(".gitignore: schließt alle Schlüssel- und Zugangsdateien aus", all(n in gi for n in need), [n for n in need if n not in gi])
+# GitHub Actions: jeder Workflow legt seine Rechte fest, und nur lesend (die Browser-Version auf GitHub Pages gibt es seit 1.45.91 nicht mehr)
+wfs = sorted(glob.glob(".github/workflows/*.yml")) if os.path.isdir(".github/workflows") else []
+wf_bad = [w for w in wfs if "permissions:\n  contents: read\n" not in open(w, encoding="utf-8").read() or re.search(r": *write", open(w, encoding="utf-8").read())]
+check("GitHub Actions: alle Workflows nur mit Leserechten", bool(wfs) and not wf_bad, wf_bad)
 tree = []
 for root, dirs, files in os.walk("."):
     dirs[:] = [d for d in dirs if d not in (".git", "build", ".gradle", ".idea")]

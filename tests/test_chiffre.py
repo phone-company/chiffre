@@ -2805,7 +2805,8 @@ with sync_playwright() as p:
     py.wait_for_timeout(1000)
     check("Bald: die App öffnet wie eingestellt, ein Hinweis meldet die bald gelöschte Notiz", py.evaluate("curPage") == "write" and "wird in" in py.inner_text("#toast") and py.locator("#toast .toast-btn", has_text="Ansehen").count() == 1, py.inner_text("#toast"))
     py.locator("#toast .toast-btn", has_text="Ansehen").click(); py.wait_for_timeout(500)
-    check("Bald: 'Ansehen' führt zu den Notizen, dort steht sie unter 'Läuft bald ab'", py.evaluate("curPage") == "notes" and py.locator("#soonList li.note").count() == 1)
+    check("Bald: 'Ansehen' führt zu den Notizen und öffnet dort die betroffene Notiz zum Lesen (seit 1.45.91)", py.evaluate("curPage") == "notes" and py.evaluate("readId") == "y1" and py.evaluate("openId") is None and py.locator("#soonList li.note.open").count() == 1)
+    py.evaluate("closeNote()"); py.wait_for_timeout(400)
     py.evaluate("notes[0].auto = false; notes[0].expires = Date.now() + 2 * 3600000; persist()")
     py.evaluate("lock()"); py.fill("#pw", PW); py.click("#lockSubmit"); py.wait_for_selector("#appView:not([hidden])", timeout=15000)
     py.wait_for_timeout(300)
@@ -3569,7 +3570,7 @@ with sync_playwright() as p:
     psm.evaluate("refreshThemeButtons(); document.getElementById('menuSheet').hidden = false"); psm.click("#modeSimple"); psm.wait_for_timeout(150)
     check("Schalter 'Erweiterte Funktionen': aus schaltet auf Einfach", psm.evaluate("advMode()") is False and psm.evaluate("localStorage.getItem('chiffre.mode')") == "simple")
     psm.click("#modeAdv"); psm.wait_for_timeout(500)
-    ak_ = psm.evaluate("(() => { const p = document.querySelector('.act-panel'); const r = p ? p.getBoundingClientRect() : null; return [advMode(), !!p, !!document.querySelector('.act-panel #advAskOk'), !document.querySelector('.act-panel .act-done'), r ? Math.round(innerHeight - r.bottom) : -1, document.getElementById('modeAdv').getAttribute('aria-checked')]; })()")
+    ak_ = psm.evaluate("(() => { const p = document.querySelector('.act-panel'); const r = p ? p.getBoundingClientRect() : null; return [advMode(), !!p, !!document.querySelector('.act-panel #advAskOk'), !document.querySelector('.act-panel .act-done'), r ? Math.round(innerHeight - r.bottom) : -1, document.getElementById('modeAdv').getAttribute('aria-pressed')]; })()")
     check("Schalter 'Erweiterte Funktionen': einschalten fragt erst in einem Fenster von unten nach, ohne umzuschalten", ak_[0] is False and ak_[1] and ak_[2] and ak_[3] and ak_[4] <= 2 and ak_[5] == "false", ak_)
     psm.click("#advAskNo"); psm.wait_for_timeout(500)
     check("Schalter 'Erweiterte Funktionen': Abbrechen bleibt bei Einfach", psm.evaluate("[advMode(), !document.querySelector('.act-panel'), !document.getElementById('menuSheet').hidden]") == [False, True, True])
@@ -7644,6 +7645,304 @@ with sync_playwright() as p:
     check("Feinschliff: mit dem neuen Passwort entsperrt, sind Entwurf und Änderungen an der Notiz wieder da",
           "Angefangen vor dem Passwortwechsel" in r90b[0] and r90b[1] == "pr01" and r90b[2] == "Bleibt geändert", r90b)
     c90.close()
+
+    # Diagnose genauer (1.45.91): lange Bilder aufgeschlüsselt, Ruhe vor einer Berührung, entschlüsselte Bilder. Nie Inhalte.
+    _js91 = open(os.path.join(OUT, "app/src/main/assets/app.js"), encoding="utf-8").read()
+    _dg91 = _js91[_js91.index("function initDiag() {"):_js91.index("function initKeyboardWatch() {")]
+    check("Diagnose: lange Bilder werden beobachtet und nur mit Zeiten und Funktionsnamen notiert (keine Adressen)",
+          '.observe({ type: "long-animation-frame" })' in _dg91 and "sourceURL" not in _dg91 and "sourceFunctionName || top.invokerType" in _dg91
+          and '.replace(/[^A-Za-z0-9_$.-]/g, "")' in _dg91)
+    c91, p91 = feat_ctx()
+    p91.wait_for_timeout(400)
+    p91.evaluate("""async () => { const t = Date.now();
+      notes.push({ id: 'dg01', text: 'Streng geheimer Inhalt 4711', created: t, expires: t + 9 * 864e5, edited: t });
+      await persist(); render(); showPage('notes'); }""")
+    p91.wait_for_timeout(300)
+    loaf = p91.evaluate("(PerformanceObserver.supportedEntryTypes || []).includes('long-animation-frame')")
+    p91.evaluate("new Promise(r => requestAnimationFrame(() => { const t = performance.now(); while (performance.now() - t < 90) {} r(); }))")
+    p91.wait_for_timeout(600)
+    lb = p91.evaluate("DIAG.filter(l => l.includes(' langes-bild '))")
+    _m91 = [_re.search(r"vorbereitung (\d+)", l) for l in lb]
+    check("Diagnose: ein langes Bild wird aufgeschlüsselt, Arbeit in requestAnimationFrame zählt als Vorbereitung",
+          (not loaf) or any(m and int(m.group(1)) >= 70 for m in _m91), [loaf, lb[-3:]])
+    p91.wait_for_timeout(3300)
+    p91.mouse.click(5, 300); p91.wait_for_timeout(200)
+    ru = p91.evaluate("DIAG.filter(l => l.includes(' ruhe '))")
+    check("Diagnose: nach mehr als drei Sekunden ohne Berührung steht die Ruhezeit vor der nächsten Berührung", any(_re.search(r" ruhe [3-9]\.\ds$", l) for l in ru), ru)
+    p91.evaluate("getImgUrl('gibtsnicht', 't')"); p91.wait_for_timeout(300)
+    bi = p91.evaluate("DIAG.filter(l => l.includes(' bild '))")
+    check("Diagnose: entschlüsselte Bilder werden mit Art und Dauer notiert, ohne Kennung", any(_re.search(r" bild t \d+ms$", l) for l in bi) and not any("gibtsnicht" in l for l in bi), bi)
+    dt = p91.evaluate("diagText()")
+    check("Diagnose: der kopierte Text nennt, ob lange Bilder messbar sind, und enthält keinen Notizinhalt",
+          ("Lange Bilder messbar: " + ("true" if loaf else "false")) in dt and "4711" not in dt and "geheim" not in dt.lower(), dt[:300])
+    c91.close()
+
+    # Stocken beim Wegwischen und beim Öffnen des Menüs (1.45.91)
+    _sg91 = _js91[_js91.index("function slideGhost(li) {"):_js91.index("const settleGhost = ")]
+    _gb91 = _sg91[_sg91.index("g.go = () => { g.style.boxShadow = shadow;"):_sg91.index("} else")]
+    check("Wegwischen: nur Lage, Größe und Deckkraft gleiten (läuft auf der Grafikseite), die Ecken stehen fest",
+          "borderRadius" not in _gb91[_gb91.index("g.animate(["):] and 'g.style.borderRadius = li.style.borderRadius || "28px";' in _gb91)
+    KL91 = "window.ChiffreNative = { setBars() {}, keyLevels() { window.__kl = (window.__kl || 0) + 1; return 'bio:tee;nolock:none'; }, biometricStatus() { return 2; }, biometricEnabled() { return false; } };"
+    cm91 = browser.new_context(viewport={"width": 360, "height": 800}, locale="de-DE", reduced_motion="no-preference")
+    cm91.add_init_script(SKEW); cm91.add_init_script(KL91); cm91.set_default_timeout(6000)
+    pm91 = cm91.new_page(); pm91.goto(BASE)
+    pm91.fill("#pw", PW); pm91.fill("#pw2", PW); pm91.click("#lockSubmit"); pm91.wait_for_selector("#appView:not([hidden])", timeout=15000)
+    pm91.wait_for_timeout(500)
+    pm91.evaluate("""async () => { const t = Date.now(); notes.push({ id: 'wg01', text: 'Wegwischen', created: t, expires: t + 9 * 864e5, edited: t });
+      await persist(); render(); showPage('notes'); }""")
+    pm91.wait_for_timeout(600)
+    pm91.evaluate("""() => { window.__kf = []; const o = Element.prototype.animate;
+      Element.prototype.animate = function (k, opt) { if (this.classList && this.classList.contains('open') && !this.isConnected === false) window.__kf.push({ cls: this.className, keys: [...new Set((Array.isArray(k) ? k : []).flatMap(f => Object.keys(f)))], r: this.style.borderRadius }); return o.call(this, k, opt); };
+      readId = 'wg01'; render(); }""")
+    pm91.wait_for_timeout(700)
+    kf91 = pm91.evaluate("""() => { window.__kf = []; const li = document.querySelector('ul li.note.open'); li.style.transform = 'translateX(30px) scale(0.92)'; li.style.borderRadius = '24px';
+      backOut = { edge: false }; try { closeNote(); } finally { backOut = null; } return window.__kf; }""")
+    _gh91 = [k for k in kf91 if "transform" in k["keys"]]
+    check("Wegwischen: die Ausgleit-Bewegung nach dem Zurückwischen animiert keine Ecken mehr, die Rundung vom Loslassen bleibt stehen",
+          len(_gh91) >= 1 and all(set(k["keys"]) <= {"transform", "opacity", "offset", "easing", "composite"} for k in _gh91) and _gh91[0]["r"] == "24px", kf91)
+    pm91.wait_for_timeout(700)
+    check("Wegwischen: danach ist die Notiz zu und kein Abbild bleibt liegen",
+          pm91.evaluate("readId === null && openId === null && !document.querySelector('body > li.note')"))
+    pm91.evaluate("() => { const s = document.getElementById('secPanel'); if (s) s.open = false; window.__kl = 0; openMenu(); }")
+    k0 = pm91.evaluate("window.__kl")
+    pm91.wait_for_timeout(700)
+    k1 = pm91.evaluate("window.__kl")
+    check("Menü: beim Öffnen fragt Chiffre den Schlüsselspeicher nicht mehr vorher und nicht doppelt, sondern einmal nach dem Hereingleiten",
+          k0 == 0 and k1 == 1, [k0, k1])
+    pm91.evaluate("closeMenu()"); pm91.wait_for_timeout(600)
+    pm91.evaluate("() => { window.__kl = 0; openMenu(); document.getElementById('secPanel').open = true; }")
+    pm91.wait_for_timeout(120)
+    k2 = pm91.evaluate("window.__kl")
+    check("Menü: wird Sicherheit während des Hereingleitens aufgeklappt, ist die Zeile sofort aktuell", k2 == 1, k2)
+    pm91.wait_for_timeout(600); pm91.evaluate("closeMenu()"); pm91.wait_for_timeout(600)
+    pm91.evaluate("() => { window.__kl = 0; openMenu(); }")
+    k3 = pm91.evaluate("window.__kl")
+    check("Menü: ist Sicherheit schon aufgeklappt, steht die Zeile wie bisher gleich beim Öffnen", k3 == 1, k3)
+    cm91.close()
+
+    # "Ansehen" beim Hinweis auf baldiges Löschen öffnet die Notiz, auch wenn der Fokus sie nicht zeigt (1.45.91)
+    def warn91(pg, setup):
+        pg.evaluate("showPage('write')")
+        pg.evaluate(setup)
+        pg.evaluate("lock()"); pg.wait_for_timeout(300)
+        pg.fill("#pw", PW); pg.click("#lockSubmit"); pg.wait_for_selector("#appView:not([hidden])", timeout=15000)
+        pg.wait_for_timeout(1300)
+        ok = pg.locator("#toast .toast-btn", has_text="Ansehen").count() == 1
+        if ok: pg.locator("#toast .toast-btn", has_text="Ansehen").click()
+        pg.wait_for_timeout(900)
+        return ok
+    FILL91 = """(async () => { const t = Date.now(); notes.length = 0;
+      for (let i = 0; i < 4; i++) notes.push({ id: 'fd0' + i, text: 'Fällig ' + i, created: t - 9e5, expires: t + 5 * 864e5, remind: t - (i + 1) * 60000 });
+      notes.push({ id: 'aw01', text: 'Wird bald gelöscht', created: t - 9e5, expires: t + 2 * 3600000, auto: true%s });
+      localStorage.setItem('chiffre.view', 'focus'); applyView(); await persist(); })()"""
+    cw91, pw91 = feat_ctx()
+    pw91.wait_for_timeout(400)
+    okw = warn91(pw91, FILL91 % "")
+    rw = pw91.evaluate("[curPage, readId, openId, !!document.querySelector('li.note.open[data-id=aw01]'), document.getElementById('sortHint').textContent]")
+    check("Ansehen: im Fokus mit vier fälligen Erinnerungen (die Notiz steht dort nicht) öffnet sich trotzdem genau die bald gelöschte Notiz",
+          okw and rw[:4] == ["notes", "aw01", None, True], [okw, rw])
+    pw91.evaluate("closeNote()"); pw91.wait_for_timeout(400)
+    okd = warn91(pw91, FILL91 % ", done: true")
+    rd = pw91.evaluate("[curPage, readId]")
+    check("Ansehen: auch eine erledigte Notiz, die der Fokus nie zeigt, öffnet sich", okd and rd == ["notes", "aw01"], [okd, rd])
+    pw91.evaluate("closeNote()"); pw91.wait_for_timeout(400)
+    okb = warn91(pw91, FILL91 % ", burn: 'hour'")
+    rb = pw91.evaluate("[curPage, readId, !!actEl, (notes.find(n => n.id === 'aw01') || {}).burnOpened || 0]")
+    check("Ansehen: eine Lese-und-weg-Notiz fragt erst nach und startet ihren Zähler nicht von selbst", okb and rb[0] == "notes" and rb[1] is None and rb[2] and rb[3] == 0, [okb, rb])
+    pw91.evaluate("closeActions()"); pw91.wait_for_timeout(300)
+    pw91.evaluate("showPage('write')")
+    pw91.evaluate(FILL91 % "")
+    pw91.evaluate("lock()"); pw91.wait_for_timeout(300)
+    pw91.fill("#pw", PW); pw91.click("#lockSubmit"); pw91.wait_for_selector("#appView:not([hidden])", timeout=15000); pw91.wait_for_timeout(1300)
+    pw91.evaluate("(async () => { notes = notes.filter(n => n.id !== 'aw01'); await persist(); })()")
+    pw91.locator("#toast .toast-btn", has_text="Ansehen").click(); pw91.wait_for_timeout(700)
+    check("Ansehen: ist die Notiz inzwischen gelöscht, bleibt es bei der Liste", pw91.evaluate("[curPage, readId, openId]") == ["notes", None, None])
+    cw91.close()
+    cg91 = browser.new_context(viewport={"width": 360, "height": 800}, locale="de-DE", reduced_motion="no-preference")
+    cg91.add_init_script(SKEW); cg91.add_init_script("window.ChiffreNative = { setBars() {} };"); cg91.set_default_timeout(6000)
+    cg91.add_init_script("try { localStorage.removeItem('chiffre.classicWrite'); } catch (e) {}")   # wie in der App: Seiten gleiten
+    pg91 = cg91.new_page(); pg91.goto(BASE)
+    pg91.fill("#pw", PW); pg91.fill("#pw2", PW); pg91.click("#lockSubmit"); pg91.wait_for_selector("#appView:not([hidden])", state="attached", timeout=15000)
+    pg91.wait_for_timeout(500)
+    pg91.evaluate("showPage('write')"); pg91.evaluate(FILL91 % "")
+    pg91.evaluate("lock()"); pg91.wait_for_timeout(300)
+    pg91.fill("#pw", PW); pg91.click("#lockSubmit"); pg91.wait_for_selector("#appView:not([hidden])", state="attached", timeout=15000); pg91.wait_for_timeout(1300)
+    pg91.evaluate("""() => { window.__seq = []; const o = Element.prototype.animate; Element.prototype.animate = function (k, opt) {
+      window.__seq.push((this.id || this.className || this.tagName) + ''); return o.call(this, k, opt); }; }""")
+    pg91.locator("#toast .toast-btn", has_text="Ansehen").click(); pg91.wait_for_timeout(1500)
+    sq = pg91.evaluate("window.__seq"); rg = pg91.evaluate("[curPage, readId]")
+    _ip = [i for i, x in enumerate(sq) if "page" in x]; _in = [i for i, x in enumerate(sq) if "note" in x and "open" in x]
+    check("Ansehen mit Bewegung: erst gleitet die Liste herein, danach die Notiz (nicht beides durcheinander)",
+          rg == ["notes", "aw01"] and _ip and _in and max(_ip) < min(_in), [rg, sq])
+    cg91.close()
+
+    # Android-Meldung „Eine Notiz wird bald gelöscht“: Antippen öffnet die betroffene Notiz (1.45.91)
+    _rm91 = open(os.path.join(OUT, "app/src/main/java/app/chiffre/Reminders.java"), encoding="utf-8").read()
+    _ma91 = open(os.path.join(OUT, "app/src/main/java/app/chiffre/MainActivity.java"), encoding="utf-8").read()
+    _nt91 = _rm91[_rm91.index("private static void notifyText("):_rm91.index("private static Notification.Action action(")]
+    check("Meldung: die Vorwarnung vor dem Löschen sagt der App nur „warn“ (keine Kennung, kein Inhalt), mit eigenem Code; alle anderen öffnen wie bisher die Notizen",
+          'boolean warn = id == ID_WARNING;' in _nt91 and 'openNotesIntent(c, warn ? "warn" : "notes")' in _nt91 and "getActivity(c, warn ? 24 : 23, open," in _nt91
+          and 'i.putExtra(EXTRA_OPEN, "warn".equals(what) ? "warn" : "notes");' in _rm91 and 'return openNotesIntent(c, "notes");' in _rm91)
+    check("Meldung: die App nimmt nur „notes“ oder „warn“ an",
+          'if (!"notes".equals(what) && !"warn".equals(what)) return false;' in _ma91 and "pendingOpen = what;" in _ma91)
+    check("Meldung: aus der Vorwarnung geöffnet, wartet ein Entwurf beim Bearbeiten, statt sich davorzuschieben",
+          'restoreEditDrafts(!shared && openReq !== "warn");' in _js91 or 'restoreEditDrafts(!shared && openReq !== "warn");' in open(os.path.join(OUT, "app/src/main/assets/app.js"), encoding="utf-8").read())
+    OPN91 = "window.__open = ''; window.ChiffreNative = { setBars() {}, takeOpen() { const s = window.__open; window.__open = ''; return s; } };"
+    co91 = browser.new_context(viewport={"width": 360, "height": 800}, locale="de-DE")
+    co91.add_init_script(SKEW); co91.add_init_script(OPN91); co91.set_default_timeout(6000)
+    po91 = co91.new_page(); po91.goto(BASE)
+    po91.fill("#pw", PW); po91.fill("#pw2", PW); po91.click("#lockSubmit"); po91.wait_for_selector("#appView:not([hidden])", timeout=15000)
+    po91.wait_for_timeout(500)
+    po91.evaluate(FILL91 % "")
+    po91.evaluate("showPage('write'); lock()"); po91.wait_for_timeout(300)
+    po91.evaluate("window.__open = 'warn'")
+    po91.fill("#pw", PW); po91.click("#lockSubmit"); po91.wait_for_selector("#appView:not([hidden])", timeout=15000); po91.wait_for_timeout(1200)
+    ro = po91.evaluate("[curPage, readId, openId, !!document.querySelector('li.note.open[data-id=aw01]')]")
+    check("Meldung: gesperrt angetippt, nach dem Entsperren steht die bald gelöschte Notiz offen da, auch im vollen Fokus", ro == ["notes", "aw01", None, True], ro)
+    po91.evaluate("closeNote()"); po91.wait_for_timeout(400); po91.evaluate("showPage('write')"); po91.wait_for_timeout(200)
+    po91.evaluate("window.__open = 'warn'; window.chiffreOpen()"); po91.wait_for_timeout(700)
+    ro2 = po91.evaluate("[curPage, readId]")
+    check("Meldung: bei offener App angetippt ebenso", ro2 == ["notes", "aw01"], ro2)
+    po91.evaluate("closeNote()"); po91.wait_for_timeout(400); po91.evaluate("showPage('write')"); po91.wait_for_timeout(200)
+    po91.evaluate("window.__open = 'notes'; window.chiffreOpen()"); po91.wait_for_timeout(500)
+    check("Meldung: Erinnerungen, Ablauf und Morgen-Überblick zeigen wie bisher nur die Notizen", po91.evaluate("[curPage, readId]") == ["notes", None])
+    po91.evaluate("showPage('write')"); po91.wait_for_timeout(200)
+    po91.evaluate("(async () => { notes = notes.filter(n => n.id !== 'aw01'); await persist(); })()")
+    po91.evaluate("window.__open = 'warn'; window.chiffreOpen()"); po91.wait_for_timeout(500)
+    check("Meldung: ist die Notiz schon gelöscht, bleibt es bei der Liste", po91.evaluate("[curPage, readId, openId]") == ["notes", None, None])
+    co91.close()
+
+    # Seitenwechsel: Glasleisten gleiten ohne Weichzeichner, in genau der Farbe, die sie als Glas zeigen (1.45.91)
+    _sp91 = _js91 if "glideGlassOn" in _js91 else open(os.path.join(OUT, "app/src/main/assets/app.js"), encoding="utf-8").read()
+    _hx91 = open(os.path.join(OUT, "app/src/main/assets/index.html"), encoding="utf-8").read()
+    check("Gleiten: Editor-Leisten und Suchleiste verlieren beim Seitenwechsel den Weichzeichner, die untere Navigation bleibt, wie sie ist",
+          "body.gliding .w-head, body.gliding .w-bar, body.gliding .filterbar { -webkit-backdrop-filter: none; backdrop-filter: none; }" in _hx91
+          and 'const GLIDE_GLASS = ["wHead", "wBar", "filterBar"];' in _sp91 and "body.gliding .tabs" not in _hx91
+          and "  glideGlassOn();" in _sp91 and "function settlePages() {\n  releasePin();\n  glideGlassOff();" in _sp91 and "  glideGlassOff();   // gesperrt mitten im Seitenwechsel" in _sp91)
+    from PIL import Image as _Im91
+    import io as _io91
+    def _clip91(pg, sel):
+        r = pg.evaluate("(s) => { const b = document.querySelector(s).getBoundingClientRect(); return [Math.max(0, b.left), b.top, Math.min(b.width, innerWidth - Math.max(0, b.left)), b.height]; }", sel)
+        return _Im91.open(_io91.BytesIO(pg.screenshot(clip={"x": r[0], "y": r[1], "width": r[2], "height": r[3]}))).convert("RGB")
+    def _p99(a, b):
+        if a.size != b.size: return 999
+        pa, pb = a.load(), b.load(); ds = sorted(max(abs(x - y) for x, y in zip(pa[i, j], pb[i, j])) for i in range(0, a.size[0], 2) for j in range(0, a.size[1], 2))
+        return ds[int(len(ds) * 0.99)]
+    worst91 = []
+    for scheme, col in (("light", ""), ("dark", ""), ("dark", "blue"), ("light", "red")):
+        CLASSIC_WRITE[0] = False
+        cgl = browser.new_context(viewport={"width": 411, "height": 833}, locale="de-DE", color_scheme=scheme)
+        CLASSIC_WRITE[0] = True
+        cgl.add_init_script("window.ChiffreNative = { setBars() {} };")
+        pgl = cgl.new_page(); pgl.goto(BASE)
+        pgl.fill("#pw", PW); pgl.fill("#pw2", PW); pgl.click("#lockSubmit"); pgl.wait_for_selector("#appView:not([hidden])", state="attached", timeout=15000)
+        pgl.wait_for_timeout(600)
+        pgl.evaluate("(c) => { showPage('write'); try { setNewColor(c); } catch (e) {} }", col); pgl.wait_for_timeout(300)
+        for sel in ("#wHead", "#wBar"):
+            a = _clip91(pgl, sel); pgl.evaluate("glideGlassOn()"); pgl.wait_for_timeout(120); g = _clip91(pgl, sel); pgl.evaluate("glideGlassOff()"); pgl.wait_for_timeout(120)
+            worst91.append((scheme, col, sel, _p99(a, g)))
+        pgl.evaluate("showPage('notes')"); pgl.wait_for_timeout(300)
+        a = _clip91(pgl, "#filterBar"); pgl.evaluate("glideGlassOn()"); pgl.wait_for_timeout(120); g = _clip91(pgl, "#filterBar"); pgl.evaluate("glideGlassOff()")
+        worst91.append((scheme, col, "#filterBar", _p99(a, g)))
+        cgl.close()
+    check("Gleiten: die volle Farbe sieht aus wie das Glas (hell, dunkel, mit Notizfarbe; höchstens 3 von 255 Stufen)", all(w[3] <= 3 for w in worst91), worst91)
+    CLASSIC_WRITE[0] = False
+    cgm = browser.new_context(viewport={"width": 411, "height": 833}, locale="de-DE", reduced_motion="no-preference")
+    CLASSIC_WRITE[0] = True
+    cgm.add_init_script("window.ChiffreNative = { setBars() {} };")
+    pgm = cgm.new_page(); pgm.goto(BASE)
+    pgm.fill("#pw", PW); pgm.fill("#pw2", PW); pgm.click("#lockSubmit"); pgm.wait_for_selector("#appView:not([hidden])", state="attached", timeout=15000)
+    pgm.wait_for_timeout(600); pgm.evaluate("showPage('write')"); pgm.wait_for_timeout(500)
+    ST91 = "['wHead', 'wBar', 'filterBar'].map(id => { const e = document.getElementById(id); return [getComputedStyle(e).backdropFilter, e.style.getPropertyValue('--glide-bg') !== '']; }).concat([document.body.classList.contains('gliding')])"
+    pgm.evaluate("showPage('notes')"); pgm.wait_for_timeout(100)
+    during = pgm.evaluate(ST91)
+    pgm.wait_for_timeout(700)
+    after = pgm.evaluate(ST91)
+    check("Gleiten: während des Wechsels ohne Weichzeichner, danach sofort wieder Glas",
+          during[-1] is True and all(d[0] == "none" and d[1] for d in during[:3]) and after[-1] is False and all("blur" in a[0] and not a[1] for a in after[:3]), [during, after])
+    pgm.evaluate("showPage('write')"); pgm.wait_for_timeout(100); pgm.evaluate("lock()"); pgm.wait_for_timeout(200)
+    check("Gleiten: gesperrt mitten im Wechsel, sind die Leisten danach wieder Glas", pgm.evaluate("!document.body.classList.contains('gliding')"))
+    cgm.close()
+
+    # Ränder oben und unten folgen dem Wechsel zwischen Hell und Dunkel sofort (1.45.91)
+    _ma91b = open(os.path.join(OUT, "app/src/main/java/app/chiffre/MainActivity.java"), encoding="utf-8").read()
+    _sb91 = _ma91b[_ma91b.index("public void setBars(final int mode, final String hex) {"):_ma91b.index("public String systemColors() {")]
+    check("Ränder: beim Wechsel der Darstellung bekommt auch der Fensterhintergrund unter Status- und Navigationsleiste die neue Farbe (Android 15 und neuer)",
+          "getWindow().setBackgroundDrawable(new ColorDrawable(color));" in _sb91
+          and _sb91.index("getWindow().setBackgroundDrawable(new ColorDrawable(color));") < _sb91.index("getWindow().setStatusBarColor(color);")
+          and "color = getColor(R.color.window_bg);" in _sb91)
+    _at91 = (_js91 if "glideGlassOn" in _js91 else open(os.path.join(OUT, "app/src/main/assets/app.js"), encoding="utf-8").read())
+    _ap91 = _at91[_at91.index("function applyTheme() {"):_at91.index("function applyTheme() {") + 2500]
+    check("Ränder: jeder Wechsel der Darstellung meldet die Farbe an Android (Hell, Dunkel, System, echtes Schwarz)",
+          "n.setBars(own ? (isDark ? 2 : 1) : 0, col);" in _ap91)
+    cbr91 = browser.new_context(viewport={"width": 411, "height": 833}, locale="de-DE")
+    cbr91.add_init_script("window.__bars = []; window.ChiffreNative = { setBars(m, c) { window.__bars.push([m, c]); } };")
+    pbr91 = cbr91.new_page(); pbr91.goto(BASE)
+    pbr91.fill("#pw", PW); pbr91.fill("#pw2", PW); pbr91.click("#lockSubmit"); pbr91.wait_for_selector("#appView:not([hidden])", state="attached", timeout=15000)
+    pbr91.wait_for_timeout(400)
+    pbr91.evaluate("window.__bars = []; setTheme('light')"); b1 = pbr91.evaluate("window.__bars.slice(-1)[0]")
+    pbr91.evaluate("window.__bars = []; setTheme('dark')"); b2 = pbr91.evaluate("window.__bars.slice(-1)[0]")
+    bg2 = pbr91.evaluate("getComputedStyle(document.body).backgroundColor")
+    check("Ränder: Hell meldet die helle, Dunkel die dunkle Farbe, gleich beim Umschalten", b1 and b2 and b1[0] == 1 and b2[0] == 2 and b1[1] != b2[1], [b1, b2, bg2])
+    cbr91.close()
+
+    # Prüfbericht zu 1.45.91: Abbruch beim Sperren, Rückweg bei der ersten Wiederherstellung, Umschalter Einfach/Erweitert
+    crv91 = browser.new_context(viewport={"width": 400, "height": 850}, locale="de-DE")
+    crv91.add_init_script("window.ChiffreNative = { setBars() {} };")
+    pv91 = crv91.new_page(); pv91.goto(BASE)
+    pv91.fill("#pw", PW); pv91.fill("#pw2", PW); pv91.click("#lockSubmit"); pv91.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000)
+    bk91 = pv91.evaluate("""async () => {
+      const jpg = async (c) => { const cv = document.createElement('canvas'); cv.width = 40; cv.height = 30; const x = cv.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 40, 30); return new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/jpeg'))).arrayBuffer()); };
+      const put = async (id, c) => { const b = await jpg(c); await imgPut({ id, t: await sealImg(key, id, 't', b), f: await sealImg(key, id, 'f', b) }); };
+      await put('abbild01', '#c00'); await put('abbild02', '#0c0'); await put('abbild03', '#00c'); await put('abbild04', '#cc0');
+      notes = [{ id: 'abn1', text: 'Vier Bilder', created: Date.now(), expires: Date.now() + 864e5, img: ['abbild01', 'abbild02', 'abbild03', 'abbild04'] }]; await persist();
+      return JSON.stringify(await exportVault(true)); }""")
+    rr91 = pv91.evaluate("""async ([bk, pw]) => {
+      lock(); await new Promise(r => setTimeout(r, 300));
+      let calls = 0, locked = false; const orig = window.openImg;
+      window.openImg = async (...a) => { calls++; const r = await orig(...a); if (!locked) { locked = true; lock(); } return r; };
+      const v = JSON.parse(bk); const { k, notes: inc } = await openBackup(v, pw);
+      const g = lockGen; let res;
+      try { res = await openBackupImages(v.imgs, k, inc, g); } finally { window.openImg = orig; }
+      return [calls, res.ok.length, !!res.aborted, res.want]; }""", [bk91, PW])
+    check("Prüfbericht: wird beim Entschlüsseln der Sicherungsbilder gesperrt, hört Chiffre nach dem laufenden Bild auf und gibt keines zurück",
+          rr91[0] == 1 and rr91[1] == 0 and rr91[2] is True, rr91)
+    ri91 = pv91.evaluate("""async ([bk, pw]) => {
+      const v = JSON.parse(bk), { k, notes: inc } = await openBackup(v, pw), res = await openBackupImages(v.imgs, k, inc, lockGen);
+      return [res.ok.length, !!res.aborted, res.want]; }""", [bk91, PW])
+    check("Prüfbericht: ohne Sperren werden weiter alle Bilder entschlüsselt", ri91 == [4, False, 4], ri91)
+    _src91 = open(os.path.join(OUT, "app/src/main/assets/app.js"), encoding="utf-8").read()
+    check("Prüfbericht: Wiederherstellen und Hinzufügen geben den Sperrstand an das Entschlüsseln der Bilder weiter",
+          "await openBackupImages(v.imgs, impKey, fresh, gen)" in _src91 and "await openBackupImages(bImgs, k, incoming, gen)" in _src91)
+    # erste Wiederherstellung auf leerem Gerät, Schreiben scheitert: danach wie vorher, kein Tresor, auch nicht im Arbeitsspeicher
+    pv91.evaluate("localStorage.clear()"); pv91.reload(); pv91.wait_for_selector("#pw2", state="visible", timeout=15000)
+    rf91 = pv91.evaluate("""async ([bk, pw]) => {
+      const before = loadVault();
+      const S = Storage.prototype, si = S.setItem;
+      S.setItem = function (k, v) { if (k === STORE_KEY) throw new DOMException('voll', 'QuotaExceededError'); return si.call(this, k, v); };
+      document.getElementById('restoreBox').hidden = false;
+      document.getElementById('rPaste').value = bk; document.getElementById('rPw').value = pw;
+      try { await onRestore({ preventDefault() {} }); } finally { S.setItem = si; }
+      return [before === null, loadVault() === null, memVault === null, key === null, document.getElementById('rMsg').textContent, storageOk]; }""", [bk91, PW])
+    check("Prüfbericht: scheitert das Speichern bei der ersten Wiederherstellung, gibt es danach keinen Tresor, auch nicht im Arbeitsspeicher",
+          rf91[:4] == [True, True, True, True] and "Speichern fehlgeschlagen" in rf91[4] and rf91[5] is True, rf91)
+    pv91.wait_for_timeout(300)
+    check("Prüfbericht: der Sperrbildschirm bleibt beim Einrichten eines neuen Tresors", pv91.evaluate("!document.getElementById('pw2').closest('[hidden]') && document.getElementById('appView').hidden"))
+    crv91.close()
+    # Einfach/Erweitert: zwei Umschaltknöpfe
+    cms91, pms91 = feat_ctx()
+    pms91.evaluate("document.getElementById('menuSheet').hidden = false; refreshAdvNote();"); pms91.wait_for_timeout(200)
+    ms91 = pms91.evaluate("""(() => { const g = document.getElementById('modeSeg'), s = document.getElementById('modeSimple'), d = document.getElementById('modeAdv');
+      return [g.getAttribute('role'), s.getAttribute('role'), d.getAttribute('role'), s.getAttribute('aria-pressed'), d.getAttribute('aria-pressed'), s.hasAttribute('aria-checked'), s.tagName]; })()""")
+    check("Prüfbericht: Einfach/Erweitert sind zwei Umschaltknöpfe (Gruppe, aria-pressed), keine Optionsgruppe mehr",
+          ms91 == ["group", None, None, "false", "true", False, "BUTTON"], ms91)
+    pms91.focus("#modeSimple"); pms91.keyboard.press("Enter"); pms91.wait_for_timeout(200)
+    ms91b = pms91.evaluate("[advMode(), document.getElementById('modeSimple').getAttribute('aria-pressed'), document.getElementById('modeAdv').getAttribute('aria-pressed')]")
+    check("Prüfbericht: per Tastatur (Enter) umschaltbar, der Zustand wird mitgeteilt", ms91b == [False, "true", "false"], ms91b)
+    _h91 = open(os.path.join(OUT, "app/src/main/assets/index.html"), encoding="utf-8").read()
+    check("Prüfbericht: das Aussehen hängt am selben Zustand (Haken und Farbe bei aria-pressed)",
+          '.seg-b[aria-pressed="true"] { background' in _h91 and '.seg-b[aria-pressed="true"]::before {' in _h91 and 'seg-b[aria-checked' not in _h91)
+    cms91.close()
     browser.close()
 
 failed = [n for n, ok in results if not ok]

@@ -2,6 +2,9 @@
 *.jks
 *.keystore
 *.p12
+*.pem
+*.key
+*.env
 keystore.properties
 
 # Gradle und Android Studio

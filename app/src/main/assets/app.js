@@ -1612,8 +1612,8 @@ function advMode() { try { return localStorage.getItem("chiffre.mode") !== "simp
 function refreshAdvNote() {
   const a = advMode(), n = $("advNote"), t = $("advToggle"), s = $("modeSimple"), d = $("modeAdv");
   if (t) t.checked = a;
-  if (s) s.setAttribute("aria-checked", String(!a));
-  if (d) d.setAttribute("aria-checked", String(a));
+  if (s) s.setAttribute("aria-pressed", String(!a));   // Umschaltknöpfe (seit 1.45.91; vorher eine Optionsgruppe, die Pfeiltasten erwarten ließ)
+  if (d) d.setAttribute("aria-pressed", String(a));
   try { refreshNoLockUI(); refreshBackupInfo(); refreshAdvActive(); } catch (e) {}
   if (n) n.textContent = a ? tr("Erweitert ist an. Zurück zu Einfach geht hier jederzeit, ohne Rückfrage.") : tr("Zeigt zusätzliche Funktionen, etwa die Suche in einer Notiz, Verweise und das Sperren einzelner Notizen.");
 }
@@ -2249,8 +2249,10 @@ function slideGhost(li) {
   const out = backOut, from = li.style.transform, shadow = li.style.boxShadow || "0 0 0 1px color-mix(in srgb, var(--outline) 55%, transparent), 0 14px 40px rgba(0,0,0,0.38)";
   if (out && from) {   // nach dem Zurückwischen: aus der Wischlage zur Seite hinaus und dabei ausblenden
     const dir = out.edge ? -1 : 1;
-    g.go = () => { g.style.boxShadow = shadow; g.style.overflow = "hidden";
-      const a = g.animate([{ transform: from, borderRadius: li.style.borderRadius || "28px", opacity: 1, offset: 0 }, { opacity: 1, offset: 0.55 }, { transform: "translateX(" + Math.round(dir * W * 0.62) + "px) scale(0.8)", borderRadius: "32px", opacity: 0, offset: 1 }], { duration: 420, easing: "cubic-bezier(0.25, 0.1, 0.25, 1)", fill: "forwards" }); a.onfinish = () => g.remove();
+    // Nur Lage, Größe und Deckkraft gleiten, die Ecken bleiben, wie sie beim Loslassen waren (seit 1.45.91): so läuft das Wegwischen
+    // ganz auf der Grafikseite und stockt nicht mehr, wenn der Hauptthread kurz beschäftigt ist (etwa weil die WebView Speicher aufräumt).
+    g.go = () => { g.style.boxShadow = shadow; g.style.overflow = "hidden"; g.style.borderRadius = li.style.borderRadius || "28px";
+      const a = g.animate([{ transform: from, opacity: 1, offset: 0 }, { opacity: 1, offset: 0.55 }, { transform: "translateX(" + Math.round(dir * W * 0.62) + "px) scale(0.8)", opacity: 0, offset: 1 }], { duration: 420, easing: "cubic-bezier(0.25, 0.1, 0.25, 1)", fill: "forwards" }); a.onfinish = () => g.remove();
       // Die Karte derselben Notiz in der Liste erscheint erst, wenn das Abbild weggeglitten ist: sonst scheinen Rand und Knöpfe durch
       const id = li.dataset.id;
       requestAnimationFrame(() => { const card = id && [...document.querySelectorAll("ul li.note[data-id]")].find(c => c.dataset.id === id && !c.classList.contains("open") && !c.classList.contains("ghost")); if (card && card.animate) card.animate([{ opacity: 0 }, { opacity: 0, offset: 0.55 }, { opacity: 1 }], { duration: 440, easing: "ease-out" }); }); };
@@ -4049,7 +4051,7 @@ async function onImport(e) {
       const have = new Set(notes.map(n => n.id));
       fresh = incoming.filter(n => !have.has(n.id));
       if (notes.length + fresh.length > NOTES_MAX) throw new Error(tr("Zusammen mit deinen Notizen wären es mehr als {n}. Es wurde nichts hinzugefügt.", { n: NOTES_MAX.toLocaleString(locale()) }));
-      const bi = imgAvailable() ? await openBackupImages(v.imgs, impKey, fresh) : { want: 0, ok: [] };
+      const bi = imgAvailable() ? await openBackupImages(v.imgs, impKey, fresh, gen) : { want: 0, ok: [] };
       if (gen !== lockGen || !key) return;
       const stored = await storeBackupImages(bi.ok, gen);
       if (gen !== lockGen || !key) return;   // schon abgelegte Bilder ohne Notiz räumt die Aufräumung weg
@@ -4077,7 +4079,7 @@ async function onRestore(e) {
     if (gen !== lockGen) return;   // beim Entschlüsseln gesperrt: nichts verändert
     const { imgs: bImgs, ...vOnly } = v;
     // 1. Erst alles entschlüsseln und prüfen, solange noch nichts verändert ist.
-    const bi = imgAvailable() ? await openBackupImages(bImgs, k, incoming) : { want: 0, ok: [] };
+    const bi = imgAvailable() ? await openBackupImages(bImgs, k, incoming, gen) : { want: 0, ok: [] };
     if (gen !== lockGen) return;   // inzwischen gesperrt: nichts verändert
     // 2. Bilder der Sicherung unter neuen Kennungen neben den alten Bestand legen. Klappt das nicht ganz
     //    (z. B. zu wenig Speicher), wird alles Neue wieder entfernt und am bisherigen Tresor nichts verändert.
@@ -4108,9 +4110,11 @@ async function onRestore(e) {
     }
     // 4. Umschalten: ein einziger Schreibvorgang. Scheitert er, bleibt der alte Tresor samt Bildern.
     if (gen !== lockGen) { await dropStaged(); return; }   // letzte Prüfung vor dem Umschalten
-    const hadStore = storageOk, oldVault = loadVault();
+    const hadStore = storageOk, oldVault = loadVault(), oldMem = memVault;
     saveVault(toSave);
-    if (hadStore && !storageOk) { if (oldVault) saveVault(oldVault); storageOk = hadStore; await dropStaged(); throw new Error(tr("Speichern fehlgeschlagen.")); }
+    // Scheitert das Schreiben, gilt wieder genau der vorige Stand. saveVault merkt sich den Tresor zuerst im Arbeitsspeicher: ohne
+    // vorigen Tresor blieb dort bis 1.45.90 der nicht gespeicherte stehen, und der Sperrbildschirm tat so, als gäbe es ihn.
+    if (hadStore && !storageOk) { if (oldVault) saveVault(oldVault); memVault = oldMem; storageOk = hadStore; await dropStaged(); throw new Error(tr("Speichern fehlgeschlagen.")); }
     key = k; meta = metaOf(v); notes = newNotes;
     // 5. Erst jetzt die alten Bilder entfernen (übrig gebliebene räumt sonst die Aufräumung weg)
     if (imgAvailable()) { try { const keep = new Set(staged); for (const id of await imgIds()) if (!keep.has(id)) await imgDel(id); } catch (e) {} }
@@ -4245,6 +4249,7 @@ function lock() {
   undoFn = null; $("toast").hidden = true;
   $("activeList").replaceChildren(); $("expiredList").replaceChildren(); $("soonList").replaceChildren(); $("remindList").replaceChildren(); $("soonSec").hidden = true; $("remindSec").hidden = true;
   forgetCards();   // keine Karte überlebt das Sperren
+  glideGlassOff();   // gesperrt mitten im Seitenwechsel: die Leisten sind danach wieder Glas
   showLock();
 }
 function showLock() {
@@ -4310,27 +4315,50 @@ function enterApp() {
   refreshBio(); refreshKdfLine(); refreshNoLockUI();
   if (focusAll) { focusAll = false; render(); }   // beim Öffnen wieder mit dem Fokus beginnen
   // Chiffre öffnet immer so, wie eingestellt. Wird bald etwas automatisch gelöscht, kommt beim Schreiben ein Hinweis mit "Ansehen".
-  const openReq = takeOpen();   // vom Morgen-Überblick geöffnet: gleich die Notizen zeigen
-  showPage(openReq === "notes" ? "notes" : startMode());
-  if (openReq !== "notes") writeReady();
+  const openReq = takeOpen(), fromNote = openReq === "notes" || openReq === "warn";   // aus einer Meldung geöffnet: gleich die Notizen zeigen
+  showPage(fromNote ? "notes" : startMode());
+  if (!fromNote) writeReady();
   const sharedText = applyShared(), sharedMedia = applySharedMedia();
   restoreDraft();   // ein angefangener Entwurf steht wieder im Editor
   const shared = sharedText || sharedMedia;   // Geteiltes hat Vorrang vor dem Hinweis unten
-  restoreEditDrafts(!shared);   // eine Notiz mit ungespeicherten Änderungen geht wieder im Editor auf (nicht, wenn gerade etwas geteilt wurde)
+  // Aus der Vorwarnung vor dem Löschen geöffnet: die betroffene Notiz zeigen (hat Vorrang vor einem Entwurf beim Bearbeiten)
+  if (openReq === "warn" && !shared) openFirstWarned();
+  restoreEditDrafts(!shared && openReq !== "warn");   // eine Notiz mit ungespeicherten Änderungen geht wieder im Editor auf (nicht, wenn gerade etwas geteilt wurde oder die Vorwarnung geöffnet hat)
   if (!shared && curPage === "write") {
-    const now = Date.now(), gone = notes.filter(n => n.auto && !isNever(n) && n.expires > now && n.expires - now <= warnMs() && !seriesActive(n)).sort((a, b) => a.expires - b.expires);
+    const gone = warnedNotes(Date.now());
     if (gone.length) {
       // erst wenn die Tastatur steht: sonst springt der Hinweis mit ihr nach oben
       const gen = lockGen;
       setTimeout(() => {
         if (!key || gen !== lockGen || curPage !== "write") return;
-        const x = span(gone[0].expires - Date.now());
-        toastAction(gone.length === 1 ? tr("Eine Notiz wird in {x} gelöscht", { x }) : tr("{n} Notizen werden bald gelöscht, die erste in {x}", { n: gone.length, x }), "Ansehen", () => showPage("notes"), 10000);
+        const x = span(gone[0].expires - Date.now()), first = gone[0].id;
+        toastAction(gone.length === 1 ? tr("Eine Notiz wird in {x} gelöscht", { x }) : tr("{n} Notizen werden bald gelöscht, die erste in {x}", { n: gone.length, x }), "Ansehen", () => openWarned(first), 10000);
       }, 900);
     }
   }
   clearInterval(tickTimer);
   tickTimer = setInterval(tickRender, 30000);
+}
+/* "Ansehen" beim Hinweis auf baldiges Löschen (seit 1.45.91): erst zu den Notizen, dann öffnet sich die Notiz, die als Erste
+   gelöscht wird, zum Lesen. Vorher führte der Knopf nur zur Liste, und im Fokus (höchstens 4 Notizen, erledigte nie) stand sie
+   oft gar nicht. Eine Lese-und-weg-Notiz fragt wie beim Antippen erst nach. Ist sie inzwischen weg oder ist gerade ein
+   Editor offen, bleibt es bei der Liste. */
+function warnedNotes(now) {   // Notizen, die bald automatisch gelöscht werden (im Zeitraum der Vorwarnung), die erste zuerst
+  return notes.filter(n => n.auto && !isNever(n) && n.expires > now && n.expires - now <= warnMs() && !seriesActive(n)).sort((a, b) => a.expires - b.expires);
+}
+function openFirstWarned() { const w = warnedNotes(Date.now()); if (w.length) openWarned(w[0].id); }   // auch aus der Android-Meldung (seit 1.45.91)
+function openWarned(id) {
+  afterKeyboard(() => {
+    if (!key) return;
+    showPage("notes");
+    const ga = glideAnims ? glideAnims.slice() : [];   // gleitet die Liste gerade herein (auch vom Entsperren her), erst danach
+    const go = () => {
+      const n = notes.find(x => x.id === id);
+      if (!key || curPage !== "notes" || !n || openId) return;
+      burnGate(n, () => { armedId = null; readTrail = []; readId = n.id; openId = null; render(); });
+    };
+    if (ga.length) Promise.all(ga.map(a => a.finished)).then(go, go); else go();   // die Notiz gleitet herein, wenn die Liste steht
+  });
 }
 // Aus einer anderen App geteilt (Artikel, Link, Text): nach dem Entsperren steht er im Schreiben-Bildschirm, gespeichert wird erst mit "Speichern"
 function applyShared() {
@@ -4396,7 +4424,13 @@ function applySharedMedia() {
 }
 window.chiffreShared = () => { if (key) { applyShared(); applySharedMedia(); } };
 function takeOpen() { try { const n = window.ChiffreNative; return n && typeof n.takeOpen === "function" ? String(n.takeOpen() || "") : ""; } catch (e) { return ""; } }
-window.chiffreOpen = () => { if (key && takeOpen() === "notes" && !openId && !readId) showPage("notes"); };   // App war offen (eine offene Notiz bleibt offen); sonst holt enterApp es ab   // sonst holt enterApp ihn nach dem Entsperren ab
+window.chiffreOpen = () => {   // App war offen (eine offene Notiz bleibt offen); sonst holt enterApp es nach dem Entsperren ab
+  if (!key) return;
+  const t = takeOpen();
+  if ((t !== "notes" && t !== "warn") || openId || readId) return;
+  showPage("notes");
+  if (t === "warn") openFirstWarned();
+};
 // Öffnet Chiffre auf "Schreiben", steht der Cursor im Textfeld und die Tastatur ist offen: gleich losschreiben
 function writeReady() {
   setTimeout(() => {
@@ -4890,8 +4924,43 @@ function refitPinnedNote() {   // geht die Tastatur beim Gleiten zu, wird das Fe
   Object.assign(li.style, { top: Math.round(-pr.top) + "px", height: Math.max(window.innerHeight, kbFullH) + "px" });
   if (glidePin.hold) releasePin();
 }
+/* Die volle Farbe, die eine Glasleiste über einfarbigem Grund zeigt (seit 1.45.91): ihre Farbe (zu 72 % deckend) über dem
+   Grund, den der Weichzeichner sättigt (saturate(1.3), Farbmatrix wie bei den CSS-Filtern in sRGB). Weichzeichnen ändert an
+   einfarbigem Grund nichts. In Chromium nachgemessen: höchstens 1 Stufe Abweichung. Null, wenn sich nichts sicher sagen lässt. */
+function parseCss(c) {
+  let m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(c || "");
+  if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+  m = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.]+))?\)$/.exec(c || "");
+  if (m) return [255 * m[1], 255 * m[2], 255 * m[3], m[4] === undefined ? 1 : +m[4]];
+  return null;
+}
+function glassSolid(el) {
+  try {
+    const cs = getComputedStyle(el), fx = cs.backdropFilter || cs.webkitBackdropFilter || "";
+    if (!fx || fx === "none" || /url\(|drop-shadow|hue|invert|sepia|contrast|bright|opacity|grayscale/.test(fx)) return null;
+    const bar = parseCss(cs.backgroundColor); if (!bar) return null;
+    let p = el.parentElement, bg = null;
+    while (p) { const c = parseCss(getComputedStyle(p).backgroundColor); if (c && c[3] > 0) { bg = c; break; } p = p.parentElement; }
+    if (!bg || bg[3] < 1) return null;
+    const sm = /saturate\(([\d.]+)\)/.exec(fx), s = sm ? +sm[1] : 1;
+    const [r, g, b] = bg, k = [[0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s], [0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s], [0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s]];
+    const out = k.map((row, i) => { const v = Math.max(0, Math.min(255, row[0] * r + row[1] * g + row[2] * b)); return Math.round(bar[3] * bar[i] + (1 - bar[3]) * v); });
+    return "rgb(" + out.join(", ") + ")";
+  } catch (e) { return null; }
+}
+const GLIDE_GLASS = ["wHead", "wBar", "filterBar"];
+function glideGlassOn() {   // erst messen (noch Glas), dann umschalten
+  const cols = GLIDE_GLASS.map(id => { const el = $(id); return [el, el && el.getClientRects().length ? glassSolid(el) : null]; });
+  cols.forEach(([el, c]) => { if (el && c) el.style.setProperty("--glide-bg", c); });
+  document.body.classList.add("gliding");
+}
+function glideGlassOff() {
+  document.body.classList.remove("gliding");
+  GLIDE_GLASS.forEach(id => { const el = $(id); if (el) el.style.removeProperty("--glide-bg"); });
+}
 function settlePages() {
   releasePin();
+  glideGlassOff();
   if (glideAnims) { glideAnims.forEach(a => { try { a.cancel(); } catch (e) {} }); glideAnims = null; }
   const toNotes = curPage === "notes";
   $("pageWrite").hidden = toNotes; $("pageNotes").hidden = !toNotes;
@@ -4942,6 +5011,7 @@ function showPageNow(name) {
   // Die gehende Schreiben-Seite behält ihre Größe, auch wenn die Tastatur währenddessen zugeht (sonst springt ihr Inhalt mitten im Gleiten)
   if (outEl === $("pageWrite")) { const r = outEl.getBoundingClientRect(); outEl.style.height = Math.round(r.height) + "px"; outEl.style.bottom = "auto"; }
   glided = true;
+  glideGlassOn();   // Glasleisten während des Gleitens ohne Weichzeichner, in der Farbe, die sie gerade zeigen (siehe index.html)
   pinOpenNote();
   const dist = n => glidePin ? n * window.innerWidth + "px" : n * 100 + "%";   // mit offener Notiz (volle Bildschirmbreite) gleitet alles eine Bildschirmbreite weit, sonst blitzt ihr Rand auf
   const aIn = inEl.animate([{ transform: "translateX(" + dist(dir) + ")" }, { transform: "none" }], opt);
@@ -5032,7 +5102,7 @@ const DIAG = [];
 function diag(kind, info) { DIAG.push(Math.round(performance.now()) + " " + kind + (info ? " " + info : "")); if (DIAG.length > 600) DIAG.shift(); }
 function diagText() {
   const vv = window.visualViewport;
-  return ["Chiffre " + ABOUT.version, navigator.userAgent, "Fenster " + innerWidth + "x" + innerHeight + " dpr " + devicePixelRatio + (vv ? " visual " + Math.round(vv.height) : ""), "Bewegung reduziert: " + reducedMotion(), "Notizen: " + notes.length, "KDF: " + (() => { const v = loadVault(); return v ? (v.v === 2 ? "argon2id " + v.m + "/" + v.t + "/" + v.p : "pbkdf2 " + v.iter) : "-"; })() + " wasm " + argonState + (kdfMs ? " letzte Ableitung " + kdfMs + " ms" + (kdfVia ? " (" + kdfVia + ")" : "") : ""), "---"].concat(DIAG).join("\n");
+  return ["Chiffre " + ABOUT.version, navigator.userAgent, "Fenster " + innerWidth + "x" + innerHeight + " dpr " + devicePixelRatio + (vv ? " visual " + Math.round(vv.height) : ""), "Bewegung reduziert: " + reducedMotion(), "Lange Bilder messbar: " + (typeof PerformanceObserver !== "undefined" && (PerformanceObserver.supportedEntryTypes || []).includes("long-animation-frame")), "Notizen: " + notes.length, "KDF: " + (() => { const v = loadVault(); return v ? (v.v === 2 ? "argon2id " + v.m + "/" + v.t + "/" + v.p : "pbkdf2 " + v.iter) : "-"; })() + " wasm " + argonState + (kdfMs ? " letzte Ableitung " + kdfMs + " ms" + (kdfVia ? " (" + kdfVia + ")" : "") : ""), "---"].concat(DIAG).join("\n");
 }
 function initDiag() {
   const nm = n => !n ? "?" : n.nodeType !== 1 ? "text" : n.tagName.toLowerCase() + (typeof n.className === "string" && n.className ? "." + n.className.split(" ").slice(0, 2).join(".") : "");
@@ -5044,6 +5114,23 @@ function initDiag() {
   window.addEventListener("scroll", (() => { let t = 0; return () => { const n = performance.now(); if (n - t > 60) { t = n; diag("scroll", String(Math.round(scrollY))); } }; })(), { passive: true });
   try { new PerformanceObserver(l => l.getEntries().forEach(e => diag("layout-shift", e.value.toFixed(4) + " " + (e.sources || []).map(x => nm(x.node) + " " + Math.round(x.previousRect.y) + ">" + Math.round(x.currentRect.y) + " h" + Math.round(x.previousRect.height) + ">" + Math.round(x.currentRect.height)).join(" | ")))).observe({ type: "layout-shift", buffered: true }); } catch (e) {}
   try { new PerformanceObserver(l => l.getEntries().forEach(e => diag("longtask", Math.round(e.duration) + "ms ab " + Math.round(e.startTime)))).observe({ entryTypes: ["longtask"] }); } catch (e) {}
+  // Lange Bilder (seit 1.45.91): wo die Zeit in einem Bild über 50 ms hängt. "aufgaben": Ereignisse und Skripte vor dem
+  // Zeichnen, davon "erzwungen": Layout, das ein Skript durch Messen erzwang. "vorbereitung": requestAnimationFrame und Co.
+  // "stil+layout+zeichnen": die Arbeit am Bild auf dem Hauptthread. Gibt es zu einer Bildlücke kein langes Bild, lag die
+  // Zeit außerhalb des Hauptthreads (Rastern, Grafikchip). Nur Zeiten und Funktionsnamen aus app.js, keine Inhalte, keine Adressen.
+  try {
+    new PerformanceObserver(l => l.getEntries().forEach(e => {
+      const end = e.startTime + e.duration, rs = e.renderStart || 0, sl = e.styleAndLayoutStart || 0, sc = e.scripts || [];
+      const skript = sc.reduce((s, x) => s + (x.duration || 0), 0), erzw = sc.reduce((s, x) => s + (x.forcedStyleAndLayoutDuration || 0), 0);
+      const top = sc.slice().sort((a, b) => (b.duration || 0) - (a.duration || 0))[0];
+      const fn = top ? String(top.sourceFunctionName || top.invokerType || "").replace(/[^A-Za-z0-9_$.-]/g, "").slice(0, 40) : "";
+      diag("langes-bild", Math.round(e.duration) + "ms ab " + Math.round(e.startTime)
+        + " aufgaben " + Math.round((rs || end) - e.startTime) + " (skript " + Math.round(skript) + ", erzwungen " + Math.round(erzw) + ")"
+        + " vorbereitung " + (rs ? Math.round((sl || end) - rs) : 0)
+        + " stil+layout+zeichnen " + (sl ? Math.round(end - sl) : 0)
+        + (fn ? " oben " + fn + " " + Math.round(top.duration || 0) + "ms" : ""));
+    })).observe({ type: "long-animation-frame" });
+  } catch (e) {}
   const oa = Element.prototype.animate;
   Element.prototype.animate = function (k, o) {
     const a = oa.call(this, k, o);
@@ -5058,6 +5145,20 @@ function initDiag() {
     const f = () => { const t = performance.now(); if (t - last > 40) diag("bildluecke", Math.round(t - last) + "ms"); last = t; if (t < end) requestAnimationFrame(f); else watching = 0; };
     requestAnimationFrame(f);
   };
+  // Ruhe vor einer Berührung (seit 1.45.91): hakt es nur nach einer Pause, bremst vermutlich das Handy in Ruhe herunter.
+  // Jede Berührung beobachtet die folgenden Bilder, so fallen auch Lücken während des Wischens auf.
+  let lastIn = performance.now();
+  const onIn = () => { const n = performance.now(); if (n - lastIn > 3000) diag("ruhe", ((n - lastIn) / 1000).toFixed(1) + "s"); lastIn = n; watch(1500); };
+  document.addEventListener("pointerdown", onIn, { capture: true, passive: true });
+  document.addEventListener("keydown", onIn, true);
+  // Bilder, die gerade entschlüsselt werden (seit 1.45.91): nur echte Arbeit, nicht der schnelle Weg über den Zwischenspeicher. Ohne Kennung.
+  { const o = window.getImgUrl;
+    if (typeof o === "function") window.getImgUrl = function (id, kind) {
+      if (imgUrlCache.has(id + ":" + kind)) return o.apply(this, arguments);
+      const t0 = performance.now(), p = o.apply(this, arguments);
+      Promise.resolve(p).then(() => diag("bild", String(kind).slice(0, 4) + " " + Math.round(performance.now() - t0) + "ms"), () => {});
+      return p;
+    }; }
   const wrap = (name, tag) => { const o = window[name]; if (typeof o !== "function") return; window[name] = function () { diag(tag, [].map.call(arguments, a => typeof a === "string" && a.length < 12 ? a : "").join(" ")); watch(1500); const t0 = performance.now(); const r = o.apply(this, arguments); diag(tag + "-fertig", Math.round(performance.now() - t0) + "ms"); return r; }; };
   wrap("render", "render"); wrap("showPage", "showPage"); wrap("focusEditor", "focusEditor");
   // Untere Leiste nach einem Seitenwechsel Bild für Bild: Lage und Deckkraft, nur Änderungen
@@ -6077,14 +6178,23 @@ function damagedText(ids, lead) {   // lead: "file" (gerade gespeicherte Datei),
 }
 /* Bilder einer Sicherung: erst alle entschlüsseln und prüfen (nichts wird verändert), dann ablegen.
    Ergebnis: wie viele Bilder die Notizen erwarten und welche davon lesbar waren. */
-async function openBackupImages(imgs, k, list) {
+// gen (seit 1.45.91): wird inzwischen gesperrt, hört das Entschlüsseln nach dem laufenden Bild auf und gibt nichts zurück.
+// Die Aufrufer prüfen danach selbst und verwerfen alles; so bleiben aber keine weiteren Bilder entschlüsselt im Speicher.
+async function openBackupImages(imgs, k, list, gen) {
   const out = []; let want = 0;
+  const gone = () => gen !== undefined && gen !== lockGen;
   for (const note of list) for (const id of (note.img || [])) {
+    if (gone()) { out.length = 0; return { want, ok: out, aborted: true }; }
     want++;
     const r = imgs && typeof imgs === "object" ? imgs[id] : null;
     if (!r || typeof r !== "object" || !r.t || !r.f || typeof r.t !== "object" || typeof r.f !== "object" || !imgFmtOk(r.t) || !imgFmtOk(r.f)) continue;   // unbekanntes Format: beschädigt
-    try { out.push({ id, tb: await openImg(k, id, "t", imgFromJson(r.t)), fb: await openImg(k, id, "f", imgFromJson(r.f)) }); } catch (e) {}
+    try {
+      const tb = await openImg(k, id, "t", imgFromJson(r.t));
+      if (gone()) { out.length = 0; return { want, ok: out, aborted: true }; }
+      out.push({ id, tb, fb: await openImg(k, id, "f", imgFromJson(r.f)) });
+    } catch (e) {}
   }
+  if (gone()) { out.length = 0; return { want, ok: out, aborted: true }; }
   return { want, ok: out };
 }
 async function storeBackupImages(ok, gen) {
@@ -6337,7 +6447,7 @@ function refreshNewDraw() {
   $("drawNew").textContent = tr(newDraw ? "Zeichnung bearbeiten" : "Zeichnen");
   $("addBtn").disabled = !($("composer").value.trim() || $("titleNew").value.trim() || newDraw || newImgs.length);
 }
-const ABOUT = { version: "1.45.90", name: "Andree Wijchers", mail: "chiffre@tuta.com", web: "chiffre.me", repo: "github.com/phone-company/chiffre" };
+const ABOUT = { version: "1.45.91", name: "Andree Wijchers", mail: "chiffre@tuta.com", web: "chiffre.me", repo: "github.com/phone-company/chiffre" };
 function copyPlain(text) {
   const n = window.ChiffreNative;
   if (n && typeof n.copyText === "function") {
@@ -6390,6 +6500,7 @@ function refreshSetSums() {
   set("sumSec", noLock() ? tr("Ohne Passwort") : ($("grpUnlockSum") && $("grpUnlockSum").textContent) || tr("Sperre, Fingerabdruck, Passwort"));   // Zustand wie bei den anderen Bereichen
 }
 let menuAnim = null;
+let keyLevelsLater = false;
 function openMenu() {
   try { refreshAdvActive(); } catch (e) {}
   setTimeout(checkBack, 0);
@@ -6397,16 +6508,25 @@ function openMenu() {
   { const at = $("advToggle"); if (at) at.checked = advMode(); refreshAdvNote(); }
   if (menuAnim) { menuAnim.cancel(); menuAnim = null; }
   sh.hidden = false;
-  try { refreshKeyLevels(); } catch (e) {}
+  // Der Schlüsselspeicher (Sicherheitsstufe von Fingerabdruck und "Ohne Passwort") ist die langsamste Abfrage. Bis 1.45.90 lief sie hier
+  // zweimal, bevor das Menü hereingleiten konnte. Jetzt einmal (in refreshBio), und ist der Bereich Sicherheit zugeklappt (die Zeile
+  // also nicht zu sehen), erst nach dem Hereingleiten oder sobald er aufgeklappt wird (seit 1.45.91).
+  const sp = $("secPanel"), later = !reducedMotion() && !!sh.animate && !!sp && !sp.open;
+  keyLevelsLater = later;
   refreshSetSums();
   sh.scrollTop = 0;
-  refreshBio();
+  try { refreshBio(); } finally { keyLevelsLater = false; }
   refreshRemindStatus();
   $("menuClose").focus({ preventScroll: true });
   // Das Menü gleitet von rechts herein (bei "Animationen entfernen" sofort)
   if (!reducedMotion() && sh.animate) {
     const a = sh.animate([{ transform: "translateX(100%)" }, { transform: "none" }], { duration: 380, easing: EASE_IN });
     menuAnim = a; a.onfinish = a.oncancel = () => { if (menuAnim === a) menuAnim = null; };
+    if (later) {
+      let done = false;
+      const run = () => { if (done) return; done = true; sp.removeEventListener("toggle", run); if (!sh.hidden) { try { refreshKeyLevels(); } catch (e) {} } };
+      a.finished.then(run, run); sp.addEventListener("toggle", run);
+    }
   }
 }
 function closeMenu() {
@@ -6735,7 +6855,7 @@ function refreshKeyLevels() {
   showKeyLevel($("nlLevel"), noLock() ? lv.nolock : "");
 }
 function refreshBio() {
-  if (!$("menuSheet").hidden) { try { refreshKeyLevels(); } catch (e) {} }   // fragt den Keystore: nur bei offenen Einstellungen, nicht beim Start
+  if (!$("menuSheet").hidden && !keyLevelsLater) { try { refreshKeyLevels(); } catch (e) {} }   // fragt den Keystore: nur bei offenen Einstellungen, nicht beim Start (beim Öffnen des Menüs siehe openMenu)
   const n = bioNative();
   if (!n) return;
   let status = 0, on = false;

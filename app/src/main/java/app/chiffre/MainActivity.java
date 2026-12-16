@@ -205,14 +205,15 @@ public class MainActivity extends Activity {
         takeOpenIntent(getIntent());
     }
 
-    /** Welche Seite die App nach dem Entsperren zeigen soll, wenn eine Meldung das vorgibt (nur "notes"). */
+    /** Was die App nach dem Entsperren zeigen soll, wenn eine Meldung das vorgibt: "notes" oder "warn" (die bald gelöschte Notiz). */
     private volatile String pendingOpen = null;
 
     private boolean takeOpenIntent(Intent intent) {
-        if (intent == null || !"notes".equals(intent.getStringExtra(Reminders.EXTRA_OPEN))) return false;
+        String what = intent == null ? null : intent.getStringExtra(Reminders.EXTRA_OPEN);
+        if (!"notes".equals(what) && !"warn".equals(what)) return false;
         // aus den zuletzt benutzten Apps neu gestartet: Android liefert den alten Intent noch einmal, das ist kein neues Antippen
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
-        pendingOpen = "notes";
+        pendingOpen = what;
         intent.removeExtra(Reminders.EXTRA_OPEN);   // nicht noch einmal, wenn Android die Activity neu aufbaut
         return true;
     }
@@ -1318,6 +1319,10 @@ public class MainActivity extends Activity {
                     }
                     light = mode == 1;
                 }
+                // Ab Android 15 zeichnet die App bis unter Status- und Navigationsleiste, deren eigene Farbe gilt dann nicht mehr.
+                // Unter den Leisten ist der Fensterhintergrund zu sehen: der wechselt jetzt sofort mit (seit 1.45.91; vorher
+                // blieb er bis zum nächsten Start in der Farbe, die beim Start galt, etwa hell oben und unten bei dunkler Seite).
+                getWindow().setBackgroundDrawable(new ColorDrawable(color));
                 getWindow().setStatusBarColor(color);
                 getWindow().setNavigationBarColor(color);
                 View decor = getWindow().getDecorView();

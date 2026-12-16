@@ -483,8 +483,8 @@ h1, h2, h3, summary { text-wrap: balance; }
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 8px; }   /* Umschalter Einfach | Erweitert, im Stil der übrigen Auswahlknöpfe */
 .seg-b { font: 500 calc(14px*var(--fs))/1 var(--font-body); min-height: 40px; border-radius: 12px; border: 1px solid var(--outline); background: transparent; color: var(--on-surface-variant); cursor: pointer; }
 .seg-b:active { box-shadow: inset 0 0 0 999px var(--state); }
-.seg-b[aria-checked="true"] { background: var(--secondary-container); border-color: transparent; color: var(--on-secondary-container); }
-.seg-b[aria-checked="true"]::before { content: "\2713"; margin-right: 8px; font-weight: 700; }
+.seg-b[aria-pressed="true"] { background: var(--secondary-container); border-color: transparent; color: var(--on-secondary-container); }
+.seg-b[aria-pressed="true"]::before { content: "\2713"; margin-right: 8px; font-weight: 700; }
 .adv-ask { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
 .adv-ask h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 2px; font-size: calc(18px*var(--fs)); font-weight: 500; }
 .adv-ask p { margin: 0; text-wrap: pretty; }
@@ -1020,6 +1020,14 @@ html.oled { --bar-glass: 88%; }
   html.oled .tabs { background: color-mix(in srgb, #000000 var(--bar-glass), transparent); }
   .filterbar { background: color-mix(in srgb, var(--surface) var(--bar-glass), transparent); -webkit-backdrop-filter: var(--bar-fx); backdrop-filter: var(--bar-fx); }
 }
+/* Während die Seiten gleiten (seit 1.45.91): die Glasleisten, die sich mitbewegen (Editor oben und unten, Suchleiste der
+   Notizen), ohne Weichzeichner in voller Farbe. Eine bewegte Glasleiste muss die Grafik in jedem Bild neu weichzeichnen;
+   beim ersten Wechsel nach dem Start hakte das. Die volle Farbe (--glide-bg, siehe glassSolid in app.js) ist genau die, die
+   das Glas über einfarbigem Grund zeigt. Beim Wechsel steht die Seite oben, unter den Leisten liegt dann nichts: es sieht
+   gleich aus. Danach sind sie sofort wieder Glas. */
+body.gliding .w-head, body.gliding .w-bar, body.gliding .filterbar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.gliding .w-head, body.gliding .w-bar { background: var(--glide-bg, var(--wbg, var(--sc))); }
+body.gliding .filterbar { background: var(--glide-bg, var(--surface)); }
 /* „Animationen entfernen“ in Android: Was sich sonst noch bewegt (drehende Pfeile, der Schalter-Knopf, das Häkchen, der
    Ring auf dem Sperrbildschirm), springt sofort an seinen Platz. Reine Farb- und Deckkraftwechsel bleiben weich, sie
    sind keine Bewegung. Bewusst einzeln statt mit einer Regel für alle Elemente: Eine solche Regel macht entweder aus
@@ -1250,9 +1258,9 @@ html.oled { --bar-glass: 88%; }
     </header>
         <div class="setcard modecard">
           <p class="sublabel mode-label">Funktionsumfang</p>
-          <div class="seg" id="modeSeg" role="radiogroup" aria-label="Funktionsumfang">
-            <button class="seg-b" type="button" role="radio" id="modeSimple" aria-checked="true">Einfach</button>
-            <button class="seg-b" type="button" role="radio" id="modeAdv" aria-checked="false">Erweitert</button>
+          <div class="seg" id="modeSeg" role="group" aria-label="Funktionsumfang">
+            <button class="seg-b" type="button" id="modeSimple" aria-pressed="true">Einfach</button>
+            <button class="seg-b" type="button" id="modeAdv" aria-pressed="false">Erweitert</button>
           </div>
           <input type="checkbox" id="advToggle" hidden aria-hidden="true" tabindex="-1">
           <p class="sublabel" id="advNote">Zeigt zusätzliche Funktionen, etwa die Suche in einer Notiz, Verweise und das Sperren einzelner Notizen.</p>

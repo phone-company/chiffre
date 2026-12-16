@@ -33,7 +33,8 @@ Only the latest version in [Releases](https://github.com/phone-company/chiffre/r
 - The security of the fingerprint depends on the hardware and the Android version of your device. On devices without secure hardware the Keystore protects less. The password itself remains the real key and always works.
 - The code after the fingerprint and the panic code have 4 to 8 digits. They do not stop someone who works on a copy of the data, because 4 to 8 digits are guessed quickly offline.
 - Metadata: the expiry and reminder times of notes (only times, never text) are stored unencrypted in the app's private storage for the reminders. The approximate size of the vault is visible as well.
-- After you enter it, the key stays in memory until the app locks.
+- After you enter it, the key stays in memory until the app locks. While the app is unlocked, the decrypted notes are in memory as well. On locking, Chiffre removes them from the page, but JavaScript cannot reliably wipe memory, so copies can remain until that memory is reused.
+- Chiffre asks the keyboard not to learn from what you type (incognito), so words from notes do not end up as suggestions in other apps. Gboard and most keyboards follow this, but it cannot be enforced, and it does not help against a malicious keyboard.
 - In the optional mode "without password" (Android app only) Chiffre opens without asking. The notes stay encrypted and are protected against copied files, but anyone holding your unlocked phone can read them.
 
 ### Changing the password
@@ -71,7 +72,8 @@ Gepflegt wird nur die jeweils neueste Version, die unter [Releases](https://gith
 - Die Sicherheit des Fingerabdrucks hängt an der Hardware und dem Android deines Geräts. Auf Geräten ohne Sicherheits-Hardware schützt der Keystore schwächer. Das Passwort selbst bleibt der eigentliche Schlüssel und funktioniert immer.
 - Der Code nach dem Fingerabdruck und der Zerstörungscode haben 4 bis 8 Ziffern. Sie halten niemanden auf, der an einer Kopie der Daten arbeitet, denn 4 bis 8 Ziffern sind offline schnell erraten.
 - Metadaten: Die Ablaufzeitpunkte und Erinnerungszeiten der Notizen (nur Uhrzeiten, nie Text) liegen für die Erinnerungen unverschlüsselt im privaten App-Speicher. Auch die ungefähre Größe des Tresors ist sichtbar.
-- Nach der Eingabe liegt der Schlüssel im Arbeitsspeicher, bis die App sich sperrt.
+- Nach der Eingabe liegt der Schlüssel im Arbeitsspeicher, bis die App sich sperrt. Solange die App entsperrt ist, liegen dort auch die entschlüsselten Notizen. Beim Sperren entfernt Chiffre sie von der Seite, JavaScript kann Speicher aber nicht zuverlässig löschen: Kopien können bleiben, bis dieser Speicher wieder benutzt wird.
+- Chiffre bittet die Tastatur, nichts aus deinen Eingaben zu lernen (Inkognito), damit Wörter aus Notizen nicht als Vorschläge in anderen Apps auftauchen. Gboard und die meisten Tastaturen halten sich daran, erzwingen lässt es sich nicht, und gegen eine bösartige Tastatur hilft es nicht.
 - In der wählbaren Einstellung „Ohne Passwort“ (nur Android-App) öffnet sich Chiffre ohne Abfrage. Die Notizen bleiben verschlüsselt und gegen kopierte Dateien geschützt, aber wer dein entsperrtes Handy in der Hand hat, kann sie lesen.
 
 ### Passwort ändern

@@ -211,10 +211,19 @@ final class Reminders {
      * dann ging es auf den Schreiben-Bildschirm. Eine eigene Aktion wird immer zugestellt.
      */
     static Intent openNotesIntent(Context c) {
+        return openNotesIntent(c, "notes");
+    }
+
+    /**
+     * what: "notes" oder "warn" (seit 1.45.91). Bei "warn" (Vorwarnung vor dem automatischen Löschen) öffnet die Web-App
+     * nach dem Entsperren die Notiz, die als Erste gelöscht wird; welche das ist, weiß nur sie. Die Meldung trägt nie eine
+     * Kennung oder Inhalt.
+     */
+    static Intent openNotesIntent(Context c, String what) {
         Intent i = new Intent(c, MainActivity.class);
         i.setAction(ACTION_OPEN_NOTES);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        i.putExtra(EXTRA_OPEN, "notes");
+        i.putExtra(EXTRA_OPEN, "warn".equals(what) ? "warn" : "notes");
         return i;
     }
 
@@ -641,8 +650,11 @@ final class Reminders {
         ensureChannels(c);
         boolean alarm = remind && alarmMode(c);
 
-        Intent open = openNotesIntent(c);   // Antippen zeigt die Notizen (fällige oben), nicht den Schreiben-Bildschirm
-        PendingIntent tap = open == null ? null : PendingIntent.getActivity(c, 23, open,
+        // Antippen zeigt die Notizen (fällige oben), nicht den Schreiben-Bildschirm. Die Vorwarnung vor dem Löschen öffnet dort
+        // gleich die betroffene Notiz (seit 1.45.91); sie hat einen eigenen Code, sonst überschrieben sich die Extras gegenseitig.
+        boolean warn = id == ID_WARNING;
+        Intent open = openNotesIntent(c, warn ? "warn" : "notes");
+        PendingIntent tap = open == null ? null : PendingIntent.getActivity(c, warn ? 24 : 23, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         Notification.Builder b = new Notification.Builder(c, remind ? (alarm ? CHANNEL_ALARM : CHANNEL_REMIND) : CHANNEL_ID)
