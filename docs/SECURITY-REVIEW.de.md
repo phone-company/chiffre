@@ -9,7 +9,7 @@ Wer etwas findet: Hinweise bitte wie in [SECURITY.md](../SECURITY.md) beschriebe
 ## Wie geprüft wird
 
 - **Prüfmethode:** statische Prüfung des Quellcodes durch ein KI-Werkzeug. Jede Korrektur ist durch automatisierte Tests abgesichert (JavaScript in Chromium und Java). Kein Penetrationstest, keine unabhängige Prüfung durch Dritte.
-- **Automatische Prüfungen:** über 1900 Prüfungen vor jeder Veröffentlichung, offen im Ordner [`tests/`](../tests/README.md). Jeder behobene Fehler bekommt eine eigene Prüfung, damit er nicht wiederkommt.
+- **Automatische Prüfungen:** über 2000 Prüfungen vor jeder Veröffentlichung, offen im Ordner [`tests/`](../tests/README.md). Jeder behobene Fehler bekommt eine eigene Prüfung, damit er nicht wiederkommt.
 - **Test auf echten Geräten** vor jeder Veröffentlichung, vor allem für die Android-Teile (Schlüsselspeicher, Fingerabdruck, Benachrichtigungen).
 - **Sicherheitskonzept:** [SECURITY-DESIGN.de.md](SECURITY-DESIGN.de.md) beschreibt, was Chiffre schützt und was bewusst nicht.
 
@@ -126,3 +126,27 @@ Dieselbe weitere KI hat die überarbeitete Fassung erneut geprüft (statisch und
 | Sicherungsordner: Meldete der Speicherort eine Größe, wurde nur sie verglichen; gleiche Länge mit falschem Inhalt wäre nicht aufgefallen. Jetzt wird jede geschriebene Datei vollständig zurückgelesen und verglichen. | Hinweis | 1.45.84 |
 
 Für jeden Befund gibt es eigene Prüfungen: AVIF/HEIC mit der echten Größe hinter den Bilddaten und einer falschen vorn, mit 32-Bit-Kennungen, ohne Größe des Hauptbildes, mit doppeltem oder abgeschnittenem meta, mit widersprüchlichen Angaben und mit einem riesigen Zusatzbild, dazu zwei echte AVIF-Dateien; GIF mit überstehendem, animiertem und abgeschnittenem Einzelbild; die 64-MP-Grenze; ein scheiterndes verkleinertes Dekodieren ohne Rückfall. Im Java-Test bekommen von 50 gleichzeitigen Versuchen genau zwei einen PDF-Platz, ein aufgegebener Vorgang gibt seinen Platz nicht frei, und im Sicherungsordner wird verfälschter Inhalt bei richtiger Größe erkannt. Die Speichermessung in Chromium war eine einmalige Prüfung und gehört nicht zu den automatischen Tests.
+
+## Prüfungen von 1.45.91 (Dezember 2026)
+
+### Vor der Veröffentlichung
+
+Quelle: statische Prüfung des Entwurfs von 1.45.91 durch eine weitere KI, ergänzt durch die eigene Prüfung mit Claude. Keine unabhängige Prüfung durch Menschen.
+
+| Befund | Schwere | Behoben in |
+|---|---|---|
+| Sperren, während Notizen aus einer Sicherung hinzugefügt wurden: Die übrigen Bilder der Sicherung wurden nach dem Sperren noch entschlüsselt und erst dann verworfen; entschlüsselte Bilddaten lagen also kurz nach dem Sperren im Speicher. Das Entschlüsseln hört jetzt nach dem laufenden Bild auf. | niedrig | 1.45.91 |
+| Erstes Wiederherstellen: Scheiterte das Speichern, blieben die Notizen aus der Sicherung im Arbeitsspeicher der App, obwohl nichts gespeichert war. Jetzt wird der vorherige Stand zurückgesetzt. | niedrig | 1.45.91 |
+| Der Umschalter Einfach/Erweitert war als Optionsgruppe ausgezeichnet. Screenreader erwarten dann Pfeiltasten, die er nicht unterstützte. Jetzt sind es zwei Umschaltknöpfe, die melden, ob sie gedrückt sind. | Hinweis | 1.45.91 |
+
+Für jeden Befund gibt es eigene Prüfungen: Sperren während des Hinzufügens hört vor dem nächsten Bild auf und gibt nichts zurück, ein gescheitertes erstes Wiederherstellen hinterlässt den vorherigen Stand, und der Umschalter meldet seinen Zustand auf Deutsch und Englisch.
+
+### Nach der Veröffentlichung
+
+Quelle: statische Prüfung des veröffentlichten Quellcodes von 1.45.91 durch eine weitere KI (ohne Testlauf, ohne Bauen, ohne Gerät), ergänzt durch die eigene Prüfung mit Claude. Keine unabhängige Prüfung durch Menschen. Eine Schwachstelle in der Verschlüsselung oder im Umgang mit dem Tresor wurde nicht gefunden.
+
+| Befund | Schwere | Behoben in |
+|---|---|---|
+| Release-Prüfung: Die Prüfung der GitHub Actions schlug fehl, wenn es gar keine Workflow-Datei gab. In diesem Projekt gibt es `.github/workflows/ci.yml`, die Prüfung lief also durch; der geprüften Kopie fehlte offenbar der versteckte Ordner `.github`. Die Prüfung ist jetzt in zwei geteilt, mit klaren Meldungen: `ci.yml` muss da sein, und jeder vorhandene Workflow darf nur lesen. | Hinweis | 1.45.92 |
+| Sicherheitsbeschreibung: Das Beispiel zum Tresorformat zeigte noch 3 Argon2id-Durchläufe, neue Tresore nutzen 6. Das Beispiel zeigt jetzt 6, und der Testwert, der bewusst 3 Durchläufe nutzt, ist als ältere Einstellung gekennzeichnet, die Chiffre weiterhin öffnet. | Hinweis | 1.45.92 |
+| Testdokumentation: `tests/README.md` und diese Seite nannten noch „über 1900 Prüfungen“. Beide nennen jetzt über 2000. Protokolldateien (`*.log`) bleiben aus dem Repository, damit ein altes Protokoll nicht für ein aktuelles Ergebnis gehalten wird. | Hinweis | 1.45.92 |

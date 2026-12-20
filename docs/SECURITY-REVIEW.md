@@ -9,7 +9,7 @@ If you find something, please report it as described in [SECURITY.md](../SECURIT
 ## How Chiffre is checked
 
 - **Review method:** static review of the source code by an AI tool. Every fix is covered by automated tests (JavaScript in Chromium and Java). No penetration test, no independent third-party review.
-- **Automated checks:** more than 1900 checks before every release, public in the [`tests/`](../tests/README.md) folder. Every fixed bug gets its own check so it does not come back.
+- **Automated checks:** more than 2000 checks before every release, public in the [`tests/`](../tests/README.md) folder. Every fixed bug gets its own check so it does not come back.
 - **Testing on real devices** before every release, especially for the Android parts (keystore, fingerprint, notifications).
 - **Security design:** [SECURITY-DESIGN.md](SECURITY-DESIGN.md) describes what Chiffre protects and what it deliberately does not.
 
@@ -126,3 +126,27 @@ The same other AI reviewed the revised version again (statically and with the Ja
 | Backup folder: if the storage location reported a size, only the size was compared; the same length with wrong content would have gone unnoticed. Every written file is now read back completely and compared. | note | 1.45.84 |
 
 Each finding has its own checks: AVIF/HEIC with the real size behind the image data and a false one at the front, with 32-bit IDs, without a size for the primary image, with a duplicate or truncated meta, with conflicting values and with a huge additional image, plus two real AVIF files; GIF with a frame that sticks out, an animated one and a truncated one; the 64-MP limit; a failing scaled-down decode without fallback. In the Java test, exactly two of 50 simultaneous attempts get a PDF slot, a job that was given up does not release its slot, and the backup folder detects wrong content with the correct size. The memory measurement in Chromium was a one-off check and is not part of the automated tests.
+
+## Reviews of 1.45.91 (December 2026)
+
+### Before the release
+
+Source: static review of the 1.45.91 draft by another AI, together with the developer's own review with Claude. No independent human review.
+
+| Finding | Severity | Fixed in |
+|---|---|---|
+| Locking while notes were being added from a backup: the remaining images of the backup were still decrypted after the lock and only then discarded, so decrypted image data was briefly in memory after locking. Decrypting now stops after the current image. | low | 1.45.91 |
+| First restore: if saving failed, the notes from the backup stayed in the app's memory although nothing had been saved. The previous state is now put back. | low | 1.45.91 |
+| The Simple/Advanced switch was marked as a radio group, which makes screen readers expect arrow keys it did not support. It is now two toggle buttons that report whether they are pressed. | note | 1.45.91 |
+
+Each finding has its own checks: locking during the import stops before the next image and returns nothing, a failed first restore leaves the previous state, and the switch reports its state in German and English.
+
+### After the release
+
+Source: static review of the published 1.45.91 source code by another AI (no test run, no build, no device test), together with the developer's own review with Claude. No independent human review. No weakness in encryption or vault handling was found.
+
+| Finding | Severity | Fixed in |
+|---|---|---|
+| Release check: the check for GitHub Actions failed when there were no workflow files at all. In this project `.github/workflows/ci.yml` exists, so the check passed; the reviewed copy apparently lacked the hidden `.github` folder. The check is now split in two with clear messages: `ci.yml` must be there, and every workflow present may only read. | note | 1.45.92 |
+| Security design: the example of the vault format still showed 3 Argon2id passes; new vaults use 6. The example now shows 6, and the test vector, which deliberately uses 3 passes, is marked as the older setting that Chiffre still opens. | note | 1.45.92 |
+| Test documentation: `tests/README.md` and this page still said “more than 1900 checks”. Both now say more than 2000. Log files (`*.log`) are kept out of the repository so that an old log cannot be taken for a current result. | note | 1.45.92 |

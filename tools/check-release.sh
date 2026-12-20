@@ -107,10 +107,12 @@ pat = re.compile(rb'storePassword=(?!HIER)|keyPassword=(?!HIER)|BEGIN ([A-Z]+ )?
 gi = open(".gitignore", encoding="utf-8").read().split("\n") if os.path.exists(".gitignore") else []
 need = ["*.jks", "*.keystore", "*.p12", "*.pem", "*.key", "*.env", "keystore.properties", "local.properties"]
 check(".gitignore: schließt alle Schlüssel- und Zugangsdateien aus", all(n in gi for n in need), [n for n in need if n not in gi])
-# GitHub Actions: jeder Workflow legt seine Rechte fest, und nur lesend (die Browser-Version auf GitHub Pages gibt es seit 1.45.91 nicht mehr)
-wfs = sorted(glob.glob(".github/workflows/*.yml")) if os.path.isdir(".github/workflows") else []
+# GitHub Actions (seit 1.45.92 zwei getrennte Prüfungen): der Prüf-Workflow ci.yml muss da sein, damit die Prüfung bei jedem
+# Push nicht unbemerkt wegfällt; und jeder vorhandene Workflow legt seine Rechte fest, nur lesend. Eine Browser-Version gibt es nicht.
+wfs = sorted(glob.glob(".github/workflows/*.yml") + glob.glob(".github/workflows/*.yaml")) if os.path.isdir(".github/workflows") else []
+check("GitHub Actions: Prüf-Workflow .github/workflows/ci.yml vorhanden", os.path.isfile(".github/workflows/ci.yml"), "fehlt (versteckter Ordner .github beim Kopieren verloren?)")
 wf_bad = [w for w in wfs if "permissions:\n  contents: read\n" not in open(w, encoding="utf-8").read() or re.search(r": *write", open(w, encoding="utf-8").read())]
-check("GitHub Actions: alle Workflows nur mit Leserechten", bool(wfs) and not wf_bad, wf_bad)
+check("GitHub Actions: alle Workflows nur mit Leserechten", not wf_bad, wf_bad)
 tree = []
 for root, dirs, files in os.walk("."):
     dirs[:] = [d for d in dirs if d not in (".git", "build", ".gradle", ".idea")]

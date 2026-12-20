@@ -40,7 +40,7 @@ Attacker models:
 **Vault format.** The vault is stored in the WebView's `localStorage` under the key `chiffre.vault` as JSON:
 
 ```
-{ "v": 2, "kdf": "argon2id", "m": 65536, "t": 3, "p": 1, "salt": "<base64>", "iv": "<base64>", "ct": "<base64>" }
+{ "v": 2, "kdf": "argon2id", "m": 65536, "t": 6, "p": 1, "salt": "<base64>", "iv": "<base64>", "ct": "<base64>" }
 ```
 
 The older format (`v` 1) is `{ "v": 1, "iter": 600000, "salt": …, "iv": …, "ct": … }` with PBKDF2. In format 2 the header values (`kdf`, `m`, `t`, `p`, `salt`) are bound to the encryption as AES-GCM additional authenticated data (`chiffre-vault-v2|kdf|m|t|p|salt`): if someone changes them, decryption fails.
@@ -77,7 +77,7 @@ Since 1.45.46 there is no self-written cryptographic code in Chiffre: AES-GCM, S
 
 ### Test vector (format 2, Argon2id)
 
-Password `correct horse battery staple`, salt bytes `00 01 02 … 0f`, IV bytes `a0 a1 … ab`, Argon2id with 64 MiB, 3 passes, 1 lane. Same plaintext as below. The derived key (hex) is:
+Password `correct horse battery staple`, salt bytes `00 01 02 … 0f`, IV bytes `a0 a1 … ab`, Argon2id with 64 MiB, 3 passes, 1 lane. This is the older setting from 1.45.37 and 1.45.38, not the one new vaults use (6 passes, see above); Chiffre still opens such vaults and backups and raises a vault to 6 passes at the next unlock. Same plaintext as below. The derived key (hex) is:
 
 ```
 0d1a3c6523c8f06e4e0af9c515aa5b5448cfebd6838f2d52c3d8b6ef8ddc3c2e

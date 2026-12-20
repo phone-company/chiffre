@@ -40,7 +40,7 @@ Angreifer:
 **Tresorformat.** Der Tresor liegt im `localStorage` der WebView unter dem Schlüssel `chiffre.vault` als JSON:
 
 ```
-{ "v": 2, "kdf": "argon2id", "m": 65536, "t": 3, "p": 1, "salt": "<base64>", "iv": "<base64>", "ct": "<base64>" }
+{ "v": 2, "kdf": "argon2id", "m": 65536, "t": 6, "p": 1, "salt": "<base64>", "iv": "<base64>", "ct": "<base64>" }
 ```
 
 Das ältere Format (`v` 1) ist `{ "v": 1, "iter": 600000, "salt": …, "iv": …, "ct": … }` mit PBKDF2. Im Format 2 sind die Kopfwerte (`kdf`, `m`, `t`, `p`, `salt`) als zusätzliche beglaubigte Daten (AAD, `chiffre-vault-v2|kdf|m|t|p|salt`) an die AES-GCM-Verschlüsselung gebunden: Ändert jemand sie, schlägt die Entschlüsselung fehl.
@@ -77,7 +77,7 @@ Seit 1.45.46 steckt in Chiffre kein selbst geschriebener Krypto-Code mehr: AES-G
 
 ### Testwert (Format 2, Argon2id)
 
-Passwort `correct horse battery staple`, Salz-Bytes `00 01 02 … 0f`, IV-Bytes `a0 a1 … ab`, Argon2id mit 64 MiB, 3 Durchläufen, 1 Spur. Derselbe Klartext wie unten. Der abgeleitete Schlüssel (hex) ist:
+Passwort `correct horse battery staple`, Salz-Bytes `00 01 02 … 0f`, IV-Bytes `a0 a1 … ab`, Argon2id mit 64 MiB, 3 Durchläufen, 1 Spur. Das ist die ältere Einstellung aus 1.45.37 und 1.45.38, nicht die für neue Tresore (6 Durchläufe, siehe oben); Chiffre öffnet solche Tresore und Sicherungen weiterhin und hebt einen Tresor beim nächsten Entsperren auf 6 Durchläufe an. Derselbe Klartext wie unten. Der abgeleitete Schlüssel (hex) ist:
 
 ```
 0d1a3c6523c8f06e4e0af9c515aa5b5448cfebd6838f2d52c3d8b6ef8ddc3c2e

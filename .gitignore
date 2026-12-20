@@ -22,3 +22,6 @@ captures/
 *.aab
 
 .DS_Store
+
+# Prüfprotokolle bleiben lokal; ein altes Protokoll im Repo belegt nichts
+*.log
