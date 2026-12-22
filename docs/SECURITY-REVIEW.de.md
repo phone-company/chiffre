@@ -150,3 +150,15 @@ Quelle: statische Prüfung des veröffentlichten Quellcodes von 1.45.91 durch ei
 | Release-Prüfung: Die Prüfung der GitHub Actions schlug fehl, wenn es gar keine Workflow-Datei gab. In diesem Projekt gibt es `.github/workflows/ci.yml`, die Prüfung lief also durch; der geprüften Kopie fehlte offenbar der versteckte Ordner `.github`. Die Prüfung ist jetzt in zwei geteilt, mit klaren Meldungen: `ci.yml` muss da sein, und jeder vorhandene Workflow darf nur lesen. | Hinweis | 1.45.92 |
 | Sicherheitsbeschreibung: Das Beispiel zum Tresorformat zeigte noch 3 Argon2id-Durchläufe, neue Tresore nutzen 6. Das Beispiel zeigt jetzt 6, und der Testwert, der bewusst 3 Durchläufe nutzt, ist als ältere Einstellung gekennzeichnet, die Chiffre weiterhin öffnet. | Hinweis | 1.45.92 |
 | Testdokumentation: `tests/README.md` und diese Seite nannten noch „über 1900 Prüfungen“. Beide nennen jetzt über 2000. Protokolldateien (`*.log`) bleiben aus dem Repository, damit ein altes Protokoll nicht für ein aktuelles Ergebnis gehalten wird. | Hinweis | 1.45.92 |
+
+## Prüfung von 1.45.93 (Dezember 2026)
+
+Quelle: statische Prüfung des Quellcodes von 1.45.93 durch eine weitere KI in zwei Runden, ergänzt durch die eigene Prüfung mit Claude. Die prüfende KI hat die 132 Java-Prüfungen laufen lassen (alle bestanden), die Prüfungen der App nicht. Keine unabhängige Prüfung durch Menschen. Eine Schwachstelle in der Verschlüsselung oder im Umgang mit dem Tresor wurde nicht gefunden.
+
+| Befund | Schwere | Behoben in |
+|---|---|---|
+| Speichern: Scheiterte das Ablegen des Tresors, etwa weil der Platz für den Tresortext voll war, behandelte die App das Speichern als gelungen. Eine neue Notiz verschwand aus dem Editor und ihr Entwurf wurde gelöscht; nach dem Löschen einer Notiz konnte die Bildaufräumung ihre Bilder entfernen, obwohl die Notiz noch gespeichert war und nach einem Neustart zurückkam; Änderungen galten als gespeichert. Jetzt wird ein gescheitertes Speichern gemeldet, die Notiz bleibt beim gespeicherten Stand, Text im Editor, Entwürfe und Bilder bleiben, und das Aufräumen von Bildern und Entwürfen wartet, bis ein Speichern wirklich gelungen ist. Der Hinweis nennt den vollen Tresor, nicht den Gerätespeicher, der dabei noch viel Platz haben kann. | mittel | 1.45.93 |
+| Bilddatenbank: kein Handler für einen Versionswechsel, den eine zweite Verbindung verlangt. Die App öffnet nur eine Verbindung, es gibt also keine Auswirkung. | Hinweis | nicht geändert |
+| Entwürfe: Beendet Android die App, während ein Entwurf verschlüsselt wird, kann der letzte Entwurf fehlen. Dieses Restrisiko lässt sich nicht ganz ausschließen. | Hinweis | nicht geändert |
+
+Für die Behebung gibt es eigene Prüfungen mit simuliert vollem Speicher: neue Notiz, Bearbeiten, Löschen einer Notiz mit Bildern und Löschen der im Editor offenen Notiz, Abhaken, Farbe, Mehrfachauswahl, eine andere Art von Speicherfehler, Englisch, ein Neustart und normales Speichern, sobald wieder Platz ist.

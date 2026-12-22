@@ -341,6 +341,12 @@ function warnMs() {
 }
 const MAX_BACKUP = 48 * 1024 * 1024;
 let memVault = null, storageOk = true;
+// Speicherfehler (seit 1.45.93): memOnly = schon beim Start kein Speicher (Browser), dann bleibt alles im Arbeitsspeicher wie bisher.
+// Sonst ist ein gescheitertes Ablegen ein Fehler: storeErr sagt welcher ("full" = Tresorspeicher voll), persistPending zählt
+// laufende Speichervorgänge. Solange etwas läuft oder gescheitert ist, räumt Chiffre weder Bilder noch Entwürfe weg.
+let memOnly = false, storeErr = "", persistPending = 0;
+const STORE_FULL_MSG = "Speichern fehlgeschlagen: Der Tresor ist voll. Lösche nicht mehr benötigte Notizen. Deine letzten Änderungen sind noch nicht gespeichert.";
+const STORE_FAIL_MSG = "Speichern fehlgeschlagen. Deine letzten Änderungen sind noch nicht gespeichert. Bitte versuche es erneut.";
 let key = null, meta = null, notes = [];
 let openId = null, readId = null, armedId = null, armTimer = null, tickTimer = null, hiddenAt = 0;
 let lockGen = 0;   // zählt jede Sperre, auch eine, die kommt, während noch entsperrt wird: ein laufendes Entsperren sieht daran, dass es nicht mehr öffnen darf
@@ -624,10 +630,27 @@ function loadVault() {
   try { const s = localStorage.getItem(STORE_KEY); return s ? JSON.parse(s) : memVault; } catch (e) { return memVault; }
 }
 let lastExp = null;   // zuletzt an Android gemeldete Liste: unverändert heißt kein Aufruf (die Brücke blockiert die Oberfläche, bis Android fertig ist)
+// true = abgelegt. Scheitert das Ablegen, bleibt memVault beim zuletzt wirklich abgelegten Stand (seit 1.45.93; vorher galt der
+// neue Stand intern als gespeichert). Nur ohne jeden Speicher seit dem Start (memOnly) lebt der Tresor im Arbeitsspeicher.
+function isQuotaErr(e) { return !!e && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED" || e.code === 22 || e.code === 1014); }
 function saveVault(v) {
-  memVault = v;
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(v)); storageOk = true; } catch (e) { storageOk = false; }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(v)); memVault = v; storageOk = true; storeErr = ""; return true; }
+  catch (e) {
+    storageOk = false;
+    if (memOnly) { memVault = v; return true; }
+    storeErr = isQuotaErr(e) ? "full" : "other";
+    return false;
+  }
 }
+function storeError() { const e = new Error(tr(storeErr === "full" ? STORE_FULL_MSG : STORE_FAIL_MSG)); e.code = "store"; return e; }
+function showStoreState() {   // oben in der App: ohne Speicher (Browser) der alte Hinweis, nach einem gescheiterten Ablegen der neue
+  const a = $("noStore"), b = $("storeFail");
+  if (a) a.hidden = storageOk || !memOnly;
+  if (b) { const fail = !storageOk && !memOnly; b.hidden = !fail; b.textContent = fail ? tr(storeErr === "full" ? STORE_FULL_MSG : STORE_FAIL_MSG) : ""; }
+}
+/* Rückweg bei gescheitertem Speichern (seit 1.45.93): Kopie einer Notiz und zurück auf genau diesen Stand */
+function noteCopy(n) { try { return structuredClone(n); } catch (e) { return JSON.parse(JSON.stringify(n)); } }
+function noteBack(n, c) { if (!n || !c) return; for (const k of Object.keys(n)) if (!(k in c)) delete n[k]; Object.assign(n, c); }
 /* Ohne Passwort (nur in der Android-App, siehe NoLock.java): Der Tresor ist mit einem Zufallspasswort verschlüsselt, das
    im Android-Keystore liegt. Die App öffnet ohne Abfrage. Sicherungen bekommen ein eigenes Sicherungspasswort. */
 function nlNative() { const n = window.ChiffreNative; return n && typeof n.noLockGet === "function" && typeof n.noLockSet === "function" ? n : null; }
@@ -731,7 +754,7 @@ function dropEditDraft(id) {   // gespeichert, verworfen oder gelöscht
 }
 function dropEditDrafts() { editSeq++; editDrafts = {}; editFresh.clear(); lsDel(EDIT_DRAFT_KEY); }
 function pruneEditDrafts() {   // Notiz auf anderem Weg gelöscht (Auto-Löschen, Lese-und-weg, Mehrfachauswahl): ihr Entwurf geht mit (seit 1.45.90)
-  if (!key || !editLoaded) return;
+  if (!key || !editLoaded || persistPending || !storageOk) return;   // erst wenn das Löschen wirklich abgelegt ist (seit 1.45.93)
   let gone = false;
   for (const id of Object.keys(editDrafts)) if (!notes.some(x => x.id === id)) { delete editDrafts[id]; editFresh.delete(id); gone = true; }
   if (gone) saveDraftNow();
@@ -818,23 +841,26 @@ function persist() {
   const t0 = performance.now(), gen = wipeGen, m = meta;
   const sealing = seal(key, notes, meta);
   sealing.catch(() => {});   // Fehler meldet erst der Schreibschritt
+  persistPending++;
   const write = async () => {
     const v = await sealing;
     const t1 = performance.now();
     if (gen !== wipeGen) throw new Error(tr("Tresor gelöscht"));   // währenddessen gelöscht: nichts wieder hinschreiben
     if (meta && m && meta.salt !== m.salt) throw new Error(tr("Das hat nicht geklappt. Bitte erneut versuchen."));   // inzwischen neues Passwort: nichts mit dem alten Schlüssel schreiben
-    saveVault(v);
+    const ok = saveVault(v);
     const t2 = performance.now();
-    $("noStore").hidden = storageOk;
+    showStoreState();
+    if (!ok) { diag("speichern-fehlgeschlagen", storeErr + ", " + Math.round(v.ct.length / 1024) + " KB"); throw storeError(); }   // kein Scheinerfolg (seit 1.45.93)
     diag("speichern", "verschlüsseln und warten " + Math.round(t1 - t0) + " ms, ablegen " + Math.round(t2 - t1) + " ms, " + Math.round(v.ct.length / 1024) + " KB");
   };
   const task = persistTail.then(write, write);
   persistTail = task.catch(() => {});   // ein Fehlschlag hält die Warteschlange nicht auf
+  task.then(() => { persistPending--; }, () => { persistPending--; });   // vor den Fortsetzungen der Aufrufer: danach gilt der Zähler schon
   return task;
 }
 
 /* Sprache: Deutsch ist die Vorlage, Englisch wird beim Anzeigen eingesetzt. Fehlt ein Eintrag, bleibt es Deutsch. */
-const EN = {"Ungespeicherte Änderungen wiederhergestellt.": "Unsaved changes restored.", "Die Bilder dieser Sicherung passen nicht in den Speicher. Am bisherigen Tresor wurde nichts verändert.": "The images of this backup don't fit into storage. Your current vault was left unchanged.", "PDF": "PDF", "PDF, {n} Seiten": "PDF, {n} pages", "PDF entfernen": "Remove PDF", "Diese PDF hat {n} Seiten. Möglich sind höchstens {m}.": "This PDF has {n} pages. The maximum is {m}.", "Diese PDF ist zu groß. Möglich sind höchstens {m} MB.": "This PDF is too large. The maximum is {m} MB.", "Diese PDF hat {n} Seiten, in dieser Notiz ist noch Platz für {m} Bilder.": "This PDF has {n} pages; this note has room for {m} more images.", "Diese PDF ist mit einem Passwort geschützt und kann nicht angehängt werden.": "This PDF is password protected and can't be attached.", "Diese PDF kann nicht gelesen werden.": "This PDF can't be read.", "Das Lesen dieser PDF hat zu lange gedauert und wurde abgebrochen.": "Reading this PDF took too long and was stopped.", "Eine frühere PDF wird noch gelesen oder hängt. Versuche es gleich noch einmal oder starte Chiffre neu.": "An earlier PDF is still being read or is stuck. Try again in a moment or restart Chiffre.", "Die Größe dieser PDF lässt sich nicht feststellen. Speichere sie zuerst auf dem Gerät und versuche es dann noch einmal.": "The size of this PDF can't be determined. Save it on the device first and try again.", "Dunkler Hintergrund": "Dark background", "Standard": "Default", "Echtes Schwarz": "True black", "Echtes Schwarz wirkt nur im dunklen Modus und spart bei OLED-Bildschirmen Strom.": "True black only applies in dark mode and saves power on OLED screens.", "Sperre, Fingerabdruck, Passwort": "Lock, fingerprint, password", "Erinnerungen und Ablaufhinweise": "Reminders and expiry notices", "Exportieren und wiederherstellen": "Export and restore", "Hier ist alles verschlüsselt": "Everything here is encrypted", "Notizen, Listen und Erinnerungen. Nur du kannst sie lesen.": "Notes, lists and reminders. Only you can read them.", "Erste Notiz schreiben": "Write your first note", "Zurück": "Back", "Weitere Sicherheitsoptionen": "More security options", "Wiederholung": "Repeat", "Täglich": "Daily", "Wöchentlich": "Weekly", "Monatlich": "Monthly", "Jährlich": "Yearly", "täglich": "daily", "wöchentlich": "weekly", "monatlich": "monthly", "jährlich": "yearly", "Nächste Erinnerung: {when}": "Next reminder: {when}", "Erledigt. Nächste Erinnerung: {when}": "Done. Next reminder: {when}", "Funktionsumfang": "Feature set", "Erweiterte Funktionen": "Advanced features", "Zeigt zusätzliche Funktionen, etwa die Suche in einer Notiz, Verweise und das Sperren einzelner Notizen.": "Shows extra features, such as searching within a note, links and locking individual notes.", "Einfach": "Simple", "Erweitert zeigt zusätzliche Funktionen in den Menüs, etwa die Suche in einer Notiz und die Pfeile für Unterpunkte in Checklisten.": "Advanced shows extra functions in the menus, such as searching within a note and the arrows for sub-items in checklists.", "In Notiz suchen": "Find in note", "{n} Treffer": "{n} matches", "1 Treffer": "1 match", "Vorheriger Treffer": "Previous match", "Nächster Treffer": "Next match", "Suche schließen": "Close search", "löscht automatisch": "deletes automatically", "Löscht nach Ablauf automatisch": "Deletes automatically after expiry", "Löscht nicht automatisch": "Does not delete automatically", "Ablauf am {date}": "Expires on {date}", "Entwurf verwerfen": "Discard draft", "Nur lesen": "Read only", "Wiederholen": "Redo", "Beim Antippen einer Notiz": "When tapping a note", "Lesen": "Read", "Änderungen verwerfen": "Discard changes", "Auto-Löschen ausschalten": "Turn off auto-delete", "Farbe ändern": "Change color", "Ablauf ändern": "Change expiry", "Keine Erinnerung": "No reminder", "Erinnerung entfernt": "Reminder removed", "Tresor sperren": "Lock vault", "Wird beim Speichern gesperrt": "Will be locked when you save", "Wird beim Speichern entsperrt": "Will be unlocked when you save", "Sperre beim Speichern aufheben": "Remove lock when saving", "Übernehmen": "Apply", "Notiz": "Note", "Bearbeiten": "Edit", "Nicht gespeichert. Noch einmal zurück verwirft die Änderungen.": "Not saved. Going back once more discards the changes.", "Farbe · Anheften · Auto-Löschen": "Colour · Pin · Auto-delete", "Erinnerung · Ablauf · Farbe · Sperren": "Reminder · Expiry · Colour · Lock", "Notiz sperren (gegen Bearbeiten und Abhaken)": "Lock note (against editing and ticking off)", "Titel": "Title", "Mehr": "More", "Weniger": "Less", "Eigene Zeit": "Custom time", "Eigener Abstand": "Custom interval", "Erinnern am": "Remind me on", "Datum und Uhrzeit": "Date and time", "Notiz ist gesperrt. Zum Lösen erst entsperren (Schloss unten in der Notiz).": "Note is locked. Unlock it first to unpin (lock at the bottom of the note).", "Notiz ist gesperrt. Zum Anheften erst entsperren (Schloss unten in der Notiz).": "Note is locked. Unlock it first to pin (lock at the bottom of the note).", "Notiz ist gesperrt. Für eine Erinnerung erst entsperren (Schloss unten in der Notiz).": "Note is locked. Unlock it first to set a reminder (lock at the bottom of the note).", "Notiz ist gesperrt. Zum Erledigen erst entsperren (Schloss unten in der Notiz).": "Note is locked. Unlock it first to mark it done (lock at the bottom of the note).", "Gesperrt": "Locked", "Gesperrt: zum Bearbeiten erst unten auf das Schloss tippen": "Locked: tap the lock at the bottom first to edit", "Notiz entsperren": "Unlock note", "Notiz sperren": "Lock note", "Notiz gesperrt": "Note locked", "Notiz entsperrt": "Note unlocked", "Notiz ist gesperrt. Zum Bearbeiten erst entsperren (Schloss unten in der Notiz).": "Note is locked. Unlock it first to edit (lock at the bottom of the note).", "Link kopieren": "Copy link", "Als erledigt markieren": "Mark as done", "Erledigt, tippen für wieder offen": "Done, tap to reopen", "Wieder offen": "Open again", "nach Ablauf": "by expiry", "nach Bearbeitung": "by last edit", "Bearbeitet": "Edited", "Angeheftet, dann zuletzt bearbeitet": "Pinned first, then last edited", "Angeheftet, dann alphabetisch": "Pinned first, then alphabetical", "In 1 Stunde": "In 1 hour", "Heute Abend": "This evening", "Morgen früh": "Tomorrow morning", "Nächste Woche": "Next week", "Erinnerung schnell wählen": "Quick reminder choice", "Erledigt": "Done", "Behalten": "Keep", "Einstellungen": "Settings", "Sperren": "Lock", "Passwort": "Password", "Passwort wiederholen": "Repeat password", "Dieses Passwort lässt sich nicht zurücksetzen. Ohne Passwort sind die Notizen nicht lesbar. Gespeichert wird nur auf diesem Gerät. Mit einer Sicherung kannst du Notizen später auf ein anderes Gerät oder in eine neue Installation übertragen.": "This password cannot be reset. Without it your notes cannot be read. Everything is stored on this device only. With a backup you can later move your notes to another device or a new installation.", "Mit Fingerabdruck entsperren": "Unlock with fingerprint", "Sicherung wiederherstellen": "Restore backup", "Tresor löschen": "Delete vault", "Damit werden alle Notizen unwiderruflich gelöscht. Zurückholen kannst du sie nur mit einer Sicherungsdatei. Sicherungen im Sicherungsordner, auf einem Stick oder als exportierte Datei werden nicht mitgelöscht, die musst du selbst entfernen. Tippe zur Bestätigung das Wort": "This deletes all notes permanently. You can only get them back with a backup file. Backups in the backup folder, on a USB stick or exported as a file are not deleted; you have to remove them yourself. To confirm, type the word", "LÖSCHEN": "DELETE", "ein.": "", "Bestätigung": "Confirmation", "Tresor endgültig löschen": "Delete vault for good", "Abbrechen": "Cancel", "Wähle die Sicherungsdatei oder füge ihren Text ein. Dann gib das Passwort ein, das beim Erstellen der Sicherung galt.": "Choose the backup file or paste its text. Then enter the password that was valid when the backup was made.", "Sicherungsdatei": "Backup file", "oder Text der Sicherung": "or backup text", "Passwort der Sicherung": "Backup password", "Wiederherstellen": "Restore", "Dieser Browser erlaubt kein Speichern. Die Notizen bleiben nur, solange diese Seite offen ist.": "This browser does not allow saving. Your notes only last while this page stays open.", "Jetzt sichern": "Back up now", "In 3 Tagen erinnern": "Remind me in 3 days", "Seiten": "Pages", "Schreiben": "Write", "Notizen": "Notes", "Neue Notiz": "New note", "Text": "Text", "Was soll nur für kurze Zeit existieren?": "What should only exist for a short time?", "Checkliste": "Checklist", "Mit #Etikett versiehst du Notizen mit Etiketten.": "Add #keywords to give notes labels.", "Ablauf nach": "Expires after", "Läuft in {d} ab": "Expires in {d}", "Läuft am {date} ab": "Expires on {date}", "3 Monaten": "3 months", "Erinnerung {when}": "Reminder {when}", "keine Erinnerung": "no reminder", "Ablaufzeit": "Expiry time", "Datum": "Date", "Farbe": "Color", "Oben anheften": "Pin to top", "Nach Ablauf automatisch löschen": "Delete automatically after expiry", "Ohne Häkchen fragt Chiffre beim Ablauf nach. Mit Häkchen wird die Notiz beim nächsten Öffnen der App ohne Nachfrage gelöscht.": "Without the tick, Chiffre asks when a note expires. With the tick, the note is deleted without asking the next time you open the app.", "Verschlüsselt speichern": "Save encrypted", "Notizen durchsuchen": "Search notes", "Suche leeren": "Clear search", "Etiketten": "Labels", "Abgelaufen": "Expired", "Was soll damit passieren?": "What should happen to them?", "Aktiv": "Active", "Angeheftet, dann bald ablaufend": "Pinned first, then expiring soonest", "Schließen": "Close", "Darstellung": "Appearance", "System": "System", "Hell": "Light", "Dunkel": "Dark", "Ansicht der Notizen": "Note layout", "Liste": "List", "Kacheln": "Tiles", "Kompakt": "Compact", "Sortieren nach": "Sort by", "Ablauf": "Expiry", "Neueste": "Newest", "Beim Öffnen zeigen": "Show on opening", "Farben": "Colors", "Hintergrundbild": "Wallpaper", "Chiffre-Grün": "Chiffre green", "Fingerabdruck": "Fingerprint", "Passwort zur Bestätigung": "Password to confirm", "Fingerabdruck einrichten": "Set up fingerprint", "Fingerabdruck ausschalten": "Turn off fingerprint", "Passwort trotzdem abfragen": "Ask for the password anyway", "Nie": "Never", "Jede Woche": "Every week", "Alle 2 Wochen": "Every 2 weeks", "Alle 4 Wochen": "Every 4 weeks", "Sicherheit": "Security", "Automatisch sperren": "Lock automatically", "Sofort beim Verlassen": "Immediately when leaving", "Nach 1 Minute": "After 1 minute", "Nach 5 Minuten": "After 5 minutes", "Tresor nach Fehlversuchen löschen": "Delete vault after failed attempts", "Aus": "Off", "An": "On", "An · mit Morgen-Überblick": "On · with morning overview", "Zuletzt bearbeitet": "Last edited", "Nach 5 falschen Passwörtern": "After 5 wrong passwords", "Nach 10 falschen Passwörtern": "After 10 wrong passwords", "Nach 20 falschen Passwörtern": "After 20 wrong passwords", "Einschalten": "Turn on", "Erinnerung": "Reminder", "Benachrichtigungen bei Erinnerung und Ablauf": "Notifications for reminders and expiry", "Vorwarnung vor dem automatischen Löschen": "Warning before automatic deletion", "1 Stunde vorher": "1 hour before", "6 Stunden vorher": "6 hours before", "12 Stunden vorher": "12 hours before", "1 Tag vorher": "1 day before", "Die Benachrichtigungen sind neutral: „Eine Notiz ist abgelaufen“ und, bei Notizen mit automatischem Löschen, „Eine Notiz wird bald gelöscht“. Der Text der Notiz steht nie darin.": "The notifications are neutral: “A note has expired” and, for notes with automatic deletion, “A note will be deleted soon”. The note text is never included.", "Test in 1 Minute": "Test in 1 minute", "Sicherung": "Backup", "Die Sicherung ist so verschlüsselt wie dein Tresor und nur mit deinem Passwort lesbar. Sie enthält die Notizen zum Zeitpunkt des Exports, auch wenn sie später ablaufen. Lösche alte Sicherungen, wenn sie nicht mehr gebraucht werden. Sicherungen aus früheren Versionen sind schwächer geschützt (PBKDF2). Ersetze sie durch neue.": "The backup is encrypted like your vault and can only be read with your password. It contains the notes as of the export, even if they expire later. Delete old backups when you no longer need them. Backups from earlier versions are less strongly protected (PBKDF2). Replace them with new ones.", "Als Datei sichern": "Save as file", "Text kopieren": "Copy text", "Ans Sichern erinnern": "Remind me to back up", "Alle 3 Monate": "Every 3 months", "Notizen aus einer Sicherung hinzufügen. Vorhandene Notizen bleiben erhalten.": "Add notes from a backup. Existing notes are kept.", "Hinzufügen": "Add", "Sprache": "Language", "Titel (optional)": "Title (optional)", "Erweitert": "Advanced", "Löschen nach {n} Fehlversuchen": "Wipe after {n} failed attempts", "Aus einer Sicherung hinzufügen": "Add from a backup", "Vorhandene Notizen bleiben erhalten.": "Existing notes are kept.", "Aussehen": "Appearance", "Design": "Theme", "Farbschema": "Color scheme", "Notizenliste": "Note list", "Ansicht": "View", "Benachrichtigungen": "Notifications", "Benachrichtigungen bei Erinnerung und Ablauf gibt es nur in der Android-App. Hier erscheinen betroffene Notizen oben, sobald du Chiffre öffnest.": "Notifications for reminders and expiry only exist in the Android app. Here, affected notes appear at the top as soon as you open Chiffre.", "Anhängen": "Attach", "Was willst du festhalten? Mit #Etikett ordnest du Notizen.": "What do you want to keep? Use #label to organize notes.", "Aus: Chiffre fragt beim Ablauf nach. An: Die Notiz wird ohne Nachfrage gelöscht.": "Off: Chiffre asks when it expires. On: the note is deleted without asking.", "Erinnerung": "Reminder", "Diese Notizen warten auf dich": "These notes are waiting for you", "Erinnern am (Datum und Uhrzeit)": "Remind me on (date and time)", "Erinnerung: {when}": "Reminder: {when}", "Erinnert am {when}": "Reminder on {when}", "Erledigt": "Done", "+1 Std.": "+1 hr", "Erinnerung erledigt": "Reminder done", "Erinnerung neu gesetzt: {when}": "Reminder moved to {when}", "Die Erinnerung liegt in der Vergangenheit.": "The reminder is in the past.", "Gespeichert. Der Ablauf wurde hinter die Erinnerung gelegt.": "Saved. The expiry was moved to after the reminder.", "Erinnerung an eine Notiz": "Reminder for a note", "Ohne die Android-App steht die Notiz oben, sobald du Chiffre öffnest. Eine Benachrichtigung gibt es dort nicht.": "Without the Android app, the note appears at the top as soon as you open Chiffre. There is no notification.", "Die Benachrichtigung zeigt keinen Inhalt. Die Notiz steht dann oben, sobald du Chiffre öffnest.": "The notification shows no content. The note then appears at the top when you open Chiffre.", "Benachrichtigungen sind aus. Einschalten unter Einstellungen > Benachrichtigungen. Die Notiz steht trotzdem oben, sobald du Chiffre öffnest.": "Notifications are off. Turn them on under Settings > Notifications. The note still appears at the top when you open Chiffre.", "Noch keine Notiz": "No notes yet", "Schreib die erste und leg fest, wann sie abläuft.": "Write the first one and choose when it expires.", "Notiz schreiben": "Write a note", "Schriftgröße": "Text size", "Klein": "Small", "Normal": "Normal", "Groß": "Large", "Sehr groß": "Extra large", "Weitere Optionen": "More options", "Angeheftet": "Pinned", "Löscht automatisch": "Auto-delete", "Passwort anzeigen": "Show password", "Passwort verbergen": "Hide password", "Sperre": "Locking", "Das hat nicht geklappt. Bitte erneut versuchen.": "That did not work. Please try again.", "Zu kurz. Mindestens {n} Zeichen.": "Too short. At least {n} characters.", "Schwach: enthält ein sehr häufiges Muster.": "Weak: contains a very common pattern.", "Schwach. Länger und mit mehr Wörtern wird es besser.": "Weak. Longer and with more words is better.", "Mittel. Mehr Länge macht es deutlich sicherer.": "Fair. More length makes it much safer.", "Stark.": "Strong.", "Mindestens {n} Zeichen.": "At least {n} characters.", "Tipp: Am besten 5 bis 6 zufällige Wörter, mit Bindestrich verbunden. Das merkt man sich leicht und es ist sehr schwer zu erraten.": "Tip: ideally 5 to 6 random words joined with hyphens. Easy to remember and very hard to guess.", "Passwort ändern": "Change password", "Lege ein neues Passwort fest. Notizen und Bilder werden dabei neu verschlüsselt, das dauert einen Moment.": "Set a new password. Notes and images are re-encrypted, which takes a moment.", "Aktuelles Passwort": "Current password", "Neues Passwort": "New password", "Neues Passwort wiederholen": "Repeat new password", "Das aktuelle Passwort ist falsch.": "The current password is wrong.", "Bitte das aktuelle Passwort eingeben.": "Please enter the current password.", "Das neue Passwort ist gleich dem aktuellen.": "The new password is the same as the current one.", "Passwort geändert.": "Password changed.", "Passwort geändert": "Password changed", "Ältere Sicherungen gelten weiter nur mit dem alten Passwort. Lege jetzt eine neue Sicherung an.": "Older backups still only work with the old password. Create a new backup now.", "Der Fingerabdruck wurde ausgeschaltet. Richte ihn unter Fingerabdruck neu ein.": "Fingerprint unlock was switched off. Set it up again under Fingerprint.", "Zum Bearbeiten den Stift antippen": "Tap the pencil to edit", "Alle": "All", "Läuft bald ab": "Expiring soon", "In den nächsten 24 Stunden": "In the next 24 hours", "Bild": "Image", "Foto": "Photo", "Bild {n}": "Image {n}", "Bild entfernen": "Remove image", "Bild fehlt": "Image missing", "Vorheriges Bild": "Previous image", "Nächstes Bild": "Next image", "Dieses Bild kann nicht gelesen werden.": "This image cannot be read.", "Dieses Bild ist zu groß.": "This image is too large.", "Diese Bilder sind zu groß.": "These images are too large.", "Diese PDF ist zu umfangreich: Ihre Seiten ergäben zusammen mehr als {m} MB.": "This PDF is too extensive: its pages would add up to more than {m} MB.", "Bilder werden hier nicht unterstützt.": "Images are not supported here.", "Höchstens {n} Bilder pro Notiz.": "At most {n} images per note.", "Insgesamt sind höchstens {n} Bilder möglich.": "At most {n} images in total.", "Die Sicherung ist zu groß. Entferne einige Bilder.": "The backup is too large. Remove some images.", "Text kopiert. Bilder sind nur in der Datei.": "Text copied. Images are only in the file.", "Zeichnen": "Draw", "Zeichnung": "Drawing", "Zeichnung bearbeiten": "Edit drawing", "Zeichnung entfernen": "Remove drawing", "Fertig": "Done", "Stiftfarbe": "Pen color", "Strichstärke": "Stroke width", "Tinte": "Ink", "Dünn": "Thin", "Mittel": "Medium", "Dick": "Thick", "Radierer": "Eraser", "Alles löschen": "Clear all", "Zeichenfläche": "Drawing area", "Nochmal tippen, um die Änderungen zu verwerfen.": "Tap again to discard the changes.", "Über Chiffre": "About Chiffre", "Entwickelt von": "Developed by", "Kontakt": "Contact", "Quellcode": "Source code", "Kopiert": "Copied", "Alles bleibt auf diesem Gerät. Chiffre sendet nichts ins Internet.": "Everything stays on this device. Chiffre sends nothing to the internet.", "Ohne Ablauf": "No expiry", "Ohne Ablauf gesetzt": "Set to no expiry", "z. B. Baumarkt": "e.g. Hardware store", "Rot": "Red", "Orange": "Orange", "Gelb": "Yellow", "Grün": "Green", "Blau": "Blue", "Violett": "Violet", "Keine Farbe": "No color", "1 Stunde": "1 hour", "6 Stunden": "6 hours", "1 Tag": "1 day", "1 Woche": "1 week", "1 Monat": "1 month", "3 Monate": "3 months", "Datum wählen": "Pick a date", "{n} Min.": "{n} min", "{n} Std.": "{n} h", "{n} Tag": "{n} day", "{n} Tagen": "{n} days", "seit {x} abgelaufen": "expired {x} ago", "wird in {x} gelöscht": "deleted in {x}", "läuft in {x} ab": "expires in {x}", "Rückgängig": "Undo", "Speichern fehlgeschlagen.": "Saving failed.", "Oben angeheftet": "Pinned to top", "Nicht mehr angeheftet": "Unpinned", "… und {n} weitere": "… and {n} more", "Angeheftet, zum Lösen tippen": "Pinned, tap to unpin", "Wirklich löschen": "Really delete", "Löschen": "Delete", "+7 Tage": "+7 days", "+30 Tage": "+30 days", "Notiz bearbeiten": "Edit note", "+1 Tag": "+1 day", "+1 Woche": "+1 week", "+1 Monat": "+1 month", "+3 Monate": "+3 months", "Farbe der Notiz": "Note color", "Ablauf neu setzen, gerechnet ab jetzt": "Reset expiry, counted from now", "Speichern": "Save", "Kopieren": "Copy", "Nichts zu kopieren.": "Nothing to copy.", "Kopiert. Die Zwischenablage wird in 30 Sekunden geleert.": "Copied. The clipboard is cleared in 30 seconds.", "Kopieren nicht möglich.": "Copying is not possible.", "Kopieren nicht erlaubt.": "Copying is not allowed.", "Kopiert. Chiffre versucht, die Zwischenablage in 30 Sekunden zu leeren.": "Copied. Chiffre tries to clear the clipboard in 30 seconds.", "1 Notiz wurde automatisch gelöscht": "1 note was deleted automatically", "{n} Notizen wurden automatisch gelöscht": "{n} notes were deleted automatically", "Angeheftet, dann neueste zuerst": "Pinned first, then newest first", "Angeheftet, dann nach Farbe": "Pinned first, then by color", "{n} aktiv": "{n} active", "Keine aktiven Treffer.": "No active matches.", "Keine Treffer.": "No matches.", "Keine aktiven Notizen.": "No active notes.", "Noch keine Notiz. Schreib oben die erste und leg fest, wann sie abläuft.": "No notes yet. Write the first one above and choose when it expires.", "Bitte ein Datum wählen.": "Please pick a date.", "Das Datum liegt in der Vergangenheit.": "The date is in the past.", "Verschlüsselt gespeichert": "Saved encrypted", "Verlängert bis {date}": "Extended until {date}", "Der Text darf nicht leer sein.": "The text must not be empty.", "Gespeichert": "Saved", "Gelöscht": "Deleted", "Wiederhergestellt": "Restored", "Deine letzte Sicherung war vor {x}. Geht das Handy verloren, sind ohne Sicherung alle Notizen weg.": "Your last backup was {x} ago. If your phone is lost, all notes are gone without a backup.", "Du hast noch keine Sicherung gespeichert. Geht das Handy verloren, sind ohne Sicherung alle Notizen weg.": "You have not saved a backup yet. If your phone is lost, all notes are gone without a backup.", "Letzte Sicherung: {date}.": "Last backup: {date}.", "Noch keine Sicherung gespeichert.": "No backup saved yet.", "Aus. Falsche Passwörter haben keine Folgen.": "Off. Wrong passwords have no consequences.", "Nach {n} falschen Passwörtern in Folge wird der Tresor auf diesem Gerät gelöscht. Ein richtiges Passwort setzt den Zähler zurück.": "After {n} wrong passwords in a row the vault on this device is deleted. A correct password resets the counter.", "Chiffre sperrt sich, sobald du die App verlässt. Das Auswählen einer Datei zählt nicht als Verlassen.": "Chiffre locks as soon as you leave the app. Picking a file does not count as leaving.", "Chiffre sperrt sich, wenn du die App {x} lang nicht benutzt. Bildschirm aus zählt mit.": "Chiffre locks when you have not used the app for {x}. Screen off counts too.", "1 Minute": "1 minute", "5 Minuten": "5 minutes", "Nach {n} falschen Passwörtern in Folge löscht Chiffre den Tresor unwiderruflich, auch den Fingerabdruck. Das trifft auch dich, wenn du dich vertippst. Danach hilft nur eine Sicherung. Möchtest du das?": "After {n} wrong passwords in a row Chiffre deletes the vault permanently, including the fingerprint. That applies to you too if you mistype. After that only a backup helps. Do you want this?", "Löschen nach Fehlversuchen ist an": "Deleting after failed attempts is on", "Sicherung erstellt": "Backup created", "Text kopiert": "Text copied", "Kopieren nicht erlaubt. Nutze die Datei.": "Copying is not allowed. Use the file.", "Die Datei ist zu groß.": "The file is too large.", "Bitte Datei wählen oder Text einfügen.": "Please choose a file or paste text.", "Das Entschlüsseln hat zu lange gedauert und wurde abgebrochen. Versuche es noch einmal.": "Decrypting took too long and was stopped. Please try again.", "Der eingefügte Text ist zu groß für eine Sicherung.": "The pasted text is too large for a backup.", "Ein früheres Teilen ist noch nicht fertig. Versuche es gleich noch einmal.": "An earlier share is not finished yet. Try again in a moment.", "Dieses Bildformat wird nicht unterstützt.": "This image format is not supported.", "Das ist keine gültige Sicherung.": "This is not a valid backup.", "Falsches Passwort oder beschädigte Sicherung.": "Wrong password or damaged backup.", "Diese Sicherung enthält mehr als {n} Notizen und wird nicht übernommen.": "This backup contains more than {n} notes and is not used.", "Zusammen mit deinen Notizen wären es mehr als {n}. Es wurde nichts hinzugefügt.": "Together with your notes that would be more than {n}. Nothing was added.", "1 Notiz hinzugefügt": "1 note added", "{n} Notizen hinzugefügt": "{n} notes added", "Das hat nicht geklappt.": "That did not work.", "Tresor entsperren": "Unlock vault", "Tresor einrichten": "Set up vault", "Gib dein Passwort ein. Die Notizen werden erst dann auf diesem Gerät entschlüsselt.": "Enter your password. Your notes are only decrypted on this device after that.", "Lege ein Passwort fest. Alle Notizen werden damit mit AES-256 verschlüsselt, bevor sie gespeichert werden.": "Choose a password. All notes are encrypted with it using AES-256 before they are saved.", "Entsperren": "Unlock", "Tresor anlegen": "Create vault", "Einen Moment …": "One moment …", "Mindestens 8 Zeichen.": "At least 8 characters.", "Die Passwörter stimmen nicht überein.": "The passwords do not match.", "Beispielnotiz: Diese Notiz läuft in 7 Tagen ab. Dann fragt Chiffre, ob du sie verlängern oder löschen willst. Du kannst sie jederzeit löschen.": "Sample note: this note expires in 7 days. Then Chiffre asks whether you want to extend or delete it. You can delete it at any time.", "Dein Browser unterstützt die Verschlüsselung eventuell nicht.": "Your browser may not support the encryption.", "Falsches Passwort.": "Wrong password.", "Zu viele falsche Passwörter. Der Tresor wurde gelöscht.": "Too many wrong passwords. The vault was deleted.", "Falsches Passwort. Noch 1 Versuch, dann wird der Tresor gelöscht.": "Wrong password. 1 attempt left, then the vault is deleted.", "Falsches Passwort. Noch {n} Versuche, dann wird der Tresor gelöscht.": "Wrong password. {n} attempts left, then the vault is deleted.", "Tresor gelöscht": "Vault deleted", "Benachrichtigungen sind nicht erlaubt. Erlaube sie in den Android-Einstellungen.": "Notifications are not allowed. Allow them in the Android settings.", "Test läuft. In etwa einer Minute kommt eine Benachrichtigung. Du kannst die App schließen.": "Test running. A notification arrives in about a minute. You can close the app.", "Die Erinnerung ist aus.": "The reminder is off.", "Benachrichtigungen sind in Android ausgeschaltet. Erlaube sie in den Android-Einstellungen.": "Notifications are turned off in Android. Allow them in the Android settings.", "Nächste Erinnerung: keine geplant.": "Next reminder: none planned.", "Nächste Erinnerung: {when} Uhr ({kind}). Geplant insgesamt: {count}.": "Next reminder: {when} ({kind}). Planned in total: {count}.", "Vorwarnung vor dem Löschen": "warning before deletion", "Android erlaubt keine genauen Alarme, Benachrichtigungen können sich um Stunden verspäten.": "Android does not allow exact alarms, so notifications can be hours late.", "Bitte einmal das Passwort eingeben. Danach geht der Fingerabdruck wieder.": "Please enter your password once. Then the fingerprint works again.", "Chiffre fragt nur nach dem Passwort, wenn du es selbst eintippst.": "Chiffre only asks for the password when you type it yourself.", "Nächste Passwortabfrage spätestens am {date}.": "Next password prompt at the latest on {date}.", "Die Fingerabdrücke auf dem Gerät haben sich geändert. Gib dein Passwort ein und richte den Fingerabdruck neu ein.": "The fingerprints on this device have changed. Enter your password and set up the fingerprint again.", "Der Fingerabdruck hat nicht geklappt. Nutze das Passwort.": "The fingerprint did not work. Use the password.", "Richte den Fingerabdruck unter Einstellungen > Sicherheit neu ein.": "Set up the fingerprint again under Settings > Security.", "Der Fingerabdruck ist nach zu vielen Fehlversuchen kurz gesperrt. Nutze das Passwort oder versuche es gleich noch einmal.": "The fingerprint is locked for a moment after too many failed attempts. Use the password or try again shortly.", "Richte zuerst in den Android-Einstellungen einen Fingerabdruck ein.": "First set up a fingerprint in the Android settings.", "Der Fingerabdruck entsperrt Chiffre. Das Passwort funktioniert weiterhin. Ändern sich die Fingerabdrücke auf dem Gerät, wird er automatisch abgeschaltet.": "The fingerprint unlocks Chiffre. The password still works. If the fingerprints on the device change, it is turned off automatically.", "Entsperre Chiffre zusätzlich mit deinem Fingerabdruck. Dafür merkt sich Android dein Passwort, geschützt durch den Fingerabdruck. Ohne Fingerabdruck ist es nicht lesbar.": "Also unlock Chiffre with your fingerprint. For that Android remembers your password, protected by the fingerprint. Without the fingerprint it cannot be read.", "Bitte das Passwort eingeben.": "Please enter the password.", "Fingerabdruck ist eingerichtet": "Fingerprint is set up", "Fingerabdruck ist ausgeschaltet": "Fingerprint is turned off", "Fehlercode: {c}": "Error code: {c}", "Android hat die Abfrage abgebrochen. Versuche es noch einmal oder nutze das Passwort.": "Android cancelled the prompt. Try again or use your password.", "Das gemerkte Passwort passt nicht mehr. Gib dein Passwort ein.": "The remembered password no longer fits. Enter your password.", "Farbe der neuen Notiz": "Color of the new note", "{n} ausgewählt": "{n} selected", "Auswahl beenden": "End selection", "Alle auswählen": "Select all", "Auswahl aufheben": "Clear selection", "Angeheftet ({n})": "Pinned ({n})", "Nicht mehr angeheftet ({n})": "Unpinned ({n})", "{n} Notizen gelöscht": "{n} notes deleted", "{n} gesperrte Notizen übersprungen": "{n} locked notes skipped", "Erledigte Punkte in Checklisten": "Done items in checklists", "Unten sammeln": "Collect at the bottom", "Stehen lassen": "Leave in place", "Punkt ausrücken": "Outdent item", "Punkt einrücken": "Indent item", "Punkt nach oben": "Move item up", "Punkt nach unten": "Move item down", "Erledigte nach unten sortieren": "Sort done items to the bottom", "Erledigte Punkte löschen": "Delete done items", "Erledigte nach unten sortiert": "Done items sorted to the bottom", "Erledigte Punkte gelöscht": "Done items deleted", "Alle Haken entfernen": "Uncheck all", "Alle Haken entfernt": "All unchecked", "Alle abhaken": "Check all", "Alle abgehakt": "All checked", "Ohne Passwort starten": "Start without password", "Tage": "days", "Wochen": "weeks", "Monate": "months", "Jahre": "years", "Abstand": "Interval", "Einheit": "Unit", "alle {n} Tage": "every {n} days", "alle {n} Wochen": "every {n} weeks", "alle {n} Monate": "every {n} months", "alle {n} Jahre": "every {n} years", "Tag": "day", "Woche": "week", "Monat": "month", "Jahr": "year", "Geteilt: steht zum Speichern bereit, {n} nicht übernommen": "Shared: ready to save, {n} not added", "Die geteilte Datei ist nicht mehr lesbar. Bitte noch einmal teilen.": "The shared file can no longer be read. Please share it again.", "Diese Bilder können nicht gelesen werden.": "These images cannot be read.", "Erweitert ist an. Zurück zu Einfach geht hier jederzeit, ohne Rückfrage.": "Advanced is on. You can go back to Simple here at any time, without confirmation.", "Erweitert einschalten?": "Turn on Advanced?", "Erweitert zeigt zusätzliche Werkzeuge, etwa die Suche in einer Notiz, Verweise zwischen Notizen und das Sperren einzelner Notizen.": "Advanced shows extra tools, such as searching within a note, links between notes and locking individual notes.", "Die Menüs werden dadurch etwas voller. Du kannst jederzeit hier in den Einstellungen zu Einfach zurückkehren.": "The menus get a little fuller. You can return to Simple here in the settings at any time.", "Deine Notizen sind verschlüsselt": "Your notes are encrypted", "Chiffre verschlüsselt deine Notizen mit einem Schlüssel, der geschützt in diesem Gerät liegt. Andere Apps kommen nicht an sie heran. Wer dein entsperrtes Handy in der Hand hat, kann sie aber lesen.": "Chiffre encrypts your notes with a key that is kept protected on this device. Other apps can't get at them. But anyone who has your unlocked phone in hand can read them.", "Der Schlüssel liegt im Schlüsselspeicher dieses Geräts (Android-Keystore). Das schützt, wenn jemand die Dateien der App ausliest.": "The key is kept in this device's key store (Android Keystore). This protects you if someone reads the app's files.", "Möchtest du Chiffre zusätzlich mit einem Passwort sperren?": "Do you also want to lock Chiffre with a password?", "Benachrichtigung testen": "Test notification", "Die Sicherung ist verschlüsselt. Zum Wiederherstellen brauchst du dein Passwort.": "The backup is encrypted. To restore it you need your password.", "Die Sicherung ist mit deinem Sicherungspasswort verschlüsselt. Du brauchst es zum Wiederherstellen.": "The backup is encrypted with your backup password. You need it to restore.", "Beim ersten Sichern legst du ein Sicherungspasswort fest. Damit wird die Sicherung verschlüsselt, und du brauchst es zum Wiederherstellen.": "When you back up for the first time, you set a backup password. It encrypts the backup, and you need it to restore.", "alle 2 Wochen": "every 2 weeks", "alle 4 Wochen": "every 4 weeks", "alle 3 Monate": "every 3 months", "Neues Sicherungspasswort": "New backup password", "Neues Sicherungspasswort wiederholen": "Repeat new backup password", "{x} ist an. Ändern unter Erweitert.": "{x} is on. Change it under Advanced.", "{x} sind an. Ändern unter Erweitert.": "{x} are on. Change them under Advanced.", "und": "and", "Zeichnung öffnen": "Open drawing", "Geteilt: steht zum Speichern bereit": "Shared: ready to save", "Notizen, {n} warten": "Notes, {n} waiting", "Zurück zu den Notizen, {n} warten": "Back to notes, {n} waiting", "Eine Notiz wird in {x} gelöscht": "A note will be deleted in {x}", "{n} Notizen werden bald gelöscht, die erste in {x}": "{n} notes will be deleted soon, the first in {x}", "Ansehen": "View", "Erinnerungen wie ein Wecker": "Reminders like an alarm clock", "Klingelt auch im Vibrationsmodus und wiederholt sich, bis du reagierst. „Nicht stören“ gilt weiter, außer du erlaubst dort Wecker.": "Rings even in vibrate mode and repeats until you respond. Do Not Disturb still applies unless you allow alarms there.", "Ton und Vibration ändern": "Change sound and vibration", "Frühere Fassungen": "Earlier versions", "Verlauf löschen": "Delete history", "Verlauf gelöscht": "History deleted", "Chiffre merkt sich bis zu 5 frühere Fassungen, verschlüsselt wie die Notiz.": "Chiffre keeps up to 5 earlier versions, encrypted like the note.", "Wiederherstellen": "Restore", "Fassung wiederhergestellt": "Version restored", "Erst speichern, dann eine frühere Fassung wählen.": "Save first, then choose an earlier version.", "Notiz verlinken": "Link a note", "Eigene Farbe": "Custom color", "Eigene Farbe hinzufügen": "Add custom color", "Neue Farbe": "New color", "Farbton und Sättigung": "Hue and saturation", "Helligkeit": "Brightness", "Hex-Code": "Hex code", "Entfernen": "Remove", "Wirklich entfernen": "Really remove", "1 Notiz wird farblos.": "1 note loses its color.", "{n} Notizen werden farblos.": "{n} notes lose their color.", "Keine Notiz hat diese Farbe.": "No note has this color.", "1 Bild konnte nicht übernommen werden.": "1 image could not be restored.", "{n} Bilder konnten nicht übernommen werden.": "{n} images could not be restored.", "Verweis entfernen": "Remove link", "Notiz nicht mehr da": "Note no longer exists", "Diese Notiz gibt es nicht mehr.": "This note no longer exists.", "Verlinkt von": "Linked from", "Höchstens {n} Verweise pro Notiz.": "At most {n} links per note.", "Es gibt noch keine andere Notiz.": "There is no other note yet.", "1 Verweis": "1 link", "{n} Verweise": "{n} links", "Verweise: {s}": "Links: {s}", "Ohne Titel": "Untitled", "Nächster Überblick: {when}": "Next overview: {when}", "Kein Überblick gestellt. Sind die Benachrichtigungen an?": "No overview scheduled. Are notifications on?", "Schlüssel geschützt im eigenen Sicherheitschip des Geräts (StrongBox).": "Key protected in the device's own security chip (StrongBox).", "Schlüssel geschützt im abgeschirmten Bereich des Prozessors (TEE).": "Key protected in the processor's isolated area (TEE).", "Schlüssel geschützt durch Hardware des Geräts.": "Key protected by the device hardware.", "Achtung: Dieses Gerät schützt den Schlüssel nur per Software, nicht durch Hardware.": "Note: this device protects the key in software only, not in hardware.", "Die sichere Schlüsselableitung (Argon2id) läuft auf diesem Gerät nicht. Chiffre legt deshalb nichts mit schwächerem Schutz an.": "Secure key derivation (Argon2id) does not work on this device. Chiffre therefore does not create anything with weaker protection.", "Morgen-Überblick": "Morning overview", "Uhrzeit": "Time", "Wochentage": "Weekdays", "Mo": "Mon", "Di": "Tue", "Mi": "Wed", "Do": "Thu", "Fr": "Fri", "Sa": "Sat", "So": "Sun", "Eine kurze Benachrichtigung, was heute ansteht, etwa „Heute: 2 Erinnerungen · 1 Notiz läuft ab“. Ohne Inhalt, und nur wenn etwas ansteht.": "A short notification of what is due today, such as “Today: 2 reminders · 1 note expires”. No content, and only when something is due.", "Fokus": "Focus", "Papier": "Paper", "Im Fokus": "In focus", "{k} von {n} Notizen": "{k} of {n} notes", "Gerade steht nichts an.": "Nothing needs your attention right now.", "Alle Notizen": "All notes", "Symbole für Etiketten": "Symbols for labels", "{k} von {n}": "{k} of {n}", "Kein Symbol": "No symbol", "Symbol für #{t}": "Symbol for #{t}", "Wecker": "Alarm clock", "Herz": "Heart", "Blitz": "Lightning", "Haus": "Home", "Einkauf": "Shopping", "Arbeit": "Work", "Stern": "Star", "Buch": "Book", "Telefon": "Phone", "Geld": "Money", "Menschen": "People", "Reise": "Travel", "Arzt": "Doctor", "Auto": "Car", "Bleistift": "Pencil", "Handy": "Mobile phone", "Ein Symbol erscheint auf jeder Karte mit diesem Etikett. Die Zuordnung ist verschlüsselt und bleibt auf diesem Gerät.": "A symbol appears on every card with this label. The assignment is encrypted and stays on this device.", "Fokus zeigt nur das Wichtigste: fällige Erinnerungen, Abgelaufenes, Erinnerungen und Ablauf in den nächsten 24 Stunden, und Angeheftetes. Höchstens vier Karten.": "Focus only shows what matters most: due reminders, expired notes, reminders and expiry in the next 24 hours, and pinned notes. At most four cards.", "Papier: warmer Papierton im Hellen, weiches Anthrazit im Dunkeln, gedämpfte Farben. Ruhiger für die Augen.": "Paper: a warm paper tone in light mode, soft charcoal in dark mode, muted colors. Easier on the eyes.", "heute, {t}": "today, {t}", "morgen, {t}": "tomorrow, {t}", "Erinnern: {when}": "Remind: {when}", "Erinnerung setzen: {when}": "Set reminder: {when}", "Vorschlag ausblenden": "Hide suggestion", "Erinnerung beim Speichern: {when}": "Reminder when saved: {when}", "Später erinnert: {when}": "Snoozed to {when}", "Tresor wird geöffnet": "Opening vault", "Chiffre öffnet sich dann ohne Abfrage. Die Notizen bleiben verschlüsselt, aber wer dein entsperrtes Handy hat, kann sie lesen. Ein Passwort kannst du später in den Einstellungen festlegen.": "Chiffre then opens without asking. Your notes stay encrypted, but anyone holding your unlocked phone can read them. You can set a password later in the settings.", "Ohne Passwort": "Without password", "Chiffre öffnet sich ohne Abfrage": "Chiffre opens without asking", "Chiffre öffnet sich ohne Passwort. Die Notizen bleiben verschlüsselt, der Schlüssel liegt im Schlüsselspeicher dieses Geräts (Android-Keystore). Das schützt, wenn jemand die Dateien der App ausliest, aber nicht vor jemandem, der dein entsperrtes Handy in der Hand hat.": "Chiffre opens without a password. Your notes stay encrypted; the key is kept in this device's key store (Android Keystore). That protects you if someone reads the app's files, but not against someone holding your unlocked phone.", "Mit einem Passwort sind Sperre, Fingerabdruck, Code und Zerstörungscode wieder verfügbar.": "With a password, locking, fingerprint, code and panic code are available again.", "Passwort festlegen": "Set password", "Ohne Passwort öffnen": "Open without password", "Chiffre öffnet sich dann ohne Abfrage. Die Notizen bleiben verschlüsselt, der Schlüssel liegt im Schlüsselspeicher dieses Geräts. Wer dein entsperrtes Handy hat, kann sie lesen.": "Chiffre then opens without asking. Your notes stay encrypted; the key is kept in this device's key store. Anyone holding your unlocked phone can read them.", "Fingerabdruck, Code, Zerstörungscode und das Löschen nach Fehlversuchen werden dabei ausgeschaltet. Sicherungen bekommen ein eigenes Sicherungspasswort.": "Fingerprint, code, panic code and deleting after failed attempts are turned off. Backups get their own backup password.", "Der Fingerabdruck und weitere Schutzfunktionen werden dabei ausgeschaltet. Sicherungen bekommen ein eigenes Sicherungspasswort.": "Fingerprint and other protections are turned off. Backups get their own backup password.", "Sicherungspasswort": "Backup password", "Sicherungspasswort wiederholen": "Repeat backup password", "Sicherungspasswort festlegen": "Set backup password", "Sicherungspasswort ändern": "Change backup password", "Sicherungspasswort ist festgelegt. Damit öffnest du die Sicherung auch auf einem anderen Gerät.": "Backup password is set. With it you can open the backup on another device too.", "Sicherungen brauchen ein eigenes Passwort, damit du sie auf einem anderen Gerät öffnen kannst. Lege es jetzt fest.": "Backups need their own password so you can open them on another device. Set it now.", "Die Sicherung ist mit deinem Sicherungspasswort verschlüsselt und nur damit lesbar. Sie enthält die Notizen zum Zeitpunkt des Exports, auch wenn sie später ablaufen. Lösche alte Sicherungen, wenn sie nicht mehr gebraucht werden.": "The backup is encrypted with your backup password and can only be read with it. It contains the notes as of the export, even if they expire later. Delete old backups when you no longer need them.", "Lege zuerst ein Sicherungspasswort fest.": "Set a backup password first.", "Sicherungspasswort festgelegt. Ältere Sicherungen gelten weiter mit ihrem alten Passwort.": "Backup password set. Older backups still work with their old password.", "Passwort festgelegt. Chiffre fragt es ab jetzt beim Öffnen ab.": "Password set. Chiffre asks for it when opening from now on.", "Chiffre öffnet sich jetzt ohne Passwort. Lege unter Sicherung ein Sicherungspasswort fest.": "Chiffre now opens without a password. Set a backup password under Backup.", "Chiffre öffnet sich jetzt ohne Passwort. Beim ersten Sichern legst du ein Sicherungspasswort fest.": "Chiffre now opens without a password. When you first back up, you set a backup password.", "Der Schlüsselspeicher des Geräts ist nicht verfügbar. Lege ein Passwort fest.": "The device's key store is not available. Set a password.", "Der Schlüsselspeicher des Geräts ist nicht verfügbar.": "The device's key store is not available.", "Der gespeicherte Schlüssel lässt sich auf diesem Gerät nicht lesen. Stelle eine Sicherung wieder her oder lösche den Tresor.": "The stored key cannot be read on this device. Restore a backup or delete the vault.", "Nichts zu ändern.": "Nothing to change."};
+const EN = {"Speichern fehlgeschlagen: Der Tresor ist voll. Lösche nicht mehr benötigte Notizen. Deine letzten Änderungen sind noch nicht gespeichert.": "Saving failed: the vault is full. Delete notes you no longer need. Your latest changes are not saved yet.", "Speichern fehlgeschlagen. Deine letzten Änderungen sind noch nicht gespeichert. Bitte versuche es erneut.": "Saving failed. Your latest changes are not saved yet. Please try again.", "Ungespeicherte Änderungen wiederhergestellt.": "Unsaved changes restored.", "Die Bilder dieser Sicherung passen nicht in den Speicher. Am bisherigen Tresor wurde nichts verändert.": "The images of this backup don't fit into storage. Your current vault was left unchanged.", "PDF": "PDF", "PDF, {n} Seiten": "PDF, {n} pages", "PDF entfernen": "Remove PDF", "Diese PDF hat {n} Seiten. Möglich sind höchstens {m}.": "This PDF has {n} pages. The maximum is {m}.", "Diese PDF ist zu groß. Möglich sind höchstens {m} MB.": "This PDF is too large. The maximum is {m} MB.", "Diese PDF hat {n} Seiten, in dieser Notiz ist noch Platz für {m} Bilder.": "This PDF has {n} pages; this note has room for {m} more images.", "Diese PDF ist mit einem Passwort geschützt und kann nicht angehängt werden.": "This PDF is password protected and can't be attached.", "Diese PDF kann nicht gelesen werden.": "This PDF can't be read.", "Das Lesen dieser PDF hat zu lange gedauert und wurde abgebrochen.": "Reading this PDF took too long and was stopped.", "Eine frühere PDF wird noch gelesen oder hängt. Versuche es gleich noch einmal oder starte Chiffre neu.": "An earlier PDF is still being read or is stuck. Try again in a moment or restart Chiffre.", "Die Größe dieser PDF lässt sich nicht feststellen. Speichere sie zuerst auf dem Gerät und versuche es dann noch einmal.": "The size of this PDF can't be determined. Save it on the device first and try again.", "Dunkler Hintergrund": "Dark background", "Standard": "Default", "Echtes Schwarz": "True black", "Echtes Schwarz wirkt nur im dunklen Modus und spart bei OLED-Bildschirmen Strom.": "True black only applies in dark mode and saves power on OLED screens.", "Sperre, Fingerabdruck, Passwort": "Lock, fingerprint, password", "Erinnerungen und Ablaufhinweise": "Reminders and expiry notices", "Exportieren und wiederherstellen": "Export and restore", "Hier ist alles verschlüsselt": "Everything here is encrypted", "Notizen, Listen und Erinnerungen. Nur du kannst sie lesen.": "Notes, lists and reminders. Only you can read them.", "Erste Notiz schreiben": "Write your first note", "Zurück": "Back", "Weitere Sicherheitsoptionen": "More security options", "Wiederholung": "Repeat", "Täglich": "Daily", "Wöchentlich": "Weekly", "Monatlich": "Monthly", "Jährlich": "Yearly", "täglich": "daily", "wöchentlich": "weekly", "monatlich": "monthly", "jährlich": "yearly", "Nächste Erinnerung: {when}": "Next reminder: {when}", "Erledigt. Nächste Erinnerung: {when}": "Done. Next reminder: {when}", "Funktionsumfang": "Feature set", "Erweiterte Funktionen": "Advanced features", "Zeigt zusätzliche Funktionen, etwa die Suche in einer Notiz, Verweise und das Sperren einzelner Notizen.": "Shows extra features, such as searching within a note, links and locking individual notes.", "Einfach": "Simple", "Erweitert zeigt zusätzliche Funktionen in den Menüs, etwa die Suche in einer Notiz und die Pfeile für Unterpunkte in Checklisten.": "Advanced shows extra functions in the menus, such as searching within a note and the arrows for sub-items in checklists.", "In Notiz suchen": "Find in note", "{n} Treffer": "{n} matches", "1 Treffer": "1 match", "Vorheriger Treffer": "Previous match", "Nächster Treffer": "Next match", "Suche schließen": "Close search", "löscht automatisch": "deletes automatically", "Löscht nach Ablauf automatisch": "Deletes automatically after expiry", "Löscht nicht automatisch": "Does not delete automatically", "Ablauf am {date}": "Expires on {date}", "Entwurf verwerfen": "Discard draft", "Nur lesen": "Read only", "Wiederholen": "Redo", "Beim Antippen einer Notiz": "When tapping a note", "Lesen": "Read", "Änderungen verwerfen": "Discard changes", "Auto-Löschen ausschalten": "Turn off auto-delete", "Farbe ändern": "Change color", "Ablauf ändern": "Change expiry", "Keine Erinnerung": "No reminder", "Erinnerung entfernt": "Reminder removed", "Tresor sperren": "Lock vault", "Wird beim Speichern gesperrt": "Will be locked when you save", "Wird beim Speichern entsperrt": "Will be unlocked when you save", "Sperre beim Speichern aufheben": "Remove lock when saving", "Übernehmen": "Apply", "Notiz": "Note", "Bearbeiten": "Edit", "Nicht gespeichert. Noch einmal zurück verwirft die Änderungen.": "Not saved. Going back once more discards the changes.", "Farbe · Anheften · Auto-Löschen": "Colour · Pin · Auto-delete", "Erinnerung · Ablauf · Farbe · Sperren": "Reminder · Expiry · Colour · Lock", "Notiz sperren (gegen Bearbeiten und Abhaken)": "Lock note (against editing and ticking off)", "Titel": "Title", "Mehr": "More", "Weniger": "Less", "Eigene Zeit": "Custom time", "Eigener Abstand": "Custom interval", "Erinnern am": "Remind me on", "Datum und Uhrzeit": "Date and time", "Notiz ist gesperrt. Zum Lösen erst entsperren (Schloss unten in der Notiz).": "Note is locked. Unlock it first to unpin (lock at the bottom of the note).", "Notiz ist gesperrt. Zum Anheften erst entsperren (Schloss unten in der Notiz).": "Note is locked. Unlock it first to pin (lock at the bottom of the note).", "Notiz ist gesperrt. Für eine Erinnerung erst entsperren (Schloss unten in der Notiz).": "Note is locked. Unlock it first to set a reminder (lock at the bottom of the note).", "Notiz ist gesperrt. Zum Erledigen erst entsperren (Schloss unten in der Notiz).": "Note is locked. Unlock it first to mark it done (lock at the bottom of the note).", "Gesperrt": "Locked", "Gesperrt: zum Bearbeiten erst unten auf das Schloss tippen": "Locked: tap the lock at the bottom first to edit", "Notiz entsperren": "Unlock note", "Notiz sperren": "Lock note", "Notiz gesperrt": "Note locked", "Notiz entsperrt": "Note unlocked", "Notiz ist gesperrt. Zum Bearbeiten erst entsperren (Schloss unten in der Notiz).": "Note is locked. Unlock it first to edit (lock at the bottom of the note).", "Link kopieren": "Copy link", "Als erledigt markieren": "Mark as done", "Erledigt, tippen für wieder offen": "Done, tap to reopen", "Wieder offen": "Open again", "nach Ablauf": "by expiry", "nach Bearbeitung": "by last edit", "Bearbeitet": "Edited", "Angeheftet, dann zuletzt bearbeitet": "Pinned first, then last edited", "Angeheftet, dann alphabetisch": "Pinned first, then alphabetical", "In 1 Stunde": "In 1 hour", "Heute Abend": "This evening", "Morgen früh": "Tomorrow morning", "Nächste Woche": "Next week", "Erinnerung schnell wählen": "Quick reminder choice", "Erledigt": "Done", "Behalten": "Keep", "Einstellungen": "Settings", "Sperren": "Lock", "Passwort": "Password", "Passwort wiederholen": "Repeat password", "Dieses Passwort lässt sich nicht zurücksetzen. Ohne Passwort sind die Notizen nicht lesbar. Gespeichert wird nur auf diesem Gerät. Mit einer Sicherung kannst du Notizen später auf ein anderes Gerät oder in eine neue Installation übertragen.": "This password cannot be reset. Without it your notes cannot be read. Everything is stored on this device only. With a backup you can later move your notes to another device or a new installation.", "Mit Fingerabdruck entsperren": "Unlock with fingerprint", "Sicherung wiederherstellen": "Restore backup", "Tresor löschen": "Delete vault", "Damit werden alle Notizen unwiderruflich gelöscht. Zurückholen kannst du sie nur mit einer Sicherungsdatei. Sicherungen im Sicherungsordner, auf einem Stick oder als exportierte Datei werden nicht mitgelöscht, die musst du selbst entfernen. Tippe zur Bestätigung das Wort": "This deletes all notes permanently. You can only get them back with a backup file. Backups in the backup folder, on a USB stick or exported as a file are not deleted; you have to remove them yourself. To confirm, type the word", "LÖSCHEN": "DELETE", "ein.": "", "Bestätigung": "Confirmation", "Tresor endgültig löschen": "Delete vault for good", "Abbrechen": "Cancel", "Wähle die Sicherungsdatei oder füge ihren Text ein. Dann gib das Passwort ein, das beim Erstellen der Sicherung galt.": "Choose the backup file or paste its text. Then enter the password that was valid when the backup was made.", "Sicherungsdatei": "Backup file", "oder Text der Sicherung": "or backup text", "Passwort der Sicherung": "Backup password", "Wiederherstellen": "Restore", "Dieser Browser erlaubt kein Speichern. Die Notizen bleiben nur, solange diese Seite offen ist.": "This browser does not allow saving. Your notes only last while this page stays open.", "Jetzt sichern": "Back up now", "In 3 Tagen erinnern": "Remind me in 3 days", "Seiten": "Pages", "Schreiben": "Write", "Notizen": "Notes", "Neue Notiz": "New note", "Text": "Text", "Was soll nur für kurze Zeit existieren?": "What should only exist for a short time?", "Checkliste": "Checklist", "Mit #Etikett versiehst du Notizen mit Etiketten.": "Add #keywords to give notes labels.", "Ablauf nach": "Expires after", "Läuft in {d} ab": "Expires in {d}", "Läuft am {date} ab": "Expires on {date}", "3 Monaten": "3 months", "Erinnerung {when}": "Reminder {when}", "keine Erinnerung": "no reminder", "Ablaufzeit": "Expiry time", "Datum": "Date", "Farbe": "Color", "Oben anheften": "Pin to top", "Nach Ablauf automatisch löschen": "Delete automatically after expiry", "Ohne Häkchen fragt Chiffre beim Ablauf nach. Mit Häkchen wird die Notiz beim nächsten Öffnen der App ohne Nachfrage gelöscht.": "Without the tick, Chiffre asks when a note expires. With the tick, the note is deleted without asking the next time you open the app.", "Verschlüsselt speichern": "Save encrypted", "Notizen durchsuchen": "Search notes", "Suche leeren": "Clear search", "Etiketten": "Labels", "Abgelaufen": "Expired", "Was soll damit passieren?": "What should happen to them?", "Aktiv": "Active", "Angeheftet, dann bald ablaufend": "Pinned first, then expiring soonest", "Schließen": "Close", "Darstellung": "Appearance", "System": "System", "Hell": "Light", "Dunkel": "Dark", "Ansicht der Notizen": "Note layout", "Liste": "List", "Kacheln": "Tiles", "Kompakt": "Compact", "Sortieren nach": "Sort by", "Ablauf": "Expiry", "Neueste": "Newest", "Beim Öffnen zeigen": "Show on opening", "Farben": "Colors", "Hintergrundbild": "Wallpaper", "Chiffre-Grün": "Chiffre green", "Fingerabdruck": "Fingerprint", "Passwort zur Bestätigung": "Password to confirm", "Fingerabdruck einrichten": "Set up fingerprint", "Fingerabdruck ausschalten": "Turn off fingerprint", "Passwort trotzdem abfragen": "Ask for the password anyway", "Nie": "Never", "Jede Woche": "Every week", "Alle 2 Wochen": "Every 2 weeks", "Alle 4 Wochen": "Every 4 weeks", "Sicherheit": "Security", "Automatisch sperren": "Lock automatically", "Sofort beim Verlassen": "Immediately when leaving", "Nach 1 Minute": "After 1 minute", "Nach 5 Minuten": "After 5 minutes", "Tresor nach Fehlversuchen löschen": "Delete vault after failed attempts", "Aus": "Off", "An": "On", "An · mit Morgen-Überblick": "On · with morning overview", "Zuletzt bearbeitet": "Last edited", "Nach 5 falschen Passwörtern": "After 5 wrong passwords", "Nach 10 falschen Passwörtern": "After 10 wrong passwords", "Nach 20 falschen Passwörtern": "After 20 wrong passwords", "Einschalten": "Turn on", "Erinnerung": "Reminder", "Benachrichtigungen bei Erinnerung und Ablauf": "Notifications for reminders and expiry", "Vorwarnung vor dem automatischen Löschen": "Warning before automatic deletion", "1 Stunde vorher": "1 hour before", "6 Stunden vorher": "6 hours before", "12 Stunden vorher": "12 hours before", "1 Tag vorher": "1 day before", "Die Benachrichtigungen sind neutral: „Eine Notiz ist abgelaufen“ und, bei Notizen mit automatischem Löschen, „Eine Notiz wird bald gelöscht“. Der Text der Notiz steht nie darin.": "The notifications are neutral: “A note has expired” and, for notes with automatic deletion, “A note will be deleted soon”. The note text is never included.", "Test in 1 Minute": "Test in 1 minute", "Sicherung": "Backup", "Die Sicherung ist so verschlüsselt wie dein Tresor und nur mit deinem Passwort lesbar. Sie enthält die Notizen zum Zeitpunkt des Exports, auch wenn sie später ablaufen. Lösche alte Sicherungen, wenn sie nicht mehr gebraucht werden. Sicherungen aus früheren Versionen sind schwächer geschützt (PBKDF2). Ersetze sie durch neue.": "The backup is encrypted like your vault and can only be read with your password. It contains the notes as of the export, even if they expire later. Delete old backups when you no longer need them. Backups from earlier versions are less strongly protected (PBKDF2). Replace them with new ones.", "Als Datei sichern": "Save as file", "Text kopieren": "Copy text", "Ans Sichern erinnern": "Remind me to back up", "Alle 3 Monate": "Every 3 months", "Notizen aus einer Sicherung hinzufügen. Vorhandene Notizen bleiben erhalten.": "Add notes from a backup. Existing notes are kept.", "Hinzufügen": "Add", "Sprache": "Language", "Titel (optional)": "Title (optional)", "Erweitert": "Advanced", "Löschen nach {n} Fehlversuchen": "Wipe after {n} failed attempts", "Aus einer Sicherung hinzufügen": "Add from a backup", "Vorhandene Notizen bleiben erhalten.": "Existing notes are kept.", "Aussehen": "Appearance", "Design": "Theme", "Farbschema": "Color scheme", "Notizenliste": "Note list", "Ansicht": "View", "Benachrichtigungen": "Notifications", "Benachrichtigungen bei Erinnerung und Ablauf gibt es nur in der Android-App. Hier erscheinen betroffene Notizen oben, sobald du Chiffre öffnest.": "Notifications for reminders and expiry only exist in the Android app. Here, affected notes appear at the top as soon as you open Chiffre.", "Anhängen": "Attach", "Was willst du festhalten? Mit #Etikett ordnest du Notizen.": "What do you want to keep? Use #label to organize notes.", "Aus: Chiffre fragt beim Ablauf nach. An: Die Notiz wird ohne Nachfrage gelöscht.": "Off: Chiffre asks when it expires. On: the note is deleted without asking.", "Erinnerung": "Reminder", "Diese Notizen warten auf dich": "These notes are waiting for you", "Erinnern am (Datum und Uhrzeit)": "Remind me on (date and time)", "Erinnerung: {when}": "Reminder: {when}", "Erinnert am {when}": "Reminder on {when}", "Erledigt": "Done", "+1 Std.": "+1 hr", "Erinnerung erledigt": "Reminder done", "Erinnerung neu gesetzt: {when}": "Reminder moved to {when}", "Die Erinnerung liegt in der Vergangenheit.": "The reminder is in the past.", "Gespeichert. Der Ablauf wurde hinter die Erinnerung gelegt.": "Saved. The expiry was moved to after the reminder.", "Erinnerung an eine Notiz": "Reminder for a note", "Ohne die Android-App steht die Notiz oben, sobald du Chiffre öffnest. Eine Benachrichtigung gibt es dort nicht.": "Without the Android app, the note appears at the top as soon as you open Chiffre. There is no notification.", "Die Benachrichtigung zeigt keinen Inhalt. Die Notiz steht dann oben, sobald du Chiffre öffnest.": "The notification shows no content. The note then appears at the top when you open Chiffre.", "Benachrichtigungen sind aus. Einschalten unter Einstellungen > Benachrichtigungen. Die Notiz steht trotzdem oben, sobald du Chiffre öffnest.": "Notifications are off. Turn them on under Settings > Notifications. The note still appears at the top when you open Chiffre.", "Noch keine Notiz": "No notes yet", "Schreib die erste und leg fest, wann sie abläuft.": "Write the first one and choose when it expires.", "Notiz schreiben": "Write a note", "Schriftgröße": "Text size", "Klein": "Small", "Normal": "Normal", "Groß": "Large", "Sehr groß": "Extra large", "Weitere Optionen": "More options", "Angeheftet": "Pinned", "Löscht automatisch": "Auto-delete", "Passwort anzeigen": "Show password", "Passwort verbergen": "Hide password", "Sperre": "Locking", "Das hat nicht geklappt. Bitte erneut versuchen.": "That did not work. Please try again.", "Zu kurz. Mindestens {n} Zeichen.": "Too short. At least {n} characters.", "Schwach: enthält ein sehr häufiges Muster.": "Weak: contains a very common pattern.", "Schwach. Länger und mit mehr Wörtern wird es besser.": "Weak. Longer and with more words is better.", "Mittel. Mehr Länge macht es deutlich sicherer.": "Fair. More length makes it much safer.", "Stark.": "Strong.", "Mindestens {n} Zeichen.": "At least {n} characters.", "Tipp: Am besten 5 bis 6 zufällige Wörter, mit Bindestrich verbunden. Das merkt man sich leicht und es ist sehr schwer zu erraten.": "Tip: ideally 5 to 6 random words joined with hyphens. Easy to remember and very hard to guess.", "Passwort ändern": "Change password", "Lege ein neues Passwort fest. Notizen und Bilder werden dabei neu verschlüsselt, das dauert einen Moment.": "Set a new password. Notes and images are re-encrypted, which takes a moment.", "Aktuelles Passwort": "Current password", "Neues Passwort": "New password", "Neues Passwort wiederholen": "Repeat new password", "Das aktuelle Passwort ist falsch.": "The current password is wrong.", "Bitte das aktuelle Passwort eingeben.": "Please enter the current password.", "Das neue Passwort ist gleich dem aktuellen.": "The new password is the same as the current one.", "Passwort geändert.": "Password changed.", "Passwort geändert": "Password changed", "Ältere Sicherungen gelten weiter nur mit dem alten Passwort. Lege jetzt eine neue Sicherung an.": "Older backups still only work with the old password. Create a new backup now.", "Der Fingerabdruck wurde ausgeschaltet. Richte ihn unter Fingerabdruck neu ein.": "Fingerprint unlock was switched off. Set it up again under Fingerprint.", "Zum Bearbeiten den Stift antippen": "Tap the pencil to edit", "Alle": "All", "Läuft bald ab": "Expiring soon", "In den nächsten 24 Stunden": "In the next 24 hours", "Bild": "Image", "Foto": "Photo", "Bild {n}": "Image {n}", "Bild entfernen": "Remove image", "Bild fehlt": "Image missing", "Vorheriges Bild": "Previous image", "Nächstes Bild": "Next image", "Dieses Bild kann nicht gelesen werden.": "This image cannot be read.", "Dieses Bild ist zu groß.": "This image is too large.", "Diese Bilder sind zu groß.": "These images are too large.", "Diese PDF ist zu umfangreich: Ihre Seiten ergäben zusammen mehr als {m} MB.": "This PDF is too extensive: its pages would add up to more than {m} MB.", "Bilder werden hier nicht unterstützt.": "Images are not supported here.", "Höchstens {n} Bilder pro Notiz.": "At most {n} images per note.", "Insgesamt sind höchstens {n} Bilder möglich.": "At most {n} images in total.", "Die Sicherung ist zu groß. Entferne einige Bilder.": "The backup is too large. Remove some images.", "Text kopiert. Bilder sind nur in der Datei.": "Text copied. Images are only in the file.", "Zeichnen": "Draw", "Zeichnung": "Drawing", "Zeichnung bearbeiten": "Edit drawing", "Zeichnung entfernen": "Remove drawing", "Fertig": "Done", "Stiftfarbe": "Pen color", "Strichstärke": "Stroke width", "Tinte": "Ink", "Dünn": "Thin", "Mittel": "Medium", "Dick": "Thick", "Radierer": "Eraser", "Alles löschen": "Clear all", "Zeichenfläche": "Drawing area", "Nochmal tippen, um die Änderungen zu verwerfen.": "Tap again to discard the changes.", "Über Chiffre": "About Chiffre", "Entwickelt von": "Developed by", "Kontakt": "Contact", "Quellcode": "Source code", "Kopiert": "Copied", "Alles bleibt auf diesem Gerät. Chiffre sendet nichts ins Internet.": "Everything stays on this device. Chiffre sends nothing to the internet.", "Ohne Ablauf": "No expiry", "Ohne Ablauf gesetzt": "Set to no expiry", "z. B. Baumarkt": "e.g. Hardware store", "Rot": "Red", "Orange": "Orange", "Gelb": "Yellow", "Grün": "Green", "Blau": "Blue", "Violett": "Violet", "Keine Farbe": "No color", "1 Stunde": "1 hour", "6 Stunden": "6 hours", "1 Tag": "1 day", "1 Woche": "1 week", "1 Monat": "1 month", "3 Monate": "3 months", "Datum wählen": "Pick a date", "{n} Min.": "{n} min", "{n} Std.": "{n} h", "{n} Tag": "{n} day", "{n} Tagen": "{n} days", "seit {x} abgelaufen": "expired {x} ago", "wird in {x} gelöscht": "deleted in {x}", "läuft in {x} ab": "expires in {x}", "Rückgängig": "Undo", "Speichern fehlgeschlagen.": "Saving failed.", "Oben angeheftet": "Pinned to top", "Nicht mehr angeheftet": "Unpinned", "… und {n} weitere": "… and {n} more", "Angeheftet, zum Lösen tippen": "Pinned, tap to unpin", "Wirklich löschen": "Really delete", "Löschen": "Delete", "+7 Tage": "+7 days", "+30 Tage": "+30 days", "Notiz bearbeiten": "Edit note", "+1 Tag": "+1 day", "+1 Woche": "+1 week", "+1 Monat": "+1 month", "+3 Monate": "+3 months", "Farbe der Notiz": "Note color", "Ablauf neu setzen, gerechnet ab jetzt": "Reset expiry, counted from now", "Speichern": "Save", "Kopieren": "Copy", "Nichts zu kopieren.": "Nothing to copy.", "Kopiert. Die Zwischenablage wird in 30 Sekunden geleert.": "Copied. The clipboard is cleared in 30 seconds.", "Kopieren nicht möglich.": "Copying is not possible.", "Kopieren nicht erlaubt.": "Copying is not allowed.", "Kopiert. Chiffre versucht, die Zwischenablage in 30 Sekunden zu leeren.": "Copied. Chiffre tries to clear the clipboard in 30 seconds.", "1 Notiz wurde automatisch gelöscht": "1 note was deleted automatically", "{n} Notizen wurden automatisch gelöscht": "{n} notes were deleted automatically", "Angeheftet, dann neueste zuerst": "Pinned first, then newest first", "Angeheftet, dann nach Farbe": "Pinned first, then by color", "{n} aktiv": "{n} active", "Keine aktiven Treffer.": "No active matches.", "Keine Treffer.": "No matches.", "Keine aktiven Notizen.": "No active notes.", "Noch keine Notiz. Schreib oben die erste und leg fest, wann sie abläuft.": "No notes yet. Write the first one above and choose when it expires.", "Bitte ein Datum wählen.": "Please pick a date.", "Das Datum liegt in der Vergangenheit.": "The date is in the past.", "Verschlüsselt gespeichert": "Saved encrypted", "Verlängert bis {date}": "Extended until {date}", "Der Text darf nicht leer sein.": "The text must not be empty.", "Gespeichert": "Saved", "Gelöscht": "Deleted", "Wiederhergestellt": "Restored", "Deine letzte Sicherung war vor {x}. Geht das Handy verloren, sind ohne Sicherung alle Notizen weg.": "Your last backup was {x} ago. If your phone is lost, all notes are gone without a backup.", "Du hast noch keine Sicherung gespeichert. Geht das Handy verloren, sind ohne Sicherung alle Notizen weg.": "You have not saved a backup yet. If your phone is lost, all notes are gone without a backup.", "Letzte Sicherung: {date}.": "Last backup: {date}.", "Noch keine Sicherung gespeichert.": "No backup saved yet.", "Aus. Falsche Passwörter haben keine Folgen.": "Off. Wrong passwords have no consequences.", "Nach {n} falschen Passwörtern in Folge wird der Tresor auf diesem Gerät gelöscht. Ein richtiges Passwort setzt den Zähler zurück.": "After {n} wrong passwords in a row the vault on this device is deleted. A correct password resets the counter.", "Chiffre sperrt sich, sobald du die App verlässt. Das Auswählen einer Datei zählt nicht als Verlassen.": "Chiffre locks as soon as you leave the app. Picking a file does not count as leaving.", "Chiffre sperrt sich, wenn du die App {x} lang nicht benutzt. Bildschirm aus zählt mit.": "Chiffre locks when you have not used the app for {x}. Screen off counts too.", "1 Minute": "1 minute", "5 Minuten": "5 minutes", "Nach {n} falschen Passwörtern in Folge löscht Chiffre den Tresor unwiderruflich, auch den Fingerabdruck. Das trifft auch dich, wenn du dich vertippst. Danach hilft nur eine Sicherung. Möchtest du das?": "After {n} wrong passwords in a row Chiffre deletes the vault permanently, including the fingerprint. That applies to you too if you mistype. After that only a backup helps. Do you want this?", "Löschen nach Fehlversuchen ist an": "Deleting after failed attempts is on", "Sicherung erstellt": "Backup created", "Text kopiert": "Text copied", "Kopieren nicht erlaubt. Nutze die Datei.": "Copying is not allowed. Use the file.", "Die Datei ist zu groß.": "The file is too large.", "Bitte Datei wählen oder Text einfügen.": "Please choose a file or paste text.", "Das Entschlüsseln hat zu lange gedauert und wurde abgebrochen. Versuche es noch einmal.": "Decrypting took too long and was stopped. Please try again.", "Der eingefügte Text ist zu groß für eine Sicherung.": "The pasted text is too large for a backup.", "Ein früheres Teilen ist noch nicht fertig. Versuche es gleich noch einmal.": "An earlier share is not finished yet. Try again in a moment.", "Dieses Bildformat wird nicht unterstützt.": "This image format is not supported.", "Das ist keine gültige Sicherung.": "This is not a valid backup.", "Falsches Passwort oder beschädigte Sicherung.": "Wrong password or damaged backup.", "Diese Sicherung enthält mehr als {n} Notizen und wird nicht übernommen.": "This backup contains more than {n} notes and is not used.", "Zusammen mit deinen Notizen wären es mehr als {n}. Es wurde nichts hinzugefügt.": "Together with your notes that would be more than {n}. Nothing was added.", "1 Notiz hinzugefügt": "1 note added", "{n} Notizen hinzugefügt": "{n} notes added", "Das hat nicht geklappt.": "That did not work.", "Tresor entsperren": "Unlock vault", "Tresor einrichten": "Set up vault", "Gib dein Passwort ein. Die Notizen werden erst dann auf diesem Gerät entschlüsselt.": "Enter your password. Your notes are only decrypted on this device after that.", "Lege ein Passwort fest. Alle Notizen werden damit mit AES-256 verschlüsselt, bevor sie gespeichert werden.": "Choose a password. All notes are encrypted with it using AES-256 before they are saved.", "Entsperren": "Unlock", "Tresor anlegen": "Create vault", "Einen Moment …": "One moment …", "Mindestens 8 Zeichen.": "At least 8 characters.", "Die Passwörter stimmen nicht überein.": "The passwords do not match.", "Beispielnotiz: Diese Notiz läuft in 7 Tagen ab. Dann fragt Chiffre, ob du sie verlängern oder löschen willst. Du kannst sie jederzeit löschen.": "Sample note: this note expires in 7 days. Then Chiffre asks whether you want to extend or delete it. You can delete it at any time.", "Dein Browser unterstützt die Verschlüsselung eventuell nicht.": "Your browser may not support the encryption.", "Falsches Passwort.": "Wrong password.", "Zu viele falsche Passwörter. Der Tresor wurde gelöscht.": "Too many wrong passwords. The vault was deleted.", "Falsches Passwort. Noch 1 Versuch, dann wird der Tresor gelöscht.": "Wrong password. 1 attempt left, then the vault is deleted.", "Falsches Passwort. Noch {n} Versuche, dann wird der Tresor gelöscht.": "Wrong password. {n} attempts left, then the vault is deleted.", "Tresor gelöscht": "Vault deleted", "Benachrichtigungen sind nicht erlaubt. Erlaube sie in den Android-Einstellungen.": "Notifications are not allowed. Allow them in the Android settings.", "Test läuft. In etwa einer Minute kommt eine Benachrichtigung. Du kannst die App schließen.": "Test running. A notification arrives in about a minute. You can close the app.", "Die Erinnerung ist aus.": "The reminder is off.", "Benachrichtigungen sind in Android ausgeschaltet. Erlaube sie in den Android-Einstellungen.": "Notifications are turned off in Android. Allow them in the Android settings.", "Nächste Erinnerung: keine geplant.": "Next reminder: none planned.", "Nächste Erinnerung: {when} Uhr ({kind}). Geplant insgesamt: {count}.": "Next reminder: {when} ({kind}). Planned in total: {count}.", "Vorwarnung vor dem Löschen": "warning before deletion", "Android erlaubt keine genauen Alarme, Benachrichtigungen können sich um Stunden verspäten.": "Android does not allow exact alarms, so notifications can be hours late.", "Bitte einmal das Passwort eingeben. Danach geht der Fingerabdruck wieder.": "Please enter your password once. Then the fingerprint works again.", "Chiffre fragt nur nach dem Passwort, wenn du es selbst eintippst.": "Chiffre only asks for the password when you type it yourself.", "Nächste Passwortabfrage spätestens am {date}.": "Next password prompt at the latest on {date}.", "Die Fingerabdrücke auf dem Gerät haben sich geändert. Gib dein Passwort ein und richte den Fingerabdruck neu ein.": "The fingerprints on this device have changed. Enter your password and set up the fingerprint again.", "Der Fingerabdruck hat nicht geklappt. Nutze das Passwort.": "The fingerprint did not work. Use the password.", "Richte den Fingerabdruck unter Einstellungen > Sicherheit neu ein.": "Set up the fingerprint again under Settings > Security.", "Der Fingerabdruck ist nach zu vielen Fehlversuchen kurz gesperrt. Nutze das Passwort oder versuche es gleich noch einmal.": "The fingerprint is locked for a moment after too many failed attempts. Use the password or try again shortly.", "Richte zuerst in den Android-Einstellungen einen Fingerabdruck ein.": "First set up a fingerprint in the Android settings.", "Der Fingerabdruck entsperrt Chiffre. Das Passwort funktioniert weiterhin. Ändern sich die Fingerabdrücke auf dem Gerät, wird er automatisch abgeschaltet.": "The fingerprint unlocks Chiffre. The password still works. If the fingerprints on the device change, it is turned off automatically.", "Entsperre Chiffre zusätzlich mit deinem Fingerabdruck. Dafür merkt sich Android dein Passwort, geschützt durch den Fingerabdruck. Ohne Fingerabdruck ist es nicht lesbar.": "Also unlock Chiffre with your fingerprint. For that Android remembers your password, protected by the fingerprint. Without the fingerprint it cannot be read.", "Bitte das Passwort eingeben.": "Please enter the password.", "Fingerabdruck ist eingerichtet": "Fingerprint is set up", "Fingerabdruck ist ausgeschaltet": "Fingerprint is turned off", "Fehlercode: {c}": "Error code: {c}", "Android hat die Abfrage abgebrochen. Versuche es noch einmal oder nutze das Passwort.": "Android cancelled the prompt. Try again or use your password.", "Das gemerkte Passwort passt nicht mehr. Gib dein Passwort ein.": "The remembered password no longer fits. Enter your password.", "Farbe der neuen Notiz": "Color of the new note", "{n} ausgewählt": "{n} selected", "Auswahl beenden": "End selection", "Alle auswählen": "Select all", "Auswahl aufheben": "Clear selection", "Angeheftet ({n})": "Pinned ({n})", "Nicht mehr angeheftet ({n})": "Unpinned ({n})", "{n} Notizen gelöscht": "{n} notes deleted", "{n} gesperrte Notizen übersprungen": "{n} locked notes skipped", "1 gesperrte Notiz übersprungen": "1 locked note skipped", "Notiz ist gesperrt. Zum Löschen erst entsperren (Schloss unten in der Notiz).": "Note is locked. Unlock it first to delete (lock at the bottom of the note).", "Erledigte Punkte in Checklisten": "Done items in checklists", "Unten sammeln": "Collect at the bottom", "Stehen lassen": "Leave in place", "Punkt ausrücken": "Outdent item", "Punkt einrücken": "Indent item", "Punkt nach oben": "Move item up", "Punkt nach unten": "Move item down", "Erledigte nach unten sortieren": "Sort done items to the bottom", "Erledigte Punkte löschen": "Delete done items", "Erledigte nach unten sortiert": "Done items sorted to the bottom", "Erledigte Punkte gelöscht": "Done items deleted", "Alle Haken entfernen": "Uncheck all", "Alle Haken entfernt": "All unchecked", "Alle abhaken": "Check all", "Alle abgehakt": "All checked", "Ohne Passwort starten": "Start without password", "Tage": "days", "Wochen": "weeks", "Monate": "months", "Jahre": "years", "Abstand": "Interval", "Einheit": "Unit", "alle {n} Tage": "every {n} days", "alle {n} Wochen": "every {n} weeks", "alle {n} Monate": "every {n} months", "alle {n} Jahre": "every {n} years", "Tag": "day", "Woche": "week", "Monat": "month", "Jahr": "year", "Geteilt: steht zum Speichern bereit, {n} nicht übernommen": "Shared: ready to save, {n} not added", "Die geteilte Datei ist nicht mehr lesbar. Bitte noch einmal teilen.": "The shared file can no longer be read. Please share it again.", "Diese Bilder können nicht gelesen werden.": "These images cannot be read.", "Erweitert ist an. Zurück zu Einfach geht hier jederzeit, ohne Rückfrage.": "Advanced is on. You can go back to Simple here at any time, without confirmation.", "Erweitert einschalten?": "Turn on Advanced?", "Erweitert zeigt zusätzliche Werkzeuge, etwa die Suche in einer Notiz, Verweise zwischen Notizen und das Sperren einzelner Notizen.": "Advanced shows extra tools, such as searching within a note, links between notes and locking individual notes.", "Die Menüs werden dadurch etwas voller. Du kannst jederzeit hier in den Einstellungen zu Einfach zurückkehren.": "The menus get a little fuller. You can return to Simple here in the settings at any time.", "Deine Notizen sind verschlüsselt": "Your notes are encrypted", "Chiffre verschlüsselt deine Notizen mit einem Schlüssel, der geschützt in diesem Gerät liegt. Andere Apps kommen nicht an sie heran. Wer dein entsperrtes Handy in der Hand hat, kann sie aber lesen.": "Chiffre encrypts your notes with a key that is kept protected on this device. Other apps can't get at them. But anyone who has your unlocked phone in hand can read them.", "Der Schlüssel liegt im Schlüsselspeicher dieses Geräts (Android-Keystore). Das schützt, wenn jemand die Dateien der App ausliest.": "The key is kept in this device's key store (Android Keystore). This protects you if someone reads the app's files.", "Möchtest du Chiffre zusätzlich mit einem Passwort sperren?": "Do you also want to lock Chiffre with a password?", "Benachrichtigung testen": "Test notification", "Die Sicherung ist verschlüsselt. Zum Wiederherstellen brauchst du dein Passwort.": "The backup is encrypted. To restore it you need your password.", "Die Sicherung ist mit deinem Sicherungspasswort verschlüsselt. Du brauchst es zum Wiederherstellen.": "The backup is encrypted with your backup password. You need it to restore.", "Beim ersten Sichern legst du ein Sicherungspasswort fest. Damit wird die Sicherung verschlüsselt, und du brauchst es zum Wiederherstellen.": "When you back up for the first time, you set a backup password. It encrypts the backup, and you need it to restore.", "alle 2 Wochen": "every 2 weeks", "alle 4 Wochen": "every 4 weeks", "alle 3 Monate": "every 3 months", "Neues Sicherungspasswort": "New backup password", "Neues Sicherungspasswort wiederholen": "Repeat new backup password", "{x} ist an. Ändern unter Erweitert.": "{x} is on. Change it under Advanced.", "{x} sind an. Ändern unter Erweitert.": "{x} are on. Change them under Advanced.", "und": "and", "Zeichnung öffnen": "Open drawing", "Geteilt: steht zum Speichern bereit": "Shared: ready to save", "Notizen, {n} warten": "Notes, {n} waiting", "Zurück zu den Notizen, {n} warten": "Back to notes, {n} waiting", "Eine Notiz wird in {x} gelöscht": "A note will be deleted in {x}", "{n} Notizen werden bald gelöscht, die erste in {x}": "{n} notes will be deleted soon, the first in {x}", "Ansehen": "View", "Erinnerungen wie ein Wecker": "Reminders like an alarm clock", "Klingelt auch im Vibrationsmodus und wiederholt sich, bis du reagierst. „Nicht stören“ gilt weiter, außer du erlaubst dort Wecker.": "Rings even in vibrate mode and repeats until you respond. Do Not Disturb still applies unless you allow alarms there.", "Ton und Vibration ändern": "Change sound and vibration", "Frühere Fassungen": "Earlier versions", "Verlauf löschen": "Delete history", "Verlauf gelöscht": "History deleted", "Chiffre merkt sich bis zu 5 frühere Fassungen, verschlüsselt wie die Notiz.": "Chiffre keeps up to 5 earlier versions, encrypted like the note.", "Wiederherstellen": "Restore", "Fassung wiederhergestellt": "Version restored", "Erst speichern, dann eine frühere Fassung wählen.": "Save first, then choose an earlier version.", "Notiz verlinken": "Link a note", "Eigene Farbe": "Custom color", "Eigene Farbe hinzufügen": "Add custom color", "Neue Farbe": "New color", "Farbton und Sättigung": "Hue and saturation", "Helligkeit": "Brightness", "Hex-Code": "Hex code", "Entfernen": "Remove", "Wirklich entfernen": "Really remove", "1 Notiz wird farblos.": "1 note loses its color.", "{n} Notizen werden farblos.": "{n} notes lose their color.", "Keine Notiz hat diese Farbe.": "No note has this color.", "1 Bild konnte nicht übernommen werden.": "1 image could not be restored.", "{n} Bilder konnten nicht übernommen werden.": "{n} images could not be restored.", "Verweis entfernen": "Remove link", "Notiz nicht mehr da": "Note no longer exists", "Diese Notiz gibt es nicht mehr.": "This note no longer exists.", "Verlinkt von": "Linked from", "Höchstens {n} Verweise pro Notiz.": "At most {n} links per note.", "Es gibt noch keine andere Notiz.": "There is no other note yet.", "1 Verweis": "1 link", "{n} Verweise": "{n} links", "Verweise: {s}": "Links: {s}", "Ohne Titel": "Untitled", "Nächster Überblick: {when}": "Next overview: {when}", "Kein Überblick gestellt. Sind die Benachrichtigungen an?": "No overview scheduled. Are notifications on?", "Schlüssel geschützt im eigenen Sicherheitschip des Geräts (StrongBox).": "Key protected in the device's own security chip (StrongBox).", "Schlüssel geschützt im abgeschirmten Bereich des Prozessors (TEE).": "Key protected in the processor's isolated area (TEE).", "Schlüssel geschützt durch Hardware des Geräts.": "Key protected by the device hardware.", "Achtung: Dieses Gerät schützt den Schlüssel nur per Software, nicht durch Hardware.": "Note: this device protects the key in software only, not in hardware.", "Die sichere Schlüsselableitung (Argon2id) läuft auf diesem Gerät nicht. Chiffre legt deshalb nichts mit schwächerem Schutz an.": "Secure key derivation (Argon2id) does not work on this device. Chiffre therefore does not create anything with weaker protection.", "Morgen-Überblick": "Morning overview", "Uhrzeit": "Time", "Wochentage": "Weekdays", "Mo": "Mon", "Di": "Tue", "Mi": "Wed", "Do": "Thu", "Fr": "Fri", "Sa": "Sat", "So": "Sun", "Eine kurze Benachrichtigung, was heute ansteht, etwa „Heute: 2 Erinnerungen · 1 Notiz läuft ab“. Ohne Inhalt, und nur wenn etwas ansteht.": "A short notification of what is due today, such as “Today: 2 reminders · 1 note expires”. No content, and only when something is due.", "Fokus": "Focus", "Papier": "Paper", "Im Fokus": "In focus", "{k} von {n} Notizen": "{k} of {n} notes", "Gerade steht nichts an.": "Nothing needs your attention right now.", "Alle Notizen": "All notes", "Symbole für Etiketten": "Symbols for labels", "{k} von {n}": "{k} of {n}", "Kein Symbol": "No symbol", "Symbol für #{t}": "Symbol for #{t}", "Wecker": "Alarm clock", "Herz": "Heart", "Blitz": "Lightning", "Haus": "Home", "Einkauf": "Shopping", "Arbeit": "Work", "Stern": "Star", "Buch": "Book", "Telefon": "Phone", "Geld": "Money", "Menschen": "People", "Reise": "Travel", "Arzt": "Doctor", "Auto": "Car", "Bleistift": "Pencil", "Handy": "Mobile phone", "Ein Symbol erscheint auf jeder Karte mit diesem Etikett. Die Zuordnung ist verschlüsselt und bleibt auf diesem Gerät.": "A symbol appears on every card with this label. The assignment is encrypted and stays on this device.", "Fokus zeigt nur das Wichtigste: fällige Erinnerungen, Abgelaufenes, Erinnerungen und Ablauf in den nächsten 24 Stunden, und Angeheftetes. Höchstens vier Karten.": "Focus only shows what matters most: due reminders, expired notes, reminders and expiry in the next 24 hours, and pinned notes. At most four cards.", "Papier: warmer Papierton im Hellen, weiches Anthrazit im Dunkeln, gedämpfte Farben. Ruhiger für die Augen.": "Paper: a warm paper tone in light mode, soft charcoal in dark mode, muted colors. Easier on the eyes.", "heute, {t}": "today, {t}", "morgen, {t}": "tomorrow, {t}", "Erinnern: {when}": "Remind: {when}", "Erinnerung setzen: {when}": "Set reminder: {when}", "Vorschlag ausblenden": "Hide suggestion", "Erinnerung beim Speichern: {when}": "Reminder when saved: {when}", "Später erinnert: {when}": "Snoozed to {when}", "Tresor wird geöffnet": "Opening vault", "Chiffre öffnet sich dann ohne Abfrage. Die Notizen bleiben verschlüsselt, aber wer dein entsperrtes Handy hat, kann sie lesen. Ein Passwort kannst du später in den Einstellungen festlegen.": "Chiffre then opens without asking. Your notes stay encrypted, but anyone holding your unlocked phone can read them. You can set a password later in the settings.", "Ohne Passwort": "Without password", "Chiffre öffnet sich ohne Abfrage": "Chiffre opens without asking", "Chiffre öffnet sich ohne Passwort. Die Notizen bleiben verschlüsselt, der Schlüssel liegt im Schlüsselspeicher dieses Geräts (Android-Keystore). Das schützt, wenn jemand die Dateien der App ausliest, aber nicht vor jemandem, der dein entsperrtes Handy in der Hand hat.": "Chiffre opens without a password. Your notes stay encrypted; the key is kept in this device's key store (Android Keystore). That protects you if someone reads the app's files, but not against someone holding your unlocked phone.", "Mit einem Passwort sind Sperre, Fingerabdruck, Code und Zerstörungscode wieder verfügbar.": "With a password, locking, fingerprint, code and panic code are available again.", "Passwort festlegen": "Set password", "Ohne Passwort öffnen": "Open without password", "Chiffre öffnet sich dann ohne Abfrage. Die Notizen bleiben verschlüsselt, der Schlüssel liegt im Schlüsselspeicher dieses Geräts. Wer dein entsperrtes Handy hat, kann sie lesen.": "Chiffre then opens without asking. Your notes stay encrypted; the key is kept in this device's key store. Anyone holding your unlocked phone can read them.", "Fingerabdruck, Code, Zerstörungscode und das Löschen nach Fehlversuchen werden dabei ausgeschaltet. Sicherungen bekommen ein eigenes Sicherungspasswort.": "Fingerprint, code, panic code and deleting after failed attempts are turned off. Backups get their own backup password.", "Der Fingerabdruck und weitere Schutzfunktionen werden dabei ausgeschaltet. Sicherungen bekommen ein eigenes Sicherungspasswort.": "Fingerprint and other protections are turned off. Backups get their own backup password.", "Sicherungspasswort": "Backup password", "Sicherungspasswort wiederholen": "Repeat backup password", "Sicherungspasswort festlegen": "Set backup password", "Sicherungspasswort ändern": "Change backup password", "Sicherungspasswort ist festgelegt. Damit öffnest du die Sicherung auch auf einem anderen Gerät.": "Backup password is set. With it you can open the backup on another device too.", "Sicherungen brauchen ein eigenes Passwort, damit du sie auf einem anderen Gerät öffnen kannst. Lege es jetzt fest.": "Backups need their own password so you can open them on another device. Set it now.", "Die Sicherung ist mit deinem Sicherungspasswort verschlüsselt und nur damit lesbar. Sie enthält die Notizen zum Zeitpunkt des Exports, auch wenn sie später ablaufen. Lösche alte Sicherungen, wenn sie nicht mehr gebraucht werden.": "The backup is encrypted with your backup password and can only be read with it. It contains the notes as of the export, even if they expire later. Delete old backups when you no longer need them.", "Lege zuerst ein Sicherungspasswort fest.": "Set a backup password first.", "Sicherungspasswort festgelegt. Ältere Sicherungen gelten weiter mit ihrem alten Passwort.": "Backup password set. Older backups still work with their old password.", "Passwort festgelegt. Chiffre fragt es ab jetzt beim Öffnen ab.": "Password set. Chiffre asks for it when opening from now on.", "Chiffre öffnet sich jetzt ohne Passwort. Lege unter Sicherung ein Sicherungspasswort fest.": "Chiffre now opens without a password. Set a backup password under Backup.", "Chiffre öffnet sich jetzt ohne Passwort. Beim ersten Sichern legst du ein Sicherungspasswort fest.": "Chiffre now opens without a password. When you first back up, you set a backup password.", "Der Schlüsselspeicher des Geräts ist nicht verfügbar. Lege ein Passwort fest.": "The device's key store is not available. Set a password.", "Der Schlüsselspeicher des Geräts ist nicht verfügbar.": "The device's key store is not available.", "Der gespeicherte Schlüssel lässt sich auf diesem Gerät nicht lesen. Stelle eine Sicherung wieder her oder lösche den Tresor.": "The stored key cannot be read on this device. Restore a backup or delete the vault.", "Nichts zu ändern.": "Nothing to change."};
 Object.assign(EN, {"Nach dem Lesen löschen": "Delete after reading", "Nach dem Schließen": "After closing", "Nach 1 Stunde": "After 1 hour", "Lese-und-weg": "Read and gone", "Lese-und-weg-Notiz": "Read-and-gone note", "Jetzt öffnen": "Open now", "Diese Notiz wird gelöscht, sobald du sie schließt.": "This note will be deleted as soon as you close it.", "Diese Notiz wird um {t} Uhr gelöscht (1 Stunde nach dem ersten Öffnen).": "This note will be deleted at {t} (1 hour after it was first opened).", "Diese Notiz wird 1 Stunde nach dem ersten Öffnen gelöscht.": "This note will be deleted 1 hour after it is first opened.", "Eine Lese-und-weg-Notiz wurde gelöscht": "A read-and-gone note was deleted", "{n} Lese-und-weg-Notizen wurden gelöscht": "{n} read-and-gone notes were deleted", "Sobald du die Notiz nach dem ersten Öffnen wieder schließt, ist sie gelöscht. Das gilt auch, wenn sich Chiffre zwischendurch sperrt.": "As soon as you close the note after opening it for the first time, it is deleted. This also applies if Chiffre locks in the meantime.", "Eine Stunde nach dem ersten Öffnen wird die Notiz gelöscht. Ist Chiffre dann gesperrt, geschieht es beim nächsten Entsperren.": "One hour after it is first opened, the note is deleted. If Chiffre is locked by then, it happens at the next unlock.", "Ehrlich gesagt: Ältere Sicherungsdateien enthalten die Notiz weiter. Das Löschen ist kein forensisches Überschreiben des Speichers.": "To be honest: older backup files still contain the note. Deleting is not a forensic overwrite of the storage.", "Die Notiz wird gelöscht, sobald du sie nach dem ersten Öffnen schließt.": "The note is deleted as soon as you close it after opening it for the first time."});
 Object.assign(EN, {"Sicherungsordner": "Backup folder", "Chiffre legt die verschlüsselte Sicherung selbst in einem Ordner ab, den du wählst. Es ist eine einzige Datei, sie wird jedes Mal überschrieben. Am meisten bringt ein Ordner außerhalb des Handys, etwa eine SD-Karte, ein USB-Stick oder ein Ordner, den du mit dem Computer abgleichst.": "Chiffre saves the encrypted backup to a folder you choose, by itself. It is a single file that is overwritten each time. A folder outside the phone helps most, such as an SD card, a USB stick or a folder you sync with your computer.", "Ordner wählen": "Choose folder", "Ordner ändern": "Change folder", "Ordner entfernen": "Remove folder", "Wann sichern": "When to back up", "Bei jedem Sperren": "Every time it locks", "Höchstens einmal am Tag": "At most once a day", "Nur von Hand": "Manual only", "Kein Ordner gewählt.": "No folder chosen.", "Ordner gewählt.": "Folder chosen.", "Ordner: {name}": "Folder: {name}", "Letzte Sicherung im Ordner: {when}.": "Last backup in the folder: {when}.", "Noch nichts im Ordner gespeichert.": "Nothing saved in the folder yet.", "Der Ordner ist gerade nicht erreichbar. Stick oder Karte einstecken und auf „Jetzt sichern“ tippen.": "The folder is not reachable right now. Insert the stick or card and tap “Back up now”.", "Chiffre darf nicht mehr in den Ordner schreiben. Wähle den Ordner neu.": "Chiffre may no longer write to the folder. Choose the folder again.", "Die Sicherung konnte nicht in den Ordner geschrieben werden.": "The backup could not be written to the folder.", "Sicherung im Ordner gespeichert": "Backup saved to the folder", "Ordner entfernt. Die Datei im Ordner bleibt liegen.": "Folder removed. The file in the folder stays where it is.", "Sicherungsordner: ": "Backup folder: "});
 Object.assign(EN, {"Automatisch beim Sperren sichern": "Back up automatically when locking", "Chiffre schreibt dann beim Sperren, aber nur, wenn sich etwas geändert hat. Aus: Chiffre sichert nur, wenn du auf „Jetzt sichern“ tippst.": "Chiffre then writes when locking, but only if something has changed. Off: Chiffre only backs up when you tap “Back up now”."});
@@ -913,7 +939,7 @@ function status(n, now) {
   // Gemeinsamer Maßstab für alle Notizen (logarithmisch, 3 Monate = voll): weniger Restzeit = kürzerer Balken
   const HOUR = 3600000, frac = Math.min(1, Math.log(1 + left / HOUR) / Math.log(1 + 90 * DAY / HOUR));
   const x = span(left);
-  return { cls: left < 3 * DAY ? "soon" : "", text: glue(n.auto ? tr("wird in {x} gelöscht", { x }) : tr("läuft in {x} ab", { x }), x), frac };
+  return { cls: left < 3 * DAY ? "soon" : "", text: glue(autoDel(n) ? tr("wird in {x} gelöscht", { x }) : tr("läuft in {x} ab", { x }), x), frac };
 }
 /* Anteil der Restzeit dieser Notiz (gerechnet ab dem letzten Setzen des Ablaufs) für den Ring: 1 = gerade gesetzt, 0 = abgelaufen */
 function ringFrac(n, now) {
@@ -1088,13 +1114,21 @@ function applyCustomColors() {
 }
 // Farbe überall umstellen: gespeicherte Notizen, Liste, offene Seiten (eine offene Bearbeitung behält ihren Text)
 async function changeCustom(old, nu) {
+  const prevPal = customPal.slice();
   const i = customPal.indexOf(old);   // an derselben Stelle bleiben
   customPal = customPal.filter(c => c !== old);
   if (nu && !customPal.includes(nu)) customPal.splice(i < 0 ? customPal.length : i, 0, nu);
-  let hit = 0;
-  for (const n of notes) if (n.color === old) { n.color = nu || ""; hit++; }
+  const hits = [], prevNew = newColor;
+  for (const n of notes) if (n.color === old) { n.color = nu || ""; hits.push(n); }
   if (newColor === old) newColor = nu || "";
-  try { if (hit) await persist(); await saveCustomColors(); } catch (e) { toast("Speichern fehlgeschlagen."); }
+  if (hits.length) {
+    try { await persist(); }
+    catch (e) {   // nicht abgelegt (seit 1.45.93): Notizen und Farbliste wie vorher
+      hits.forEach(n => { n.color = old; }); customPal = prevPal; newColor = prevNew;
+      applyCustomColors(); if (!openId) render(); toast("Speichern fehlgeschlagen."); return;
+    }
+  }
+  try { await saveCustomColors(); } catch (e) { toast("Speichern fehlgeschlagen."); }
   applyCustomColors();
   document.querySelectorAll('[data-c="' + old + '"]').forEach(el => { if (el.classList.contains("sw")) return; if (nu) el.dataset.c = nu; else delete el.dataset.c; });
   if (!openId) render();
@@ -1279,9 +1313,9 @@ function bellIcon() {
 }
 async function dismissRemind(id, done) {
   const n = notes.find(x => x.id === id); if (!n) return;
-  const rep = !!n.repeat && hasRemind(n);
+  const rep = !!n.repeat && hasRemind(n), was = noteCopy(n);
   if (rep) advanceRepeat(n, Math.max(Date.now(), n.remind)); else n.remindDone = true;   // eine Serie geht zum nächsten Termin weiter (auch vorab erledigt: dieser Termin entfällt)
-  try { await persist(); } catch (e) { toast("Speichern fehlgeschlagen."); return; }
+  try { await persist(); } catch (e) { noteBack(n, was); render(); toast("Speichern fehlgeschlagen."); return; }
   render();
   toast(rep ? tr(done ? "Erledigt. Nächste Erinnerung: {when}" : "Nächste Erinnerung: {when}", { when: whenLabel(n.remind) }) : "Erinnerung erledigt");
 }
@@ -1291,8 +1325,9 @@ function finishDue(id) {   // "Erledigt" an einer fälligen Notiz: bei einer Ser
 }
 async function snoozeRemind(id, ms) {
   const n = notes.find(x => x.id === id); if (!n) return;
+  const was = noteCopy(n);
   n.remind = Date.now() + ms; delete n.remindDone; guardExpiry(n);
-  try { await persist(); } catch (e) { toast("Speichern fehlgeschlagen."); return; }
+  try { await persist(); } catch (e) { noteBack(n, was); render(); toast("Speichern fehlgeschlagen."); return; }
   render();
   toast(tr("Erinnerung neu gesetzt: {when}", { when: whenLabel(n.remind) }));
 }
@@ -1398,17 +1433,19 @@ function pinIcon() {
 async function togglePin(id) {
   const n = notes.find(x => x.id === id); if (!n) return;
   if (n.locked) { toast(n.pinned ? "Notiz ist gesperrt. Zum Lösen erst entsperren (Schloss unten in der Notiz)." : "Notiz ist gesperrt. Zum Anheften erst entsperren (Schloss unten in der Notiz)."); return; }   // Anheften und Lösen nennen ihr eigenes Wort (seit 1.45.92)
+  const was = noteCopy(n);
   n.pinned = !n.pinned; haptic("tick");
   if (n.pinned) delete n.sink; else n.sink = Date.now();
-  try { await persist(); } catch (e) { toast("Speichern fehlgeschlagen."); }
+  try { await persist(); } catch (e) { noteBack(n, was); render(); toast("Speichern fehlgeschlagen."); return; }
   render();
   if (n.pinned) { toast("Oben angeheftet"); return; }
   // Lösen kann die Notiz weit nach unten schicken: ein Tipp auf "Rückgängig" heftet sie wieder an
   toastUndo(tr("Nicht mehr angeheftet"), async () => {
     const m = notes.find(x => x.id === id);
     if (!key || !m || m.locked || m.pinned) return;
+    const mw = noteCopy(m);
     m.pinned = true; delete m.sink;
-    try { await persist(); } catch (e) { toast("Speichern fehlgeschlagen."); }
+    try { await persist(); } catch (e) { noteBack(m, mw); render(); toast("Speichern fehlgeschlagen."); return; }
     render(); toast("Oben angeheftet");
   });
 }
@@ -1660,7 +1697,7 @@ async function ckBulkNote(id, all) {   // "Alle abhaken" (all) oder "Alle Haken 
   n.text = next; ckSync(n, next.split("\n"));
   try { await persist(); } catch (e) { n.text = old; if (oldCk) n.ck = oldCk; else delete n.ck; toast("Speichern fehlgeschlagen."); return; }
   haptic(all ? "confirm" : "tick"); render();
-  toastUndo(tr(all ? "Alle abgehakt" : "Alle Haken entfernt"), async () => { const m = notes.find(x => x.id === id); if (!m) return; m.text = old; if (oldCk) m.ck = oldCk; else delete m.ck; try { await persist(); } catch (e) {} render(); });
+  toastUndo(tr(all ? "Alle abgehakt" : "Alle Haken entfernt"), async () => { const m = notes.find(x => x.id === id); if (!m) return; const mw = noteCopy(m); m.text = old; if (oldCk) m.ck = oldCk; else delete m.ck; try { await persist(); } catch (e) { noteBack(m, mw); render(); toast("Speichern fehlgeschlagen."); return; } render(); });
 }
 const ckUncheckNote = id => ckBulkNote(id, false);
 async function ckNoteOp(id, fn, msg) {   // auf den gespeicherten Text einer Notiz (Leseansicht)
@@ -1670,7 +1707,7 @@ async function ckNoteOp(id, fn, msg) {   // auf den gespeicherten Text einer Not
   n.text = next;
   try { await persist(); } catch (e) { n.text = old; toast("Speichern fehlgeschlagen."); return; }
   render();
-  toastUndo(tr(msg), async () => { const m = notes.find(x => x.id === id); if (!m) return; m.text = old; try { await persist(); } catch (e) {} render(); });
+  toastUndo(tr(msg), async () => { const m = notes.find(x => x.id === id); if (!m) return; const mw = noteCopy(m); m.text = old; try { await persist(); } catch (e) { noteBack(m, mw); render(); toast("Speichern fehlgeschlagen."); return; } render(); });
 }
 function ckTools(ta) {   // Leiste über der unteren Leiste: erscheint, wenn der Cursor in einem Checklistenpunkt steht
   const mkb = (icon, label, op) => h("button", { class: "btn icon", type: "button", "aria-label": tr(label), onpointerdown: e => e.preventDefault(), onmousedown: e => e.preventDefault(), onclick: () => ckEdit(ta, op) }, svgIcon(icon));
@@ -1798,7 +1835,7 @@ function checklistNode(n, isOpen) {
 }
 async function toggleCheck(id, idx, row) {
   const n = notes.find(x => x.id === id); if (!n) return;
-  const old = n.text;
+  const old = n.text, was = noteCopy(n);
   let lines = old.split("\n");
   let nowDone = false;
   lines[idx] = lines[idx].replace(/\[( |x|X)\]/, (m, c) => { nowDone = c === " "; return nowDone ? "[x]" : "[ ]"; });
@@ -1810,8 +1847,10 @@ async function toggleCheck(id, idx, row) {
   if (mv) lines = mv.lines;
   n.text = lines.join("\n");
   ckSync(n, lines);
-  const ta = $("edit-" + id), tIn = $("title-" + id);
-  if (ta && joinTitle(tIn ? tIn.value : "", ta.value).trim() === old.trim()) ta.value = splitTitle(n.text).body;
+  const ta = $("edit-" + id), tIn = $("title-" + id), taWas = ta ? ta.value : null;
+  const taSet = !!ta && joinTitle(tIn ? tIn.value : "", ta.value).trim() === old.trim();
+  const taNew = taSet ? splitTitle(n.text).body : null;
+  if (taSet) ta.value = taNew;
   const listEl = row && row.isConnected ? row.closest(".ck-list") : null;
   if (mv && listEl) {
     // Nur die Liste neu aufbauen, die Punkte gleiten an ihren neuen Platz
@@ -1828,7 +1867,11 @@ async function toggleCheck(id, idx, row) {
     row.classList.toggle("done", nowDone);
     const box = row.querySelector(".box"); if (box) box.setAttribute("aria-checked", String(nowDone));
   } else render();
-  try { await persist(); } catch (e) { toast("Speichern fehlgeschlagen."); }
+  try { await persist(); }
+  catch (e) {   // nicht abgelegt (seit 1.45.93): der Haken geht zurück, sonst stünde etwas da, das nach dem Neustart fehlt
+    noteBack(n, was); if (taSet && ta.isConnected && ta.value === taNew) ta.value = taWas;
+    render(); toast("Speichern fehlgeschlagen.");
+  }
 }
 /* Checklisten-Knopf: wirkt auf die markierten Zeilen, sonst auf den Absatz am Cursor (Zeilen bis zur nächsten
    Leerzeile). So lässt sich mitten im Text eine Liste beginnen; auf einer leeren Zeile entsteht ein neuer Punkt. */
@@ -1922,10 +1965,18 @@ function refreshTags() {
   const top = [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "de")).slice(0, 12).map(x => x[0]);
   if (tagQ && !top.includes(tagQ)) top.push(tagQ);
   $("tagRow").hidden = top.length === 0;
+  if (!$("tagRow")._fade) { $("tagRow")._fade = 1; $("tagRow").addEventListener("scroll", tagFade, { passive: true }); window.addEventListener("resize", () => requestAnimationFrame(tagFade)); }
   $("tagRow").replaceChildren(
     h("button", { class: "chip", type: "button", id: "tagAll", "aria-pressed": String(!tagQ), onclick: () => { tagQ = ""; render(); } }, tr("Alle")),
     ...top.map(t => h("button", { class: "chip", type: "button", "aria-pressed": String(t === tagQ),
       onclick: () => { tagQ = tagQ === t ? "" : t; render(); } }, tagSyms[t] && SYMS[tagSyms[t]] ? symIcon(tagSyms[t]) : null, "#" + t)));
+  requestAnimationFrame(tagFade);
+}
+function tagFade() {   // Blende links/rechts nur, wo noch Schlagwörter verdeckt sind
+  const r = $("tagRow"); if (!r || r.hidden) return;
+  const max = r.scrollWidth - r.clientWidth;
+  r.classList.toggle("fade-l", r.scrollLeft > 2);
+  r.classList.toggle("fade-r", r.scrollLeft < max - 2);
 }
 
 /* Tippen = Lesen, langes Drücken = Bearbeiten */
@@ -1987,6 +2038,7 @@ const IC = {
   eye: "M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z",
   redo: "M18.4 10.6C16.55 8.99 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z",
   back: "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
+  notes: "M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z",   // wie am Reiter "Notizen"
   menu: "M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z",
   arrowl: "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
   arrowr: "M4 11h12.17l-5.59-5.59L12 4l8 8-8 8-1.41-1.41L16.17 13H4v-2z",
@@ -2034,7 +2086,7 @@ function openActions(title, items, startPanel) {
   let panel = null;
   const showItems = () => list.replaceChildren(...items.map(it => {
     const b = h("button", { class: "act-item" + (it.danger ? " danger" : ""), type: "button" }, svgIcon(it.icon), h("span", null, it.label));
-    if (it.panel && it.keepKb) {   // Unterfenster mit Suchfeld: die Tastatur bleibt offen, statt zu- und gleich wieder aufzuklappen (Springen, Zittern)
+    if (it.panel && it.keepKb) {   // Unterfenster mit Suchfeld, Farbe und Ablauf beim Schreiben (seit 1.45.94: sonst sprang das Fenster, während die Tastatur noch zuging): die Tastatur bleibt offen, statt zu- und gleich wieder aufzuklappen (Springen, Zittern)
       const keepKb = e => { const a = document.activeElement; if (a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.type !== "checkbox"))) e.preventDefault(); };
       b.addEventListener("pointerdown", keepKb); b.addEventListener("mousedown", keepKb);
     }
@@ -2093,8 +2145,9 @@ async function setRemind(id, ts, repeat) {
   const n = notes.find(x => x.id === id); if (!n) return false;
   if (n.locked) { toast("Notiz ist gesperrt. Zum Bearbeiten erst entsperren (Schloss unten in der Notiz)."); return false; }
   if (ts > 0 && ts <= Date.now()) { toast("Die Erinnerung liegt in der Vergangenheit."); return false; }
+  const was = noteCopy(n);
   if (ts > 0) { n.remind = ts; delete n.remindDone; const r = cleanRepeat(repeat); if (r) { n.repeat = r; n.rbase = ts; } else { delete n.repeat; delete n.rbase; } guardExpiry(n); } else { delete n.remind; delete n.remindDone; delete n.repeat; delete n.rbase; }
-  try { await persist(); } catch (e) { toast("Speichern fehlgeschlagen."); return false; }
+  try { await persist(); } catch (e) { noteBack(n, was); render(); toast("Speichern fehlgeschlagen."); return false; }
   render();
   if (!document.querySelector(".act:not(.closing) .act-panel")) toast(ts > 0 ? tr("Erinnerung neu gesetzt: {when}", { when: whenLabel(ts) }) : "Erinnerung entfernt");   // im offenen Glocken-Fenster steht der Stand schon darin
   return true;
@@ -2102,8 +2155,9 @@ async function setRemind(id, ts, repeat) {
 async function setColor(id, c) {
   const n = notes.find(x => x.id === id); if (!n) return;
   if (n.locked) { toast("Notiz ist gesperrt. Zum Bearbeiten erst entsperren (Schloss unten in der Notiz)."); return; }
+  const was = noteCopy(n);
   n.color = cleanColor(c);
-  try { await persist(); } catch (e) { toast("Speichern fehlgeschlagen."); return; }
+  try { await persist(); } catch (e) { noteBack(n, was); render(); toast("Speichern fehlgeschlagen."); return; }
   render();
 }
 /* Drehrad wie beim Stellen der Uhrzeit: eine Spalte, die einrastet; die Mitte ist die Auswahl.
@@ -2234,6 +2288,7 @@ if (window.visualViewport) window.visualViewport.addEventListener("resize", keep
 // die sichtbare offene Notiz (nie eine Kopie in einem versteckten Abschnitt, nie das Abbild, das gerade wegsinkt)
 function openSheet() { return [...document.querySelectorAll("ul li.note.open")].find(li => li.getClientRects().length) || null; }
 function slideGhost(li) {
+  if (li && li._slideEnd) li._slideEnd();   // gleitet sie gerade noch herein: das Abbild entsteht aus der fertigen Lage
   if (reducedMotion() || !li || !li.animate) return null;
   const g = li.cloneNode(true);
   g.querySelectorAll("[id]").forEach(e => e.removeAttribute("id"));
@@ -2246,21 +2301,102 @@ function slideGhost(li) {
   document.body.append(g);
   g.scrollTop = li.scrollTop;
   g.drop = () => g.remove();
-  const out = backOut, from = li.style.transform, shadow = li.style.boxShadow || "0 0 0 1px color-mix(in srgb, var(--outline) 55%, transparent), 0 14px 40px rgba(0,0,0,0.38)";
-  if (out && from) {   // nach dem Zurückwischen: aus der Wischlage zur Seite hinaus und dabei ausblenden
-    const dir = out.edge ? -1 : 1;
-    // Nur Lage, Größe und Deckkraft gleiten, die Ecken bleiben, wie sie beim Loslassen waren (seit 1.45.91): so läuft das Wegwischen
-    // ganz auf der Grafikseite und stockt nicht mehr, wenn der Hauptthread kurz beschäftigt ist (etwa weil die WebView Speicher aufräumt).
-    g.go = () => { g.style.boxShadow = shadow; g.style.overflow = "hidden"; g.style.borderRadius = li.style.borderRadius || "28px";
+  const out = backOut, swiped = !!(out && li.style.transform), from = swiped ? li.style.transform : "none";
+  const shadow = li.style.boxShadow || "0 0 0 1px color-mix(in srgb, var(--outline) 55%, transparent), 0 14px 40px rgba(0,0,0,0.38)";
+  const dir = swiped && out.edge ? -1 : 1;
+  // Schließen sieht immer aus wie Zurück in Android (seit 1.45.93 auch beim Pfeil, mit der Zurück-Taste und nach dem Speichern;
+  // vorher sank die Notiz dort nach unten weg): kleiner werden, zur Seite hinaus und dabei ausblenden. Nach dem Zurückwischen
+  // aus der Wischlage heraus. Nur Lage, Größe und Deckkraft gleiten (seit 1.45.91), so läuft es ganz auf der Grafikseite und stockt
+  // nicht, wenn der Hauptthread kurz beschäftigt ist. Die Ecken bleiben, wie sie beim Loslassen waren; ohne Wischen bleiben sie
+  // eckig (ein Abrunden zu Beginn wäre ein sichtbarer Ruck). Kante und Schatten: eine Notiz ohne Farbe hat denselben Grund wie die
+  // Liste dahinter und wäre beim Kleinerwerden sonst nicht zu sehen; solange sie den Bildschirm füllt, liegen sie außerhalb.
+  g.go = () => { g.style.boxShadow = shadow; g.style.overflow = "hidden"; if (swiped) g.style.borderRadius = li.style.borderRadius || "28px";
       const a = g.animate([{ transform: from, opacity: 1, offset: 0 }, { opacity: 1, offset: 0.55 }, { transform: "translateX(" + Math.round(dir * W * 0.62) + "px) scale(0.8)", opacity: 0, offset: 1 }], { duration: 420, easing: "cubic-bezier(0.25, 0.1, 0.25, 1)", fill: "forwards" }); a.onfinish = () => g.remove();
       // Die Karte derselben Notiz in der Liste erscheint erst, wenn das Abbild weggeglitten ist: sonst scheinen Rand und Knöpfe durch
       const id = li.dataset.id;
       requestAnimationFrame(() => { const card = id && [...document.querySelectorAll("ul li.note[data-id]")].find(c => c.dataset.id === id && !c.classList.contains("open") && !c.classList.contains("ghost")); if (card && card.animate) card.animate([{ opacity: 0 }, { opacity: 0, offset: 0.55 }, { opacity: 1 }], { duration: 440, easing: "ease-out" }); }); };
-  } else
-  g.go = () => { const a = g.animate([{ transform: "none" }, { transform: "translateY(" + H + "px)" }], { duration: 280, easing: EASE, fill: "forwards" }); a.onfinish = () => g.remove(); };
   return g;
 }
 const settleGhost = (g, ok) => { if (g) { if (ok) g.go(); else g.drop(); } };
+/* Aussehen beim Zurückwischen (Android 13+): Lage, Ecken und Schatten wachsen mit dem Finger (e von 0 bis 1).
+   Gemeinsam für das echte Wischen und das Vorwärmen, damit beide genau dieselben Stufen zeichnen. */
+function backLook(el, e, edge) {
+  el.style.transform = "translateX(" + ((edge ? -1 : 1) * e * 28).toFixed(1) + "px) scale(" + (1 - e * 0.1).toFixed(4) + ")";
+  el.style.borderRadius = Math.round(e * 28) + "px";
+  el.style.overflow = "hidden";
+  // Kante und Schatten: eine Notiz ohne Farbe hat denselben Grund wie die Liste dahinter und wäre beim Verkleinern sonst unsichtbar
+  el.style.boxShadow = e > 0.01 ? "0 0 0 1px color-mix(in srgb, var(--outline) " + Math.round(e * 55) + "%, transparent), 0 " + Math.round(e * 14) + "px " + Math.round(e * 40) + "px rgba(0,0,0," + (e * 0.38).toFixed(3) + ")" : "";
+}
+/* Vorwärmen fürs Zurückwischen (seit 1.45.93): Beim ersten Wischen nach dem Start musste die Grafik die mitwachsenden Ecken, den
+   weichen Schatten und die Glasleiste in der verkleinerten Notiz erst vorbereiten; das hakte spürbar, ab dem zweiten Mal nicht mehr.
+   Deshalb gehen kleine, praktisch unsichtbare Stücke (Deckkraft 0,4 %, kein Inhalt aus den Notizen) einmal jede Stufe des Wischens
+   durch, vier Stufen je Bild, und eines gleitet zum Schluss hinaus wie das Abbild nach dem Loslassen. Danach ist alles wieder weg.
+   Das geschieht schon auf dem Sperrbildschirm, gleich nach dem Startbild, während man den Finger auflegt oder das Passwort tippt:
+   Wer gleich nach dem Entsperren wischt, war sonst schneller als das Vorwärmen. Hat es dort nicht geklappt, folgt es nach dem
+   Entsperren, sobald sich nichts mehr bewegt. Nur in der App (nur dort gibt es das Zurückwischen), einmal je Start. Echtes Wischen
+   und Sperren brechen es ab. */
+let backWarm = 0, backWarmEl = null, backWarmTimer = 0, backDrag = false;   // backWarm: 0 noch nicht, 1 läuft, 2 erledigt
+function backWarmSteps() {   // jede Stufe (Ecken, Unschärfe, Versatz), die beim Wischen vorkommen kann, genau einmal
+  const out = [], seen = new Set();
+  for (let k = 1; k <= 2000; k++) {
+    const e = k / 2000; if (e <= 0.01) continue;
+    const s = Math.round(e * 28) + "," + Math.round(e * 40) + "," + Math.round(e * 14);
+    if (!seen.has(s)) { seen.add(s); out.push(e); }
+  }
+  return out;
+}
+function animsRunning() {   // läuft gerade sichtbar etwas (Seitenwechsel, Einblenden)? Endlose Bewegungen zählen nicht
+  try { return document.getAnimations().some(a => a.playState === "running" && isFinite(a.effect ? a.effect.getComputedTiming().endTime : 0)); } catch (e) { return false; }
+}
+function scheduleBackWarm(ms) {
+  const n = window.ChiffreNative;
+  if (backWarm || !n || typeof n.setBackActive !== "function") return;
+  clearTimeout(backWarmTimer);
+  let tries = 0;
+  const go = () => {
+    if (backWarm) return;
+    if (document.hidden || backDrag || backWarmEl) { backWarmTimer = setTimeout(go, 1000); return; }
+    if (animsRunning() && ++tries < 8) { backWarmTimer = setTimeout(go, 500); return; }
+    runBackWarm();
+  };
+  backWarmTimer = setTimeout(go, ms);
+}
+function runBackWarm() {
+  backWarm = 1;
+  const steps = backWarmSteps(), t0 = performance.now(), PER = 4;   // vier Stufen je Bild: nach gut 20 Bildern fertig
+  const sheets = [];
+  for (let j = 0; j < PER; j++) {   // nebeneinander (2 x 2), damit keines ein anderes verdeckt
+    const sh = h("div", { class: "back-warm-sheet" }, h("p", {}, "Chiffre"), h("div", { class: "back-warm-bar" }));
+    sh.style.left = (j % 2) * 240 + "px"; sh.style.top = Math.floor(j / 2) * 240 + "px";
+    sheets.push(sh);
+  }
+  const wrap = h("div", { class: "back-warm", "aria-hidden": "true" }, sheets);
+  document.body.append(wrap); backWarmEl = wrap;
+  let i = 0, frames = 0, last = t0, gap = 0;
+  const step = () => {
+    if (backWarmEl !== wrap) return;   // abgebrochen
+    const t = performance.now(); gap = Math.max(gap, t - last); last = t;
+    if (i < steps.length) { frames++; for (const sh of sheets) if (i < steps.length) backLook(sh, steps[i++], 0); requestAnimationFrame(step); return; }
+    const sheet = sheets[0];
+    for (const sh of sheets.slice(1)) sh.remove();
+    const done = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (backWarmEl !== wrap) return;
+      wrap.remove(); backWarmEl = null; backWarm = 2;
+      diag("vorwaermen", steps.length + " stufen in " + frames + " bildern, groesste luecke " + Math.round(gap) + "ms, " + Math.round(performance.now() - t0) + "ms" + (key ? "" : ", gesperrt"));
+    }));
+    if (reducedMotion() || !sheet.animate) { done(); return; }   // ohne Bewegung gibt es auch kein Hinausgleiten
+    // wie das Abbild nach dem Loslassen (slideGhost): seitlich hinaus, kleiner werden, ausblenden
+    const a = sheet.animate([{ transform: sheet.style.transform, opacity: 1, offset: 0 }, { opacity: 1, offset: 0.55 }, { transform: "translateX(149px) scale(0.8)", opacity: 0, offset: 1 }], { duration: 420, easing: "cubic-bezier(0.25, 0.1, 0.25, 1)", fill: "forwards" });
+    a.onfinish = done;
+  };
+  requestAnimationFrame(step);
+}
+function stopBackWarm(why) {   // Sperren oder echtes Wischen: abbrechen, beim nächsten Entsperren neu versuchen (enterApp)
+  clearTimeout(backWarmTimer);
+  if (!backWarmEl) return;
+  backWarmEl.remove(); backWarmEl = null;
+  if (backWarm === 1) { backWarm = 0; diag("vorwaermen-abbruch", why); }
+}
 // Tastatur offen? Die Fenstergröße allein verrät es nicht sicher (direkt nach dem Start ist die Vergleichshöhe noch die der offenen Tastatur),
 // deshalb zählt auf dem Handy auch ein Textfeld mit Fokus.
 function keyboardUp() {
@@ -2340,15 +2476,18 @@ async function lockNote(id) {   // aus der Leseansicht: sperrt gegen Bearbeiten 
 async function unlockNote(id) {
   const n = notes.find(x => x.id === id); if (!n || !n.locked) return;
   const fromBar = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest(".note-bar"));
+  const was = noteCopy(n);
   delete n.locked;
-  try { await persist(); } catch (e) { n.locked = true; toast("Speichern fehlgeschlagen."); return; }
+  if (n.auto && !isNever(n) && n.expires <= Date.now()) n.auto = false;   // schon abgelaufen: nicht beim Entsperren verschwinden lassen, sondern fragen (seit 1.45.93)
+  try { await persist(); } catch (e) { noteBack(n, was); toast("Speichern fehlgeschlagen."); return; }
   render(); toast("Notiz entsperrt");
   if (fromBar) { const pen = document.querySelector("li.note.open .note-bar [aria-label='" + tr("Bearbeiten") + "']"); if (pen) try { pen.focus({ preventScroll: true }); } catch (e) {} }
 }
 async function toggleLock(id) {
   const n = notes.find(x => x.id === id); if (!n) return;
-  if (n.locked) delete n.locked; else n.locked = true;
-  try { await persist(); } catch (e) { toast("Speichern fehlgeschlagen."); }
+  const was = noteCopy(n);
+  if (n.locked) { delete n.locked; if (n.auto && !isNever(n) && n.expires <= Date.now()) n.auto = false; } else n.locked = true;
+  try { await persist(); } catch (e) { noteBack(n, was); render(); toast("Speichern fehlgeschlagen."); return; }
   render();
   toast(n.locked ? "Notiz gesperrt" : "Notiz entsperrt");
 }
@@ -2418,7 +2557,7 @@ function noteCard(n, now, expired, probe) {
     thumbsNode(n, isOpen),
     noteRow(n, now),
     h("span", { class: "meta" }, h("span", { class: "state " + st.cls, title: n.locked ? tr("Gesperrt") : null }, n.locked ? lockIcon() : null, st.text), isNever(n) || !isOpen ? null : h("span", null, dateFmt.format(n.expires))),   // geschlossene Karte: "läuft in 3 Tagen ab" reicht, das Datum steht in der offenen Notiz
-    burnMode(n) ? h("span", { class: "burn-tag" }, tr("Löscht sich nach dem Lesen")) : null
+    burnLive(n) ? h("span", { class: "burn-tag" }, tr("Löscht sich nach dem Lesen")) : null
   );
   bindLongPress(main, () => { if (probe || isEdit) return; if (isRead) startEdit(n.id); else toggleSelect(n.id); }, () => { if (!isEdit) startEdit(n.id); });   // langer Druck in der Liste: Mehrfachauswahl, in der Leseansicht: Bearbeiten. Rechtsklick und Umschalt+Enter: Bearbeiten
   const bar = h("div", { class: "bar" }, h("i", { class: st.cls, style: "width:" + Math.round(st.frac * 100) + "%" }));
@@ -2444,12 +2583,14 @@ function noteCard(n, now, expired, probe) {
       box.checked = !box.checked; e.currentTarget.setAttribute("aria-pressed", String(box.checked));
     } }, svgIcon("pin"));
     li.insertBefore(h("div", { class: "note-head" },
-      h("button", { class: "btn icon", type: "button", "aria-label": tr("Zurück"), onclick: () => closeNote() }, svgIcon("back")),
+      // oben links steht, wohin es geht (seit 1.45.94, wie "Notizen" beim Schreiben): zur Liste, oder über einen Verweis zurück zur vorigen Notiz
+      h("button", { class: "btn icon head-back", type: "button", onclick: () => closeNote() }, svgIcon("back"),
+        h("span", { class: "head-back-l" }, tr(isRead && readTrail.length ? "Zurück" : "Notizen"))),
       h("span", { class: "note-head-r" },
         h("button", { class: "btn icon", type: "button", "aria-label": tr("Erinnerung"), "aria-pressed": String(hasR), onclick: () => onBell() }, svgIcon("bell")),
         pinBtn,
         isEdit ? h("button", { class: "btn small primary note-save", type: "button", onclick: () => onSave() }, tr("Speichern")) : null)), li.firstChild);
-    if (burnMode(n)) li.insertBefore(h("p", { class: "warnbox burn-banner", role: "note" }, burnText(n)), li.children[1] || null);
+    if (burnLive(n)) li.insertBefore(h("p", { class: "warnbox burn-banner", role: "note" }, burnText(n)), li.children[1] || null);
   }
   const rg = isOpen ? null : ringNode(n, now, st);
   if (rg) li.append(rg);
@@ -2505,7 +2646,8 @@ function noteCard(n, now, expired, probe) {
       ...(advMode() && !expired && !n.locked ? [{ icon: "lock", label: tr("Notiz sperren"), run: () => { lockNote(n.id); } }] : []),
       hist,
       vaultItem,
-      delItem(() => { if (n.locked) lockedMsg(); else removeNote(n.id, "Gelöscht"); })
+      // Gesperrt: schon der erste Tipp sagt Bescheid, ohne "Wirklich löschen" (seit 1.45.93)
+      n.locked ? { icon: "trash", label: tr("Löschen"), danger: true, run: () => { toast("Notiz ist gesperrt. Zum Löschen erst entsperren (Schloss unten in der Notiz)."); } } : delItem(() => removeNote(n.id, "Gelöscht"))
     ];
     // Gesperrt: unten rechts das Schloss statt des Stifts. Antippen entsperrt nur, die Notiz bleibt zum Lesen offen; danach steht
     // dort der Stift. So sind Entsperren und Bearbeiten zwei sichtbare Schritte (seit 1.45.92; vorher entsperrte der Stift still)
@@ -2618,7 +2760,7 @@ function noteCard(n, now, expired, probe) {
         layoutTiles();
       });
     } }, tr("Mehr"));
-    const moreSummary = [colorName(n.color), hasRemind(n) && !n.remindDone ? tr("Erinnerung") : "", n.pinned ? tr("Angeheftet") : "", n.locked ? tr("Gesperrt") : "", n.auto && !isNever(n) ? tr("Löscht automatisch") : "", burnMode(n) ? tr("Lese-und-weg") : ""].filter(Boolean).join(" · ") || tr("Erinnerung · Ablauf · Farbe · Sperren");
+    const moreSummary = [colorName(n.color), hasRemind(n) && !n.remindDone ? tr("Erinnerung") : "", n.pinned ? tr("Angeheftet") : "", n.locked ? tr("Gesperrt") : "", autoDel(n) && !isNever(n) ? tr("Löscht automatisch") : "", burnMode(n) ? tr("Lese-und-weg") : ""].filter(Boolean).join(" · ") || tr("Erinnerung · Ablauf · Farbe · Sperren");
     const edCopy = () => copyNote((titleIn.value.trim() ? titleIn.value.trim() + "\n" : "") + ta.value);
     // Das Feld zeigt die Erinnerung nur minutengenau: gleiche Minute heißt unverändert (sonst gilt eine fällige Notiz beim Schließen als geändert)
     const remindVal = () => { const v = fromLocalInput(remindIn.value) || 0; return v && hasRemind(n) && Math.floor(v / 60000) === Math.floor(n.remind / 60000) ? n.remind : v; };
@@ -2665,8 +2807,8 @@ function noteCard(n, now, expired, probe) {
     // wie beim Lesen, oben "Änderungen verwerfen", sobald etwas geändert ist
     menuItems = hist => [
       editDirty() ? { icon: "undo", label: tr("Änderungen verwerfen"), run: () => { armedId = null; openId = null; readId = null; dropEditDraft(n.id); render(); } } : null,
-      { icon: "hourglass", label: tr("Ablauf ändern"), panel: ablaufPanel },
-      { icon: "palette", label: tr("Farbe ändern"), panel: () => h("div", { class: "act-body" }, colorPicker(editColor, c => {
+      { icon: "hourglass", label: tr("Ablauf ändern"), keepKb: true, panel: ablaufPanel },
+      { icon: "palette", label: tr("Farbe ändern"), keepKb: true, panel: () => h("div", { class: "act-body" }, colorPicker(editColor, c => {
           const sw = li.querySelector('.more-body .sw[data-c="' + c + '"]'); if (sw) sw.click(); else setEditColor(c);
         }, tr("Farbe der Notiz"))) },
       ...(advMode() && ckNeedsSort(ta.value) ? [{ icon: "list", label: tr("Erledigte nach unten sortieren"), run: () => ckTextOp(ta, ckSortDone) }] : []),
@@ -2884,7 +3026,7 @@ async function copyNote(text) {
   const ms = Number(window.__clipMs) || 30000;
   const n = window.ChiffreNative;
   if (n && typeof n.copyText === "function") {
-    try { n.copyText(t); toast("Kopiert. Die Zwischenablage wird in 30 Sekunden geleert."); }
+    try { n.copyText(t); haptic("confirm"); toast("Kopiert. Die Zwischenablage wird in 30 Sekunden geleert."); }
     catch (e) { toast("Kopieren nicht möglich."); }
     return;
   }
@@ -2921,6 +3063,7 @@ function selectionCopy(ev) {
     try { ok = document.execCommand("delete"); } catch (x) {}
     if (!ok) { field.setRangeText("", s, e, "end"); field.dispatchEvent(new Event("input", { bubbles: true })); }
   }
+  haptic("confirm");
   if (!undoFn) toast("Kopiert. Die Zwischenablage wird in 30 Sekunden geleert.");
 }
 document.addEventListener("copy", selectionCopy, true);
@@ -2942,13 +3085,13 @@ function keepSeries(now) {
   if (changed) persist().catch(() => toast("Speichern fehlgeschlagen."));
 }
 function purgeAuto(now) {
-  const due = notes.filter(n => n.auto && n.expires <= now);
+  const due = notes.filter(n => autoDel(n) && n.expires <= now);
   if (!due.length) return;
-  notes = notes.filter(n => !(n.auto && n.expires <= now));
+  notes = notes.filter(n => !(autoDel(n) && n.expires <= now));
   if (openId && !notes.some(n => n.id === openId)) openId = null;
   if (readId && !notes.some(n => n.id === readId)) readId = null;
   if (armedId && !notes.some(n => n.id === armedId)) armedId = null;
-  persist().catch(() => toast("Speichern fehlgeschlagen."));
+  persist().then(() => pruneEditDrafts(), () => toast("Speichern fehlgeschlagen."));   // Entwürfe gehen erst, wenn das Löschen abgelegt ist (seit 1.45.93)
   scheduleGc();
   toast(due.length === 1 ? tr("1 Notiz wurde automatisch gelöscht") : tr("{n} Notizen wurden automatisch gelöscht", { n: due.length }));
 }
@@ -2957,6 +3100,10 @@ function purgeAuto(now) {
 const BURN_MS = 3600000;
 function cleanBurn(v) { return v === "close" || v === "hour" ? v : ""; }
 function burnMode(n) { return cleanBurn(n && n.burn); }
+// Gesperrt löscht nie von selbst (seit 1.45.93): weder nach Ablauf noch als Lese-und-weg. Nach Ablauf fragt Chiffre wie bei
+// jeder Notiz. Nur Tresor löschen, Panikcode und Löschen nach Fehlversuchen löschen alles, auch Gesperrtes.
+function autoDel(n) { return !!n && n.auto === true && !n.locked; }
+function burnLive(n) { return !!burnMode(n) && !n.locked; }
 function burnTime(t) { return new Date(t).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }); }
 function burnText(n) {
   if (burnMode(n) === "close") return tr("Diese Notiz wird gelöscht, sobald du sie schließt.");
@@ -2967,15 +3114,15 @@ function purgeBurn(now) {
   const cur = openId || readId;
   let dirty = false;
   const o = cur && notes.find(x => x.id === cur);
-  if (o && burnMode(o) && !o.burnOpened) { o.burnOpened = now; dirty = true; }   // das erste Öffnen startet den Zähler
-  const due = notes.filter(n => n.id !== cur && burnMode(n) && n.burnOpened && (n.burn === "close" || n.burnOpened + BURN_MS <= now));
+  if (o && burnLive(o) && !o.burnOpened) { o.burnOpened = now; dirty = true; }   // das erste Öffnen startet den Zähler
+  const due = notes.filter(n => n.id !== cur && burnLive(n) && n.burnOpened && (n.burn === "close" || n.burnOpened + BURN_MS <= now));
   if (due.length) {
     notes = notes.filter(n => !due.includes(n));
     if (armedId && !notes.some(n => n.id === armedId)) armedId = null;
     selected.forEach(id => { if (!notes.some(n => n.id === id)) selected.delete(id); });
     dirty = true;
   }
-  if (dirty) { persist().catch(() => toast("Speichern fehlgeschlagen.")); if (due.length) scheduleGc(); }
+  if (dirty) { persist().then(() => pruneEditDrafts(), () => toast("Speichern fehlgeschlagen.")); if (due.length) scheduleGc(); }
   if (due.length) toast(due.length === 1 ? tr("Eine Lese-und-weg-Notiz wurde gelöscht") : tr("{n} Lese-und-weg-Notizen wurden gelöscht", { n: due.length }));
 }
 function burnConfirm(mode, apply) {
@@ -2998,7 +3145,7 @@ function burnSection(get, set, reopen) {   // gehört ins Fenster "Ablauf änder
 }
 function burnHintText(v) { return v === "close" ? tr("Die Notiz wird gelöscht, sobald du sie nach dem ersten Öffnen schließt.") : v === "hour" ? tr("Die Notiz wird 1 Stunde nach dem ersten Öffnen gelöscht.") : ""; }
 function burnGate(n, go) {   // ein Tipp aus Versehen soll keine Lese-und-weg-Notiz verbrennen
-  if (!burnMode(n) || n.burnOpened) { go(); return; }
+  if (!burnLive(n) || n.burnOpened) { go(); return; }
   openActions(tr("Lese-und-weg-Notiz"), [], () => h("div", { class: "act-body" },
     h("p", { class: "warnbox" }, burnText(n)),
     h("div", { class: "row", style: "margin-top:12px" },
@@ -3094,6 +3241,41 @@ function flipAnimate(before) {
     }
   }
 }
+/* Offene Notiz: blendet an ihrem Platz ein und wächst dabei leicht auf volle Größe (seit 1.45.94; vorher glitt sie von unten
+   herein). Auf dem Handy zeigte die Grafik oft ein Bild, bevor die Bewegung bei ihr ankam, und die Notiz blitzte kurz auf. Deshalb
+   ist ihr Ruheplatz während der Bewegung unsichtbar (Deckkraft 0): ein solches Bild zeigt einfach nichts. Am Ende kehrt die
+   Deckkraft im selben Schritt zurück, in dem die Bewegung endet. Kurz und ohne Weg über den Bildschirm, passend zum ruhigen Stil.
+   Die Diagnose schreibt Bild für Bild die Deckkraft mit (nur Zahlen, kein Inhalt). */
+let slideSheet = null;   // die Notiz, die gerade erscheint
+function slideInSheet(sheet) {
+  const t0 = performance.now();
+  sheet.style.opacity = "0";
+  // 330 ms, weich anlaufend und auslaufend, von 95 % (220 ms wirkten auf dem Handy zu schnell)
+  const a = sheet.animate([{ opacity: 0, transform: "scale(0.95)" }, { opacity: 1, transform: "none" }], { duration: 330, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" });
+  let done = false;
+  const end = () => {   // Ende, Abbruch, Schließen, Zurückwischen: alles in einem Schritt zurück
+    if (done) return; done = true;
+    if (slideSheet === sheet) slideSheet = null;
+    sheet._slideEnd = null;
+    if (sheet.style.opacity === "0") sheet.style.opacity = "";
+    try { a.cancel(); } catch (e) {}
+  };
+  sheet._slideEnd = end; slideSheet = sheet;
+  a.onfinish = end; a.oncancel = end;
+  setTimeout(end, 1500);   // Sicherheitsnetz: nie unsichtbar stehen bleiben
+  const os = [];
+  let last = t0, gap = 0, back = 0, prevO = -1, st = null, stAt = 0, stChange = 0;
+  const f = () => {
+    const t = performance.now(); gap = Math.max(gap, t - last); last = t;
+    if (a.startTime !== null && st === null) { st = a.startTime; stAt = t - t0; } else if (a.startTime !== null && Math.abs(a.startTime - st) > 0.5) { stChange++; st = a.startTime; }
+    let o = 1; try { o = sheet.isConnected ? +getComputedStyle(sheet).opacity : 1; } catch (e) {}
+    if (o < prevO - 0.01) back++;
+    prevO = o; if (os.length < 30) os.push(Math.round(o * 100));
+    if (!done && t - t0 < 600) requestAnimationFrame(f);
+    else diag("oeffnen-bilder", os.length + " bilder, startzeit nach " + (stAt ? Math.round(stAt) + "ms" : "-") + (stChange ? " gewechselt " + stChange : "") + ", groesste luecke " + Math.round(gap) + "ms, rueckwaerts " + back + ", deckkraft " + os.join(" "));
+  };
+  requestAnimationFrame(f);
+}
 // Ändert sich etwas an Karten (auf-/zuklappen), gleiten sie vom alten zum neuen Platz.
 function smoothly(change) {
   const before = reducedMotion() ? null : notePositions();
@@ -3150,6 +3332,7 @@ function syncList(ul, nodes) {
   while (ul.children.length > nodes.length) ul.lastElementChild.remove();
 }
 function render() {
+  if (slideSheet && slideSheet.dataset.id !== (openId || readId) && slideSheet._slideEnd) slideSheet._slideEnd();   // zu oder eine andere geöffnet, bevor sie ganz da war
   // Der Entwurf gehört zum offenen Editor: wird er auf irgendeinem Weg geschlossen (außer durch Sperren), ist er erledigt
   if (editOpen && editOpen !== openId) { const was = editOpen; editOpen = null; if (key) dropEditDraft(was); }
   if (openId) editOpen = openId;
@@ -3157,12 +3340,13 @@ function render() {
   setTimeout(checkBack, 0);
   for (const id of [...selected]) if (!notes.some(n => n.id === id)) selected.delete(id);
   // Über 80 Karten gleitet ohnehin nichts (flipAnimate): dann auch nicht vorher alle vermessen (seit 1.45.89)
-  const flipBefore = reducedMotion() || document.querySelectorAll("li.note").length > 80 ? null : notePositions();
+  let flipBefore = reducedMotion() || document.querySelectorAll("li.note").length > 80 ? null : notePositions();
   const keepY = window.scrollY;
   const curId = openId || readId;
   const prevCur = lastOpenId;
   lastOpenId = curId;
   if (flipBefore) flipBefore.skip = new Set([prevCur, curId].filter(Boolean));   // die Karte, die gerade auf- oder zugeht, wird nicht verschoben
+  if (curId && curId !== prevCur) flipBefore = null;   // eine Notiz geht auf: die Karten dahinter gleiten nicht (sah man durch die noch blasse Notiz als Springen, 1.45.94)
   const now = Date.now();
   keepSeries(now);
   purgeAuto(now);
@@ -3188,7 +3372,7 @@ function render() {
   $("tabBadge").hidden = waiting === 0;
   $("tabNotes").setAttribute("aria-label", waiting ? tr("Notizen, {n} warten", { n: waiting }) : tr("Notizen"));
   const wb = $("wBadge");
-  if (wb) { wb.hidden = waiting === 0; $("wBack").setAttribute("aria-label", wb.hidden ? tr("Zurück") : tr("Zurück zu den Notizen, {n} warten", { n: waiting })); }
+  if (wb) { wb.hidden = waiting === 0; const wbk = $("wBack"); if (wb.hidden) wbk.removeAttribute("aria-label"); else wbk.setAttribute("aria-label", tr("Notizen, {n} warten", { n: waiting })); }   // sonst gilt die Aufschrift
   $("searchWrap").hidden = notes.length === 0;
   $("expiredSec").hidden = gone.length === 0;
   syncList($("expiredList"), gone.map(n => cardFor(n, now, true)));
@@ -3254,7 +3438,7 @@ function render() {
   followTop = false;
   flipAnimate(flipBefore);
   const sheet = openSheet();   // nie das Abbild, das gerade wegsinkt
-  if (sheet && curId && curId !== prevCur && !reducedMotion() && sheet.animate) sheet.animate([{ transform: "translateY(" + window.innerHeight + "px)" }, { transform: "none" }], { duration: 400, easing: EASE_IN });   // die Seite gleitet von unten herein (feste Pixel: öffnet sich die Tastatur, ändert sich der Weg nicht mehr)
+  if (sheet && curId && curId !== prevCur && !reducedMotion() && sheet.animate) slideInSheet(sheet);   // die Seite gleitet von unten herein
   syncExpiry();
   refreshBackupHint();
   renderSig = timeSig(Date.now());
@@ -3351,7 +3535,7 @@ async function addNoteNow() {
   }
   notes.push(fresh);
   imgBusy++;
-  try { await persist(); } catch (e) { notes.pop(); toast("Speichern fehlgeschlagen."); return; } finally { imgBusy--; }
+  try { await persist(); } catch (e) { notes = notes.filter(x => x !== fresh); toast("Speichern fehlgeschlagen."); return; } finally { imgBusy--; }   // Text, Bilder und Entwurf bleiben im Editor
   dropDraft();   // aus dem Entwurf ist eine Notiz geworden
   diag("addNote", "abgelegt");
   newLinks = []; refreshNewLinks();
@@ -3370,25 +3554,29 @@ async function addNoteNow() {
 }
 async function extend(id, days) {
   const n = notes.find(x => x.id === id); if (!n) return;
-  const now = Date.now();
+  const now = Date.now(), was = noteCopy(n);
   n.created = now; n.expires = now + Math.round(days * DAY); n.edited = now; delete n.sink; guardExpiry(n);
   openId = null; readId = null; armedId = null;
-  await persist(); followTop = sortMode() === "edited"; render();
+  try { await persist(); } catch (e) { noteBack(n, was); render(); toast("Speichern fehlgeschlagen."); return; }
+  followTop = sortMode() === "edited"; render();
   toast(tr("Läuft ab am {date}", { date: expWhen(n.expires) }));
 }
 async function setExpiryAt(id, ts) {   // eigene Ablaufzeit (Datum und Uhrzeit) für eine bestehende Notiz
   const n = notes.find(x => x.id === id); if (!n || !(ts > Date.now())) return;
-  const now = Date.now();
+  const now = Date.now(), was = noteCopy(n);
   n.created = now; n.expires = ts; n.edited = now; delete n.sink; const moved = guardExpiry(n);
   openId = null; readId = null; armedId = null;
-  await persist(); followTop = sortMode() === "edited"; render();
+  try { await persist(); } catch (e) { noteBack(n, was); render(); toast("Speichern fehlgeschlagen."); return; }
+  followTop = sortMode() === "edited"; render();
   toast(tr(moved ? "Läuft ab am {date} (nach der Erinnerung)" : "Läuft ab am {date}", { date: expWhen(n.expires) }));
 }
 async function setNever(id) {
   const n = notes.find(x => x.id === id); if (!n) return;
+  const was = noteCopy(n);
   n.expires = NEVER; n.auto = false; n.edited = Date.now(); delete n.sink;
   openId = null; readId = null; armedId = null;
-  await persist(); followTop = sortMode() === "edited"; render();
+  try { await persist(); } catch (e) { noteBack(n, was); render(); toast("Speichern fehlgeschlagen."); return; }
+  followTop = sortMode() === "edited"; render();
   toast("Ohne Ablauf gesetzt");
 }
 /* Die bisherige Fassung merken, bevor sich der Text ändert. Kurz hintereinander gespeicherte Änderungen zählen als eine. */
@@ -3526,6 +3714,7 @@ async function saveEdit(id, text, auto, color, pinned, draw, imgs, remind, locke
   const list = imgs || imgListOf(n);
   if (!t && !dn && !list.length) { toast("Der Text darf nicht leer sein."); return; }
   if (remind > 0 && remind !== n.remind && remind <= Date.now()) { toast("Die Erinnerung liegt in der Vergangenheit."); return; }
+  const was = noteCopy(n);
   imgBusy++;
   try {
     let ids;
@@ -3536,7 +3725,7 @@ async function saveEdit(id, text, auto, color, pinned, draw, imgs, remind, locke
     if (dn) n.draw = dn; else delete n.draw;
     if (t !== n.text) pushHist(n);
     if (syncedLinks) { if (syncedLinks.length) n.links = syncedLinks; else delete n.links; }
-    delete n.sink; n.edited = Date.now(); n.text = t; if (n.ck) ckSync(n, t.split("\n")); n.auto = auto === true && !isNever(n); n.color = cleanColor(color); n.pinned = pinned === true; openId = null; readId = null;
+    delete n.sink; n.edited = Date.now(); n.text = t; if (n.ck) ckSync(n, t.split("\n")); n.auto = auto === true && !isNever(n); n.color = cleanColor(color); n.pinned = pinned === true;
     if (locked === true) n.locked = true; else if (locked === false) delete n.locked;
     if (burn !== undefined && cleanBurn(burn) !== burnMode(n)) { if (cleanBurn(burn)) { n.burn = burn; delete n.hist; } else delete n.burn; delete n.burnOpened; }   // neue Wahl: der Zähler beginnt beim nächsten Öffnen
     if (remind !== undefined) {
@@ -3550,7 +3739,9 @@ async function saveEdit(id, text, auto, color, pinned, draw, imgs, remind, locke
       }
     }
     guardExpiry(n);
-    await persist();
+    // Nicht abgelegt (seit 1.45.93): die Notiz bleibt beim alten Stand, der Editor mit allen Änderungen und der Entwurf bleiben offen
+    try { await persist(); } catch (e) { noteBack(n, was); toast("Speichern fehlgeschlagen."); return false; }
+    openId = null; readId = null;   // erst jetzt zu: vorher könnte ein Neuzeichnen den Editor mitten im Speichern schließen
     dropEditDraft(id);   // gespeichert: der Entwurf hat sich erledigt
   } finally { imgBusy--; }
   scheduleGc();
@@ -3572,20 +3763,21 @@ async function setDone(id, v) {
   if (v && seriesActive(n) && !n.locked) { dismissRemind(id, true); return; }   // Serie: nur dieser Termin ist erledigt, die nächste Erinnerung kommt
   // Gesperrt heißt: die Notiz selbst bleibt, wie sie ist (nur Checklistenpunkte lassen sich weiter abhaken)
   if (n.locked) { toast("Notiz ist gesperrt. Zum Erledigen erst entsperren (Schloss unten in der Notiz)."); return; }
-  const prev = { done: n.done === true, edited: n.edited };
+  const prev = { done: n.done === true, edited: n.edited }, was = noteCopy(n);
   if (v) n.done = true; else { delete n.done; delete n.sink; n.edited = Date.now(); }
   haptic(v ? "confirm" : "tick");
   openId = null; readId = null; armedId = null;
-  try { await persist(); } catch (e) { toast("Speichern fehlgeschlagen."); return; }
+  try { await persist(); } catch (e) { noteBack(n, was); render(); toast("Speichern fehlgeschlagen."); return; }
   followTop = !v && sortMode() === "edited";
   render();
   if (!v) { toast("Wieder offen"); return; }
   toastUndo(tr("Erledigt"), async () => {
     const m = notes.find(x => x.id === id);
     if (!key || !m) return;
+    const mw = noteCopy(m);
     if (prev.done) m.done = true; else delete m.done;
     if (prev.edited) m.edited = prev.edited; else delete m.edited;
-    try { await persist(); } catch (e) { toast("Speichern fehlgeschlagen."); }
+    try { await persist(); } catch (e) { noteBack(m, mw); render(); toast("Speichern fehlgeschlagen."); return; }
     render(); toast("Wieder offen");
   });
 }
@@ -3608,62 +3800,80 @@ function refreshSelection() {
   $("selDel").classList.toggle("armed", selArmed);
 }
 const selNotes = () => notes.filter(n => selected.has(n.id));
-function selSkipNote(skipped) { if (skipped > 0) toast(tr("{n} gesperrte Notizen übersprungen", { n: skipped })); }
-async function selSave() { try { await persist(); return true; } catch (e) { toast("Speichern fehlgeschlagen."); return false; } }
+function selSkipText(skipped) { return skipped === 1 ? tr("1 gesperrte Notiz übersprungen") : tr("{n} gesperrte Notizen übersprungen", { n: skipped }); }
+function selSkipNote(skipped) { if (skipped > 0) toast(selSkipText(skipped)); }
+async function selSave(copies) {   // copies: [[Notiz, Kopie]] – scheitert das Ablegen, gehen sie auf den alten Stand (seit 1.45.93)
+  try { await persist(); return true; } catch (e) { if (copies) { copies.forEach(([n, c]) => noteBack(n, c)); render(); } toast("Speichern fehlgeschlagen."); return false; }
+}
+const copiesOf = list => list.map(n => [n, noteCopy(n)]);
 async function selPin() {
   const list = selNotes().filter(n => !n.locked), skipped = selected.size - list.length;
   if (!list.length) { selSkipNote(skipped); return; }
   const pin = list.some(n => !n.pinned);
-  const prev = list.map(n => ({ id: n.id, pinned: n.pinned === true, sink: n.sink }));
+  const prev = list.map(n => ({ id: n.id, pinned: n.pinned === true, sink: n.sink })), was = copiesOf(list);
   list.forEach(n => { if (pin) { n.pinned = true; delete n.sink; } else { n.pinned = false; n.sink = Date.now(); } });
-  if (!await selSave()) return;
+  if (!await selSave(was)) return;
   selected.clear(); selArmed = false; render(); refreshSelection();
   toastUndo(tr(pin ? "Angeheftet ({n})" : "Nicht mehr angeheftet ({n})", { n: list.length }), async () => {
+    const back = copiesOf(prev.map(p => notes.find(x => x.id === p.id)).filter(Boolean));
     prev.forEach(p => { const m = notes.find(x => x.id === p.id); if (!m) return; m.pinned = p.pinned; if (p.sink === undefined) delete m.sink; else m.sink = p.sink; });
-    await selSave(); render();
+    if (!await selSave(back)) return;
+    render();
   });
 }
 function selColor() {
   openActions(tr("Farbe ändern"), [], () => h("div", { class: "act-body" }, colorPicker("", async c => {
-    const list = selNotes().filter(n => !n.locked), skipped = selected.size - list.length;
+    const list = selNotes().filter(n => !n.locked), skipped = selected.size - list.length, was = copiesOf(list);
     list.forEach(n => { n.color = cleanColor(c); });
-    if (list.length && !await selSave()) return;
+    if (list.length && !await selSave(was)) return;
     render(); refreshSelection(); selSkipNote(skipped);
   }, tr("Farbe der Notiz"))));
 }
 function selExtend() {
   const apply = async (days, at) => {   // days: ab jetzt; at: eigene Zeit; beides leer: ohne Ablauf
-    const list = selNotes(), now = Date.now();
-    const prev = list.map(n => ({ id: n.id, created: n.created, expires: n.expires, auto: n.auto, edited: n.edited, sink: n.sink }));
+    const all = selNotes(), list = all.filter(n => !n.locked), skipped = all.length - list.length, now = Date.now();   // gesperrt bleibt (seit 1.45.93)
+    if (!list.length) { selSkipNote(skipped); return; }
+    const prev = list.map(n => ({ id: n.id, created: n.created, expires: n.expires, auto: n.auto, edited: n.edited, sink: n.sink })), was = copiesOf(list);
     list.forEach(n => {
       if (days || at) { n.created = now; n.expires = at || now + Math.round(days * DAY); n.edited = now; delete n.sink; guardExpiry(n); }
       else { n.expires = NEVER; n.auto = false; n.edited = now; delete n.sink; }
     });
-    if (!await selSave()) return;
+    if (!await selSave(was)) return;
     selected.clear(); selArmed = false; followTop = sortMode() === "edited"; render(); refreshSelection();
-    toastUndo(days || at ? tr("Läuft ab am {date}", { date: expWhen(at || now + Math.round(days * DAY)) }) : tr("Ohne Ablauf gesetzt"), async () => {
+    toastUndo((days || at ? tr("Läuft ab am {date}", { date: expWhen(at || now + Math.round(days * DAY)) }) : tr("Ohne Ablauf gesetzt")) + (skipped > 0 ? ". " + selSkipText(skipped) : ""), async () => {
+      const back = copiesOf(prev.map(p => notes.find(x => x.id === p.id)).filter(Boolean));
       prev.forEach(p => { const m = notes.find(x => x.id === p.id); if (!m) return; m.created = p.created; m.expires = p.expires; if (p.auto === undefined) delete m.auto; else m.auto = p.auto; if (p.edited === undefined) delete m.edited; else m.edited = p.edited; if (p.sink === undefined) delete m.sink; else m.sink = p.sink; });
-      await selSave(); render();
+      if (!await selSave(back)) return;
+      render();
     });
   };
   openActions(tr("Ablauf ändern"), [], () => h("div", { class: "act-body" }, expiryChoices(null, (k, v) => { closeActions(); if (k === "days") apply(v); else if (k === "time") apply(0, v); else apply(0); })));
 }
 async function selDelete() {
+  // Gesperrte Notizen werden übersprungen wie beim Anheften und bei der Farbe (seit 1.45.93). Sind nur gesperrte gewählt,
+  // sagt schon der erste Tipp Bescheid.
+  const pick = selNotes(), skipped = pick.filter(n => n.locked).length;
+  if (pick.length && skipped === pick.length) { clearTimeout(selArmTimer); selArmed = false; refreshSelection(); selSkipNote(skipped); return; }
   if (!selArmed) {
     selArmed = true; refreshSelection(); clearTimeout(selArmTimer);
     selArmTimer = setTimeout(() => { selArmed = false; refreshSelection(); }, 4000);
     return;
   }
   clearTimeout(selArmTimer); selArmed = false;
-  const gone = selNotes(); if (!gone.length) { refreshSelection(); return; }
-  const ids = new Set(gone.map(n => n.id)), gen = lockGen;
+  const gone = selNotes().filter(n => !n.locked), skip = selected.size - gone.length; if (!gone.length) { refreshSelection(); return; }
+  const ids = new Set(gone.map(n => n.id)), gen = lockGen, before = notes;
   notes = notes.filter(n => !ids.has(n.id));
-  if (!await selSave()) { if (gen === lockGen && key) notes.push(...gone); return; }   // gesperrt: nichts zurücklegen
+  if (!await selSave()) {   // nicht abgelegt: alle wieder an ihren Platz (gesperrt: nichts zurücklegen)
+    if (gen === lockGen && key) { const now = new Set(notes), was = new Set(before); notes = before.filter(n => ids.has(n.id) || now.has(n)).concat(notes.filter(n => !was.has(n))); render(); }
+    return;
+  }
   selected.clear(); render(); refreshSelection(); scheduleGc();
-  toastUndo(gone.length === 1 ? tr("Gelöscht") : tr("{n} Notizen gelöscht", { n: gone.length }), async () => {
+  toastUndo((gone.length === 1 ? tr("Gelöscht") : tr("{n} Notizen gelöscht", { n: gone.length })) + (skip > 0 ? ". " + selSkipText(skip) : ""), async () => {
     if (!key) return;
-    gone.forEach(g => { if (!notes.some(x => x.id === g.id)) notes.push(g); });
-    await selSave(); render(); toast("Wiederhergestellt");
+    const back = gone.filter(g => !notes.some(x => x.id === g.id));
+    notes = notes.concat(back);
+    if (!await selSave()) { const b = new Set(back); notes = notes.filter(n => !b.has(n)); render(); return; }
+    render(); toast("Wiederhergestellt");
   });
 }
 function initSelection() {
@@ -3684,16 +3894,28 @@ function initSelection() {
 }
 async function removeNote(id, msg) {
   haptic("long");
-  clearTimeout(armTimer); armedId = null; openId = null; readId = null;
-  const gone = notes.find(x => x.id === id);
+  clearTimeout(armTimer); armedId = null;
+  const at = notes.findIndex(x => x.id === id), gone = at >= 0 ? notes[at] : null, gen = lockGen;
   notes = notes.filter(x => x.id !== id);
+  // Erst ablegen, dann schließen und aufräumen (seit 1.45.93): scheitert das Ablegen, kommt die Notiz an ihren Platz zurück,
+  // ein offener Editor bleibt offen, Entwurf und Bilder bleiben. Vorher ging der Entwurf sofort, und die Bilder konnten
+  // verschwinden, obwohl die Notiz nach einem Neustart wieder da war.
+  try { await persist(); }
+  catch (e) {
+    if (gone && gen === lockGen && key && !notes.some(x => x.id === id)) {
+      syncOpenEdit();   // was zuletzt getippt wurde, gehört in den Entwurf, bevor der Editor neu aufgebaut wird
+      notes = notes.slice(); notes.splice(Math.min(at, notes.length), 0, gone);
+    }
+    render(); toast("Speichern fehlgeschlagen."); return;
+  }
+  openId = null; readId = null;
   dropEditDraft(id);
-  await persist(); render(); scheduleGc();
+  render(); scheduleGc();
   if (!gone) { toast(msg); return; }
   toastUndo(tr(msg), async () => {
     if (!key || notes.some(x => x.id === gone.id)) return;
-    notes.push(gone);
-    try { await persist(); } catch (e) { toast("Speichern fehlgeschlagen."); }
+    notes = notes.concat([gone]);
+    try { await persist(); } catch (e) { notes = notes.filter(x => x !== gone); render(); toast("Speichern fehlgeschlagen."); return; }
     render(); toast("Wiederhergestellt");
   });
 }
@@ -4062,7 +4284,8 @@ async function onImport(e) {
       missing = bi.want - stored;
       const have2 = new Set(notes.map(n => n.id));   // inzwischen dazugekommene Notizen nicht doppelt
       fresh = fresh.filter(n => !have2.has(n.id));
-      notes = notes.concat(fresh); await persist();
+      notes = notes.concat(fresh);
+      try { await persist(); } catch (err) { const f = new Set(fresh); notes = notes.filter(n => !f.has(n)); throw err; }   // nicht abgelegt: nichts hinzugefügt (seit 1.45.93)
     } finally { imgBusy--; }
     render();
     $("iFile").value = ""; $("iPaste").value = ""; $("iPw").value = "";
@@ -4161,7 +4384,7 @@ function notesMarkdown(list, now) {
     const head = title || tr("Ohne Titel");
     const meta = [tr("Erstellt: {d}", { d: mdDate(n.created) })];
     if (n.edited > 0) meta.push(tr("Bearbeitet: {d}", { d: mdDate(n.edited) }));
-    meta.push(isNever(n) ? tr("Ohne Ablauf") : (n.expires <= now ? tr("Abgelaufen: {d}", { d: mdDate(n.expires) }) : tr("Läuft ab: {d}", { d: mdDate(n.expires) })) + (n.auto ? " (" + tr("löscht automatisch") + ")" : ""));
+    meta.push(isNever(n) ? tr("Ohne Ablauf") : (n.expires <= now ? tr("Abgelaufen: {d}", { d: mdDate(n.expires) }) : tr("Läuft ab: {d}", { d: mdDate(n.expires) })) + (autoDel(n) ? " (" + tr("löscht automatisch") + ")" : ""));
     if (hasRemind(n)) meta.push(tr("Erinnerung: {d}", { d: mdDate(n.remind) }) + (cleanRepeat(n.repeat) ? " (" + repeatLabel(n.repeat) + ")" : ""));
     const flags = [n.done ? tr("erledigt") : "", n.pinned ? tr("angeheftet") : "", n.locked ? tr("gesperrt") : ""].filter(Boolean);
     if (flags.length) meta.push(tr("Status: {s}", { s: flags.join(", ") }));
@@ -4234,6 +4457,7 @@ function lock() {
   saveDraftNow();   // angefangenen Text (auch im Editor einer Notiz) verschlüsselt sichern, solange der Schlüssel noch da ist
   editDrafts = {}; editFresh.clear(); editLoaded = false; editOpen = null;   // nach dem Entsperren neu laden
   lockGen++;
+  stopBackWarm("sperren");
   clearCaptures();
   if (!wipingNow) try { bkDirAuto(); } catch (e) {}
   $("storeHint").hidden = true;   // zuerst: die Sicherung merkt sich die Bild-Kennungen, bevor die Notizen geleert werden
@@ -4311,7 +4535,7 @@ function enterApp() {
   lsDel("chiffre.fails");
   if (!$("lockView").hidden) haptic("confirm");
   $("pw").value = ""; $("pw2").value = ""; $("rPw").value = "";
-  $("noStore").hidden = storageOk;
+  showStoreState();
   show("app"); render(); gcImages();
   loadTagSyms().then(() => { if (key && Object.keys(tagSyms).length) render(); });
   loadCustomColors().then(() => applyCustomColors());
@@ -4342,13 +4566,14 @@ function enterApp() {
   }
   clearInterval(tickTimer);
   tickTimer = setInterval(tickRender, 30000);
+  scheduleBackWarm(1500);   // fürs erste Zurückwischen, falls es auf dem Sperrbildschirm nicht geklappt hat
 }
 /* "Ansehen" beim Hinweis auf baldiges Löschen (seit 1.45.91): erst zu den Notizen, dann öffnet sich die Notiz, die als Erste
    gelöscht wird, zum Lesen. Vorher führte der Knopf nur zur Liste, und im Fokus (höchstens 4 Notizen, erledigte nie) stand sie
    oft gar nicht. Eine Lese-und-weg-Notiz fragt wie beim Antippen erst nach. Ist sie inzwischen weg oder ist gerade ein
    Editor offen, bleibt es bei der Liste. */
 function warnedNotes(now) {   // Notizen, die bald automatisch gelöscht werden (im Zeitraum der Vorwarnung), die erste zuerst
-  return notes.filter(n => n.auto && !isNever(n) && n.expires > now && n.expires - now <= warnMs() && !seriesActive(n)).sort((a, b) => a.expires - b.expires);
+  return notes.filter(n => autoDel(n) && !isNever(n) && n.expires > now && n.expires - now <= warnMs() && !seriesActive(n)).sort((a, b) => a.expires - b.expires);
 }
 function openFirstWarned() { const w = warnedNotes(Date.now()); if (w.length) openWarned(w[0].id); }   // auch aus der Android-Meldung (seit 1.45.91)
 function openWarned(id) {
@@ -4469,7 +4694,7 @@ async function onNoLockStart() {   // Einrichten ohne Passwort
   } catch (err) {
     try { n.noLockClear("vault"); } catch (x) {}
     try { localStorage.removeItem("chiffre.nolock"); localStorage.removeItem(STORE_KEY); } catch (x) {}
-    key = null; notes = []; msg.textContent = err && err.kdf ? err.message : tr("Das hat nicht geklappt.");
+    key = null; notes = []; msg.textContent = err && (err.kdf || err.code === "store") ? err.message : tr("Das hat nicht geklappt.");
   } finally { btn.disabled = false; lockAnim(false); }
 }
 async function nlOpen() {   // ohne Passwort: beim Start und nach jedem Sperren gleich wieder öffnen
@@ -4514,8 +4739,8 @@ async function onLockSubmit(e) {
     if (reseal) bioReseal(reseal);
     reseal = "";
   } catch (err) {
-    if (err && err.kdf) { key = null; notes = []; meta = null; }
-    $("lockMsg").textContent = err && err.kdf ? err.message : tr("Dein Browser unterstützt die Verschlüsselung eventuell nicht.");
+    if (err && (err.kdf || err.code === "store")) { key = null; notes = []; meta = null; }
+    $("lockMsg").textContent = err && (err.kdf || err.code === "store") ? err.message : tr("Dein Browser unterstützt die Verschlüsselung eventuell nicht.");
   } finally {
     btn.disabled = false; btn.textContent = loadVault() ? tr("Entsperren") : tr("Tresor anlegen"); lockAnim(false);
   }
@@ -4622,7 +4847,7 @@ function syncExpiry(force) {
       }
     }
     if (isNever(x) || seriesActive(x)) continue;   // eine laufende Serie läuft nicht ab: keine Ablauf-Meldung
-    if (x.auto) { const t = x.expires - warnMs(); if (t > now) items.push([t, "w"]); }
+    if (autoDel(x)) { const t = x.expires - warnMs(); if (t > now) items.push([t, "w"]); }   // gesperrt: Ablauf-Meldung statt Vorwarnung
     else if (x.expires > now) items.push([x.expires, "e"]);
   }
   items.sort((a, b) => a[0] - b[0]);
@@ -4782,6 +5007,7 @@ function refreshWriterUI() {
   $("wBell").lastChild.textContent = rt ? tr("Erinnerung {when}", { when: whenLabel(rt) }) : tr("keine Erinnerung");
   $("wPin").setAttribute("aria-pressed", String($("pinNew").checked));
   $("wBell").setAttribute("aria-pressed", String(!!rt));
+  if ($("wBellTop")) $("wBellTop").setAttribute("aria-pressed", String(!!rt));
   $("wSave").disabled = $("addBtn").disabled;
 }
 function setExpiry(c) {
@@ -4827,26 +5053,31 @@ function buildWriter() {
   if (!writerHist) writerHist = makeHistory($("titleNew"), $("composer"));
   writerHist.undo.setAttribute("aria-label", tr("Rückgängig")); writerHist.redo.setAttribute("aria-label", tr("Wiederholen"));
   const mk = (icon, label, fn, extra) => h("button", Object.assign({ class: "btn icon", type: "button", "aria-label": tr(label), onclick: fn }, extra || {}), svgIcon(icon));
-  // Zeile unter dem Titel: Ablauf und Erinnerung, jeweils antippbar. Die Glocke oben entfällt, der Stand ist immer sichtbar.
-  const bell = h("button", { class: "w-meta-part", type: "button", id: "wBell", "aria-pressed": "false", onclick: () => openActions(tr("Erinnern am"), [], remindPanel(null, (ts, rp) => {
+  // Zeile unter dem Titel: Ablauf und Erinnerung, jeweils antippbar; der Stand ist immer sichtbar. Dazu oben eine Glocke wie in der
+  // geöffneten Notiz (seit 1.45.94), damit Schreiben und Bearbeiten oben gleich aussehen. Beide öffnen dasselbe Fenster.
+  const openRemind = () => openActions(tr("Erinnern am"), [], remindPanel(null, (ts, rp) => {
     if (ts > 0 && ts <= Date.now()) { toast("Die Erinnerung liegt in der Vergangenheit."); return; }
     newRepeat = ts > 0 ? cleanRepeat(rp) : "";
     const r = $("remindNew"); r.value = ts > 0 ? toLocalInput(ts) : ""; $("remindChips")._custom = undefined;
     r.dispatchEvent(new Event("input", { bubbles: true }));
     if (!document.querySelector(".act:not(.closing) .act-panel")) toast(ts > 0 ? tr("Erinnerung: {when}", { when: whenLabel(ts) }) : "Erinnerung entfernt");
-  }, !!fromLocalInput($("remindNew").value), fromLocalInput($("remindNew").value), newRepeat)) }, svgIcon("bell"), h("span", null, ""));
+  }, !!fromLocalInput($("remindNew").value), fromLocalInput($("remindNew").value), newRepeat));
+  const bell = h("button", { class: "w-meta-part", type: "button", id: "wBell", "aria-pressed": "false", onclick: openRemind }, svgIcon("bell"), h("span", null, ""));
+  const bellTop = mk("bell", "Erinnerung", openRemind, { id: "wBellTop", "aria-pressed": "false" });
   const pin = mk("pin", "Oben anheften", () => { const b = $("pinNew"); b.checked = !b.checked; b.dispatchEvent(new Event("change", { bubbles: true })); refreshMore(); }, { id: "wPin", "aria-pressed": "false" });
   const save = h("button", { class: "btn small primary", type: "button", id: "wSave", disabled: "", onclick: () => $("addBtn").click() }, tr("Speichern"));
-  const back = mk("back", "Zurück", () => showPage("notes"), { id: "wBack" });
+  // Oben links "Notizen" mit Symbol statt eines Pfeils (seit 1.45.93): Wer neu ist, sieht, wo die Notizen liegen. "Zurück"
+  // sagte das nicht und ließ fürchten, der angefangene Text gehe verloren. Ohne eigene Animation, er gleitet mit der Kopfleiste.
+  const back = h("button", { class: "btn w-notes", type: "button", id: "wBack", onclick: () => showPage("notes") }, svgIcon("back"), h("span", { class: "w-notes-l" }, tr("Notizen")));   // Pfeil mit Aufschrift wie oben links in der Notiz (seit 1.45.94; vorher das Blatt-Symbol des alten Reiters)
   back.append(h("span", { class: "badge w-badge", id: "wBadge", hidden: "" }));   // wartende Notizen (abgelaufen, fällig): dieselbe Zahl wie am Reiter "Notizen"
-  const head = h("div", { class: "w-head w-new", id: "wHead" }, back, h("span", { class: "w-head-r" }, pin, save));
+  const head = h("div", { class: "w-head w-new", id: "wHead" }, back, h("span", { class: "w-head-r" }, bellTop, pin, save));
   const meta = h("div", { class: "w-meta w-new", id: "wMeta" },
     h("button", { class: "w-meta-part", type: "button", id: "wMetaExp", onclick: () => openActions(tr("Ablauf ändern"), [], expiryPanel()) }, svgIcon("hourglass"), h("span", null, "")),
     bell);
   const hasDraft = () => writerText().trim() || newDraw || newImgs.length;
   const menu = () => [
-    { icon: "hourglass", label: tr("Ablauf ändern"), panel: expiryPanel() },
-    { icon: "palette", label: tr("Farbe ändern"), panel: () => h("div", { class: "act-body" }, colorPicker(newColor, c => setNewColor(c), tr("Farbe der neuen Notiz"))) },
+    { icon: "hourglass", label: tr("Ablauf ändern"), keepKb: true, panel: expiryPanel() },
+    { icon: "palette", label: tr("Farbe ändern"), keepKb: true, panel: () => h("div", { class: "act-body" }, colorPicker(newColor, c => setNewColor(c), tr("Farbe der neuen Notiz"))) },
     { icon: "copy", label: tr("Kopieren"), run: () => copyNote(writerText()) },
     advMode() && ckNeedsSort($("composer").value) ? { icon: "list", label: tr("Erledigte nach unten sortieren"), run: () => ckTextOp($("composer"), ckSortDone) } : null,   // wie in den Notizen nur in Erweitert
     ckHasDone($("composer").value) ? { icon: "undo", label: tr("Alle Haken entfernen"), run: () => ckTextOp($("composer"), l => ckUncheckAll(l, null, ckSortMode() === "bottom")) } : null,
@@ -4973,6 +5204,7 @@ function settlePages() {
   if (glided) { glided = false; if (kbCheckFn) kbCheckFn(); if (resizedWhileGliding) { resizedWhileGliding = false; if (!document.querySelector("ul li.note.open")) layoutTiles(); } }
 }
 function showPage(name) {
+  if (name === "notes") requestAnimationFrame(tagFade);   // die Breite der Schlagwortzeile steht erst fest, wenn die Liste sichtbar ist
   if (name === curPage) return;
   showPageNow(name);
 }
@@ -4991,7 +5223,7 @@ function showPageNow(name) {
   try { const a = document.activeElement; if (a && a.blur && outEl.contains(a)) a.blur(); else if (glide && a && a.blur) a.blur(); } catch (e) {}
   inEl.hidden = false; outEl.hidden = glide ? false : true;
   if (toNotes) layoutTiles(); else buildRemindChips($("remindChips"), $("remindNew"), null, $("remindField"));
-  $("tabWrite").setAttribute("aria-selected", String(!toNotes));
+  if (!document.body.classList.contains("tidy")) $("tabWrite").setAttribute("aria-selected", String(!toNotes));   // als Vollseite ist "Schreiben" ein einfacher Knopf (tidyNav)
   $("tabNotes").setAttribute("aria-selected", String(toNotes));
   inEl.classList.remove("from-left", "from-right");
   window.scrollTo(0, 0);
@@ -5322,6 +5554,18 @@ function initSwipe() {
   area.addEventListener("touchcancel", () => { if (ok && (lx || ly)) judge(lx, ly, true); ok = false; }, { passive: true });
   $("tabWrite").addEventListener("click", () => showPage("write"));
   $("tabNotes").addEventListener("click", () => showPage("notes"));
+  if (document.body.classList.contains("tidy")) tidyNav();
+}
+/* Untere Leiste, seit Schreiben eine Vollseite ist (1.45.93): Sie war nur noch über der Notizliste zu sehen, dort war "Notizen"
+   immer schon ausgewählt und tat nichts (auch sein Punkt "da wartet etwas" nicht; den zeigt jetzt "Notizen" oben links beim
+   Schreiben). Deshalb steht dort nur noch "Schreiben", als einfacher Knopf statt als Reiter: jede Seite hat genau einen Knopf
+   zur anderen. "Notizen" bleibt versteckt im Dokument (die alte Schreiben-Seite der Prüfungen braucht es noch). */
+function tidyNav() {
+  const bar = document.querySelector(".tabs"), w = $("tabWrite"), n = $("tabNotes");
+  if (bar) { bar.removeAttribute("role"); bar.removeAttribute("aria-label"); }
+  ["role", "aria-selected", "aria-controls"].forEach(a => w.removeAttribute(a));
+  n.hidden = true;
+  ["pageWrite", "pageNotes"].forEach(id => { const pg = $(id); if (pg) { pg.removeAttribute("role"); pg.removeAttribute("aria-labelledby"); } });
 }
 
 /* Einstellungen */
@@ -5619,7 +5863,9 @@ function seedWarm(id, bytes) {
   while (warm.size > 6) { const [k, v] = warm.entries().next().value; warm.delete(k); try { URL.revokeObjectURL(v); } catch (e) {} }
 }
 async function gcImages() {
-  if (!key || imgBusy || !imgAvailable()) return;
+  // Nur wenn der Tresor sicher abgelegt ist (seit 1.45.93): Läuft noch ein Speichern oder ist es gescheitert, könnte eine
+  // Notiz zurückkommen, deren Bilder sonst schon weg wären
+  if (!key || imgBusy || !imgAvailable() || persistPending || !storageOk) return;
   try {
     const keep = new Set(); for (const n of notes) for (const id of (n.img || [])) keep.add(id);
     for (const id of await imgIds()) if (!keep.has(id) && key && !imgBusy) await imgDel(id);
@@ -6451,7 +6697,7 @@ function refreshNewDraw() {
   $("drawNew").textContent = tr(newDraw ? "Zeichnung bearbeiten" : "Zeichnen");
   $("addBtn").disabled = !($("composer").value.trim() || $("titleNew").value.trim() || newDraw || newImgs.length);
 }
-const ABOUT = { version: "1.45.92", name: "Andree Wijchers", mail: "chiffre@tuta.com", web: "chiffre.me", repo: "github.com/phone-company/chiffre" };
+const ABOUT = { version: "1.45.96", name: "Andree Wijchers", mail: "chiffre@tuta.com", web: "chiffre.me", repo: "github.com/phone-company/chiffre" };
 function copyPlain(text) {
   const n = window.ChiffreNative;
   if (n && typeof n.copyText === "function") {
@@ -7469,7 +7715,7 @@ function applyLang() {
   LANG = resolveLang();
   tellNativeLang();
   dateFmt = new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", year: "numeric" });
-  applyDom();
+  applyDom(); showStoreState();
   buildChips(); buildNewColor(); setNewColor(newColor); buildRemindChips($("remindChips"), $("remindNew"), null, $("remindField"));
   if ($("wHead")) buildWriter();
   document.querySelectorAll(".pwbox .eye").forEach(b => setEye(b, b.getAttribute("aria-pressed") === "true"));
@@ -7516,7 +7762,7 @@ function refreshPwNextSafe() { if (!$("pwWrap").hidden) refreshPwNext(); }
   document.querySelectorAll("#oledChips .chip").forEach(b => b.addEventListener("click", () => setOled(b.dataset.oled === "1")));
   if (window.matchMedia) { try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme); } catch (e) {} }
   refreshThemeButtons();
-  try { localStorage.setItem("chiffre.probe", "1"); localStorage.removeItem("chiffre.probe"); } catch (e) { storageOk = false; }
+  try { localStorage.setItem("chiffre.probe", "1"); localStorage.removeItem("chiffre.probe"); } catch (e) { storageOk = false; memOnly = true; }
   const tomorrow = new Date(Date.now() + DAY);
   $("customDate").min = toLocalInput(Date.now()); void tomorrow;
   (() => { const li = document.querySelector("#lockView .lock-icon"); if (li) { const lg = logoSvg(); lg.querySelectorAll(".seg").forEach((sg, i) => sg.style.setProperty("--i", i)); li.replaceChildren(lg); li.classList.add("lock-ring"); } })();
@@ -7653,22 +7899,46 @@ function refreshPwNextSafe() { if (!$("pwWrap").hidden) refreshPwNext(); }
   /* Zurückwischen (Android 13+): die Hülle meldet sich nur an, solange hier etwas zu schließen ist; sonst geht Zurück wie gewohnt aus der App.
      Ab Android 14 mit Vorschau: das Fenster folgt dem Finger, dahinter ist schon die Liste zu sehen. */
   let backEl = null, backEdge = 0;
+  /* Diagnose der Zugphase (seit 1.45.93): Schritte vom Finger, größte Lücke zwischen zwei Schritten und Bildabstände während des
+     Ziehens und des Hinausgleitens. Nur Zeiten, nie Inhalt. */
+  let backT = null;
+  const backFrames = b => {
+    let last = performance.now();
+    const f = () => {
+      const t = performance.now(), d = t - last; last = t; b.frames++;
+      if (d > b.fmax) b.fmax = d; if (d > 25) b.slow++;
+      if (t < b.until) requestAnimationFrame(f);
+      else diag("zurueck-bilder", b.frames + " bilder, groesste luecke " + Math.round(b.fmax) + "ms, ueber 25ms " + b.slow);
+    };
+    requestAnimationFrame(f);
+  };
+  const backDiag = what => {
+    const b = backT; backT = null; backDrag = false; if (!b) return;
+    const t = performance.now();
+    diag(what, b.n + " schritte, erster nach " + (b.first ? Math.round(b.first - b.t0) : "-") + "ms, groesste luecke " + Math.round(b.gap) + "ms, " + Math.round(t - b.t0) + "ms");
+    b.until = t + 600;   // das Hinausgleiten noch mit beobachten
+  };
   window.chiffreBackStart = edge => {
+    stopBackWarm("wischen");
     backEdge = edge ? 1 : 0;
     backEl = colorDlg ? null : iv.open ? $("imgSheet") : !$("menuSheet").hidden ? $("menuSheet") : (!actEl && !dr.open && !selecting() && (openId || readId)) ? openSheet() : null;
+    if (backEl && backEl._slideEnd) backEl._slideEnd();   // noch im Hereingleiten: das Wischen beginnt an der fertigen Lage
     if (backEl) { backEl.style.transition = "none"; backEl.style.transformOrigin = backEdge ? "15% 50%" : "85% 50%"; backEl.style.willChange = "transform"; }
+    const t0 = performance.now();
+    backDrag = true;
+    backT = { t0, first: 0, last: 0, n: 0, gap: 0, frames: 0, fmax: 0, slow: 0, until: t0 + 10000 };
+    diag("zurueck-start", (backEdge ? "links" : "rechts") + (backEl ? " " + (backEl.tagName || "").toLowerCase() : " nichts") + (backWarm === 2 ? " vorgewaermt" : ""));
+    backFrames(backT);
   };
   window.chiffreBackProgress = p => {
+    if (backT) { const t = performance.now(); if (backT.last) backT.gap = Math.max(backT.gap, t - backT.last); else backT.first = t; backT.last = t; backT.n++; }
     if (!backEl) return;
     const q = Math.max(0, Math.min(1, +p || 0)), e = 1 - Math.pow(1 - q, 2);
-    backEl.style.transform = "translateX(" + ((backEdge ? -1 : 1) * e * 28).toFixed(1) + "px) scale(" + (1 - e * 0.1).toFixed(4) + ")";
-    backEl.style.borderRadius = Math.round(e * 28) + "px";
-    backEl.style.overflow = "hidden";
-    // Kante und Schatten: eine Notiz ohne Farbe hat denselben Grund wie die Liste dahinter und wäre beim Verkleinern sonst unsichtbar
-    backEl.style.boxShadow = e > 0.01 ? "0 0 0 1px color-mix(in srgb, var(--outline) " + Math.round(e * 55) + "%, transparent), 0 " + Math.round(e * 14) + "px " + Math.round(e * 40) + "px rgba(0,0,0," + (e * 0.38).toFixed(3) + ")" : "";
+    backLook(backEl, e, backEdge);
   };
   const backReset = el => { if (!el) return; ["transform", "transition", "borderRadius", "overflow", "transformOrigin", "willChange", "boxShadow"].forEach(k => { el.style[k] = ""; }); };
   window.chiffreBackCancel = () => {
+    backDiag("zurueck-abbruch");
     const el = backEl; backEl = null; if (!el) return;
     el.style.transition = "transform 0.2s cubic-bezier(0.2, 0, 0, 1), border-radius 0.2s";
     el.style.transform = "none"; el.style.borderRadius = "0px";
@@ -7676,6 +7946,7 @@ function refreshPwNextSafe() { if (!$("pwWrap").hidden) refreshPwNext(); }
   };
   // Loslassen: das Fenster gleitet aus seiner Wischlage weiter hinaus (statt erst zurückzuspringen und dann zu verschwinden)
   window.chiffreBackCommit = () => {
+    backDiag("zurueck-los");
     const el = backEl; backEl = null;
     backOut = el ? { edge: backEdge } : null;
     let r = false;
@@ -7689,8 +7960,8 @@ function refreshPwNextSafe() { if (!$("pwWrap").hidden) refreshPwNext(); }
   // Gleitet das Startlogo in den Ring, kommt die Fingerabdruck-Abfrage erst danach (sonst schiebt sie sich in den Übergang)
   if (runIntro()) {
     let bioDone = false;
-    const bioOnce = () => { if (!bioDone) { bioDone = true; setTimeout(bioAuto, 60); } };
+    const bioOnce = () => { if (!bioDone) { bioDone = true; setTimeout(bioAuto, 60); if (!key) scheduleBackWarm(250); } };
     window.chiffreSplashDone = bioOnce;
     setTimeout(bioOnce, 1800);
-  } else setTimeout(bioAuto, 400);
+  } else { setTimeout(bioAuto, 400); if (!key) scheduleBackWarm(600); }   // Vorwärmen fürs Zurückwischen schon auf dem Sperrbildschirm
 })();

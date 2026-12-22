@@ -150,3 +150,15 @@ Source: static review of the published 1.45.91 source code by another AI (no tes
 | Release check: the check for GitHub Actions failed when there were no workflow files at all. In this project `.github/workflows/ci.yml` exists, so the check passed; the reviewed copy apparently lacked the hidden `.github` folder. The check is now split in two with clear messages: `ci.yml` must be there, and every workflow present may only read. | note | 1.45.92 |
 | Security design: the example of the vault format still showed 3 Argon2id passes; new vaults use 6. The example now shows 6, and the test vector, which deliberately uses 3 passes, is marked as the older setting that Chiffre still opens. | note | 1.45.92 |
 | Test documentation: `tests/README.md` and this page still said “more than 1900 checks”. Both now say more than 2000. Log files (`*.log`) are kept out of the repository so that an old log cannot be taken for a current result. | note | 1.45.92 |
+
+## Review of 1.45.93 (December 2026)
+
+Source: static review of the 1.45.93 source code by another AI in two rounds, together with the developer's own review with Claude. The reviewer ran the 132 Java checks (all passed) but not the app checks. No independent human review. No weakness in encryption or vault handling was found.
+
+| Finding | Severity | Fixed in |
+|---|---|---|
+| Saving: if writing the vault to storage failed, for example because the space for the vault text was full, the app treated the save as successful. A new note left the editor and its draft was deleted; after deleting a note, the image cleanup could remove its images although the note was still stored and came back after a restart; changes counted as saved. Now a failed save is reported, the note stays at its stored state, editor text, drafts and images stay, and image and draft cleanup wait until a save has really succeeded. The notice names the full vault, not the device storage, which can still have plenty of space. | medium | 1.45.93 |
+| Image database: no handler for a version change requested by a second connection. The app opens only one connection, so there is no effect. | note | not changed |
+| Drafts: if Android ends the app while a draft is being encrypted, the most recent draft can be missing. This remaining risk cannot be ruled out completely. | note | not changed |
+
+The fix has its own checks with simulated full storage: new note, editing, deleting a note with images and deleting the note open in the editor, ticking, colour, multi-select, another kind of storage error, English, a restart, and normal saving once there is space again.

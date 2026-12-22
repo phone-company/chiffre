@@ -1234,10 +1234,20 @@ public class MainActivity extends Activity {
                 if (shareKind == null) {
                     return "";
                 }
-                return "{\"kind\":\"" + shareKind + "\",\"err\":\"" + shareErr + "\",\"total\":" + shareTotal
-                        + ",\"bad\":" + shareBad + ",\"count\":" + (shareItems == null ? 0 : shareItems.size())
-                        + ",\"max\":" + PDF_MAX_PAGES + ",\"mb\":" + (PDF_MAX_BYTES / (1024 * 1024))
-                        + ",\"tmb\":" + (ShareLimits.MAX_TOTAL_BYTES / (1024 * 1024)) + "}";
+                try {
+                    org.json.JSONObject o = new org.json.JSONObject();
+                    o.put("kind", shareKind);
+                    o.put("err", shareErr == null ? "" : shareErr);
+                    o.put("total", shareTotal);
+                    o.put("bad", shareBad);
+                    o.put("count", shareItems == null ? 0 : shareItems.size());
+                    o.put("max", PDF_MAX_PAGES);
+                    o.put("mb", PDF_MAX_BYTES / (1024 * 1024));
+                    o.put("tmb", ShareLimits.MAX_TOTAL_BYTES / (1024 * 1024));
+                    return o.toString();
+                } catch (org.json.JSONException e) {
+                    return "";
+                }
             }
         }
 

@@ -2888,7 +2888,7 @@ with sync_playwright() as p:
     pvs.evaluate("const n=Date.now(); notes.length=0; for(let i=0;i<4;i++) notes.push({id:'v'+i,text:'Vollseite '+i+' Text',created:n-i,edited:n-i,expires:n+86400000*(3+i)}); render();")
     go(pvs, "notes")
     pvs.locator("li[data-id='v1'] .note-main").click()
-    check("Vollseite: Kopfleiste mit Zurück, Erinnerung, Anheften; untere Leiste mit Stift und Mehr", all(pvs.locator("li.note.open .note-head [aria-label='%s']" % l).count() == 1 for l in ["Zurück", "Erinnerung", "Oben anheften"]) and all(pvs.locator("li.note.open .note-bar [aria-label='%s']" % l).count() == 1 for l in ["Bearbeiten", "Mehr"]))
+    check("Vollseite: Kopfleiste mit „← Notizen“, Erinnerung, Anheften; untere Leiste mit Stift und Mehr", pvs.locator("li.note.open .note-head .head-back").inner_text().strip() == "Notizen" and all(pvs.locator("li.note.open .note-head [aria-label='%s']" % l).count() == 1 for l in ["Erinnerung", "Oben anheften"]) and all(pvs.locator("li.note.open .note-bar [aria-label='%s']" % l).count() == 1 for l in ["Bearbeiten", "Mehr"]))
     check("Vollseite: die offene Notiz meldet sich als Dialog", pvs.get_attribute("li.note.open", "role") == "dialog" and pvs.get_attribute("li.note.open", "aria-modal") == "true")
     check("Vollseite: die Liste dahinter ist nicht scrollbar sichtbar (Reiter und Kopf verdeckt)", pvs.evaluate("document.elementFromPoint(180, 790).closest('li.note.open') !== null && document.elementFromPoint(300, 30).closest('li.note.open') !== null"))
     pvs.locator("li.note.open .note-bar [aria-label=Bearbeiten]").click()
@@ -2969,9 +2969,10 @@ with sync_playwright() as p:
     pvs.locator("li.note.open .note-head [aria-label='Pin to top']").click(); pvs.wait_for_timeout(250)
     check("Pin (gesperrt): englische Meldung", "Unlock it first to pin" in pvs.inner_text("#toast"), pvs.inner_text("#toast"))
     pvs.evaluate("setLang('de')"); pvs.wait_for_timeout(100)
-    pvs.locator("li.note.open [aria-label=Mehr]").click(); pvs.locator(".act-item", has_text="Löschen").click(); pvs.wait_for_timeout(100)
-    pvs.locator(".act-item.danger").click(); pvs.wait_for_timeout(150)
-    check("Aktionsliste: Löschen verlangt zweiten Tipp, bei gesperrter Notiz bleibt sie", pvs.evaluate("notes.some(n => n.id === 'v2')"))
+    pvs.locator("li.note.open [aria-label=Mehr]").click(); pvs.locator(".act-item", has_text="Löschen").click(); pvs.wait_for_timeout(300)
+    # seit 1.45.93: bei gesperrter Notiz sagt schon der erste Tipp Bescheid, ohne zweiten Tipp „Wirklich löschen“
+    check("Aktionsliste: bei gesperrter Notiz sagt der erste Tipp auf Löschen Bescheid, die Notiz bleibt",
+          pvs.evaluate("notes.some(n => n.id === 'v2')") and "Zum Löschen erst entsperren" in pvs.inner_text("#toast") and pvs.locator(".act-item", has_text="Wirklich löschen").count() == 0, pvs.inner_text("#toast"))
     pvs.locator("li.note.open .note-bar [aria-label=Entsperren]").click(); pvs.wait_for_timeout(300)   # seit 1.45.92: erst das Schloss, dann der Stift
     pvs.locator("li.note.open .note-bar [aria-label=Bearbeiten]").click(); pvs.wait_for_timeout(300)
     pvs.locator("li.note.open [aria-label=Mehr]").click()
@@ -3017,7 +3018,7 @@ with sync_playwright() as p:
     en_items = pvs.locator(".act-item").all_inner_texts()
     check("Aktionsliste: englische Beschriftung", en_items in (["Edit", "Change expiry", "Change color", "Find in note", "Copy", "Lock note", "Lock vault", "Delete"], ["Edit", "Change expiry", "Change color", "Find in note", "Copy", "Lock vault", "Delete"]), en_items)
     pvs.keyboard.press("Escape")
-    check("Kopfleiste: englische Beschriftung", all(pvs.locator("li.note.open .note-head [aria-label='%s']" % l).count() == 1 for l in ["Back", "Reminder", "Pin to top"]) and all(pvs.locator("li.note.open .note-bar [aria-label='%s']" % l).count() == 1 for l in ["Edit", "More"]))
+    check("Kopfleiste: englische Beschriftung", pvs.locator("li.note.open .note-head .head-back").inner_text().strip() == "Notes" and all(pvs.locator("li.note.open .note-head [aria-label='%s']" % l).count() == 1 for l in ["Reminder", "Pin to top"]) and all(pvs.locator("li.note.open .note-bar [aria-label='%s']" % l).count() == 1 for l in ["Edit", "More"]))
     pvs.evaluate("setLang('de')"); pvs.wait_for_timeout(100)
     lock_ui(pvs)
     expect(pvs.locator("#lockView")).to_be_visible()
@@ -3177,7 +3178,7 @@ with sync_playwright() as p:
     pwr.evaluate("notes.length = 0; render();")
     pwr.wait_for_timeout(200)
     check("Schreiben (Vollseite): Seite füllt den Bildschirm", pwr.locator("#pageWrite").bounding_box()["width"] >= 359 and pwr.locator("#pageWrite").bounding_box()["height"] >= 799)
-    check("Schreiben (Vollseite): Kopf mit Zurück, Anheften, Speichern; die Erinnerung steht in der Zeile unter dem Titel", all(pwr.locator("#wHead [aria-label='%s']" % l).count() == 1 for l in ["Zurück", "Oben anheften"]) and pwr.locator("#wHead [aria-label=Erinnerung]").count() == 0 and pwr.locator("#wMeta #wBell").count() == 1 and pwr.locator("#wSave").inner_text() == "Speichern")
+    check("Schreiben (Vollseite): Kopf mit „Notizen“, Glocke, Anheften, Speichern wie in der geöffneten Notiz (Glocke seit 1.45.94); die Erinnerung steht auch in der Zeile unter dem Titel", pwr.locator("#wHead #wBack", has_text="Notizen").count() == 1 and pwr.locator("#wHead [aria-label='Oben anheften']").count() == 1 and pwr.locator("#wHead [aria-label=Erinnerung]").count() == 1 and pwr.evaluate("[...document.querySelectorAll('#wHead .w-head-r > *')].map(e => e.id).join()") == "wBellTop,wPin,wSave" and pwr.locator("#wMeta #wBell").count() == 1 and pwr.locator("#wSave").inner_text() == "Speichern")
     check("Schreiben (Vollseite): untere Leiste mit Plus, Checkliste, Rückgängig, Wiederholen, Mehr", all(pwr.locator("#wBar [aria-label='%s']" % l).count() == 1 for l in ["Hinzufügen", "Checkliste", "Rückgängig", "Wiederholen", "Mehr"]))
     check("Schreiben (Vollseite): alte Felder (Chips, Weitere Optionen, Speichern-Zeile) sind versteckt", not pwr.locator("#expiryChips").is_visible() and not pwr.locator("#moreOpts").is_visible() and not pwr.locator("#addBtn").is_visible() and not pwr.locator("#remindChips").is_visible())
     check("Schreiben (Vollseite): Ablauf steht als Zeile unter dem Titel", pwr.inner_text("#wMetaExp") == "Läuft in 1 Woche ab" and pwr.inner_text("#wBell") == "keine Erinnerung")
@@ -3216,7 +3217,7 @@ with sync_playwright() as p:
     pwr.locator("#wBar [aria-label=Mehr]").click(); pwr.wait_for_timeout(150)
     pwr.locator(".act-item", has_text="Farbe ändern").click(); pwr.wait_for_timeout(100)
     pwr.locator(".act-panel .sw[data-c='blue']").click(); pwr.wait_for_timeout(100)
-    check("Schreiben (Vollseite): die Farbe färbt die ganze Seite sofort", pwr.evaluate("document.getElementById('pageWrite').dataset.c") == "blue" and pwr.evaluate("getComputedStyle(document.getElementById('pageWrite')).backgroundColor") != pwr.evaluate("getComputedStyle(document.body).backgroundColor") and same_hue(pwr.evaluate("getComputedStyle(document.getElementById('wBar')).backgroundColor"), pwr.evaluate("getComputedStyle(document.getElementById('pageWrite')).backgroundColor")))
+    check("Schreiben (Vollseite): die Farbe färbt die ganze Seite sofort", pwr.evaluate("document.getElementById('pageWrite').dataset.c") == "blue" and pwr.evaluate("getComputedStyle(document.getElementById('pageWrite')).backgroundColor") != pwr.evaluate("getComputedStyle(document.body).backgroundColor") and same_hue(pwr.evaluate("getComputedStyle(document.getElementById('wBar')).backgroundColor"), pwr.evaluate("(() => { const e = document.createElement('div'); e.style.background = 'color-mix(in srgb, var(--wbg, var(--sc)) calc(100% - var(--shade)), #000)'; document.getElementById('pageWrite').append(e); const c = getComputedStyle(e).backgroundColor; e.remove(); return c; })()")))   # 1.45.94: die Leiste ist eine Spur dunkler als die Seite
     pwr.locator(".act-done .btn").click(); pwr.wait_for_timeout(100)
     pwr.locator("#wHead [aria-label='Oben anheften']").click(); pwr.wait_for_timeout(100)
     check("Schreiben (Vollseite): Pin zeigt den Zustand", pwr.locator("#wPin").get_attribute("aria-pressed") == "true")
@@ -3240,7 +3241,7 @@ with sync_playwright() as p:
     pwr.locator("#tabWrite").click(); pwr.wait_for_timeout(300)
     check("Schreiben (Vollseite): Tippen auf den Reiter öffnet die Seite, Cursor im Feld", pwr.locator("#pageWrite").is_visible() and pwr.evaluate("document.activeElement.id") == "composer")
     pwr.locator("#composer").fill("Entwurf bleibt"); pwr.locator("#composer").dispatch_event("input")
-    pwr.locator("#wHead [aria-label=Zurück]").click(); pwr.wait_for_timeout(300)
+    pwr.locator("#wBack").click(); pwr.wait_for_timeout(300)
     check("Schreiben (Vollseite): Zurück führt zu den Notizen, der Entwurf bleibt", pwr.locator("#pageNotes").is_visible() and pwr.input_value("#composer") == "Entwurf bleibt")
     pwr.locator("#tabWrite").click(); pwr.wait_for_timeout(300)
     pwr.locator("#wBar [aria-label=Mehr]").click(); pwr.wait_for_timeout(150)
@@ -3264,13 +3265,35 @@ with sync_playwright() as p:
     check("Gleiten: schnelles Hin und Her endet sauber auf einer Seite", pgl.evaluate("!document.getElementById('pageWrite').hidden && document.getElementById('pageNotes').hidden"))
     pgl.evaluate("notes.length = 0; const n = Date.now(); notes.push({ id: 'g1', text: 'Gleiten eins', created: n, edited: n, expires: n + 9 * 86400000 }); render(); showPage('notes');"); pgl.wait_for_timeout(500)
     pgl.locator("li[data-id='g1'] .note-main").click(); pgl.wait_for_timeout(60)
-    check("Gleiten (Notiz): die Seite gleitet von unten herein", pgl.evaluate("(() => { const li = document.querySelector('li.note.open'); const a = li.getAnimations(); return a.length >= 1 && /translateY\\(\\d+px\\)/.test(String(a[0].effect.getKeyframes()[0].transform)); })()"))
+    check("Gleiten (Notiz): die Seite blendet an ihrem Platz ein und wächst leicht (1.45.94)", pgl.evaluate("(() => { const li = document.querySelector('li.note.open'); const a = li.getAnimations(); const k = a.length ? a[0].effect.getKeyframes() : []; return a.length >= 1 && k[0].opacity === '0' && String(k[0].transform).startsWith('scale(0.95') && a[0].effect.getTiming().duration === 330; })()"))
     pgl.wait_for_timeout(500)
     pgl.locator("li.note.open .note-head > .btn.icon").first.click(); pgl.wait_for_timeout(60)
-    check("Gleiten (Notiz): beim Schließen sinkt ein Abbild nach unten, der Zustand ist sofort zu", pgl.evaluate("openId === null && readId === null") and pgl.evaluate("document.querySelectorAll('body > li.note.open').length") == 1 and pgl.evaluate("document.querySelector('body > li.note.open').querySelectorAll('[id]').length") == 0)
-    check("Gleiten (Notiz): das Abbild sinkt nach unten (eine Animation, kein Zurückgleiten) und lässt keinen Platzhalter im Body", pgl.evaluate("(() => { const g = document.querySelector('body > li.note.open'); const a = g.getAnimations(); return a.length === 1 && String(a[0].effect.getKeyframes()[1].transform).startsWith('translateY(') && document.querySelectorAll('body > li.ghost').length === 0; })()"))
+    check("Gleiten (Notiz): beim Schließen gleitet ein Abbild hinaus, der Zustand ist sofort zu", pgl.evaluate("openId === null && readId === null") and pgl.evaluate("document.querySelectorAll('body > li.note.open').length") == 1 and pgl.evaluate("document.querySelector('body > li.note.open').querySelectorAll('[id]').length") == 0)
+    # 1.45.93: der Pfeil schließt wie Zurück in Android (wie das Wegwischen): kleiner werden, nach rechts hinaus, ausblenden; Ecken bleiben eckig
+    gk = pgl.evaluate("""(() => { const g = document.querySelector('body > li.note.open'); const a = g.getAnimations(); const k = a.length ? a[0].effect.getKeyframes() : [];
+      return [a.length, k.length, String(k[0] && k[0].transform), String(k[k.length - 1] && k[k.length - 1].transform).replace(/[\\d.]+px/, 'Npx'), String(k[k.length - 1] && k[k.length - 1].opacity), g.style.borderRadius, !!g.style.boxShadow, document.querySelectorAll('body > li.ghost').length]; })()""")
+    check("Gleiten (Notiz): der Pfeil schließt wie das Wegwischen (kleiner, nach rechts hinaus, ausblenden), ohne Ecken zu runden, ohne Platzhalter im Body", gk == [1, 3, "none", "translateX(Npx) scale(0.8)", "0", "", True, 0], gk)
     pgl.wait_for_timeout(500)
     check("Gleiten (Notiz): danach ist das Abbild weg und die Liste frei", pgl.evaluate("document.querySelectorAll('body > li.note.open').length") == 0 and pgl.evaluate("document.querySelectorAll('li.note.open').length") == 0)
+    # 1.45.94: Einblenden an Ort und Stelle; während der Bewegung ist der Ruheplatz unsichtbar (Deckkraft 0), damit ein zu frühes Bild nichts zeigt
+    so = pgl.evaluate("""async () => { readId = 'g1'; openId = null; render(); const li = document.querySelector('li.note.open');
+      const a = li.getAnimations();
+      const pre = [li.style.opacity, a.length, a.length ? a[0].effect.getTiming().duration : 0];
+      await new Promise(r => setTimeout(r, 600));
+      const post = [li.style.opacity, li.getAnimations().length, getComputedStyle(li).opacity, getComputedStyle(li).transform];
+      return [pre, post]; }""")
+    check("Gleiten (Notiz): beim Öffnen unsichtbarer Ruheplatz, kurze Bewegung", so[0] == ["0", 1, 330], so)
+    check("Gleiten (Notiz): danach voll sichtbar an ihrem Platz, ohne Rest-Animation", so[1] == ["", 0, "1", "none"], so)
+    dgo = pgl.evaluate("diagText()")
+    mo = re.findall(r"oeffnen-bilder (\d+) bilder, startzeit nach (\d+)ms, groesste luecke (\d+)ms, rueckwaerts (\d+), deckkraft ([\d ]+)", dgo)
+    os_ = [int(x) for x in mo[-1][4].split()] if mo else []
+    check("Diagnose: Öffnen schreibt Bild für Bild die Deckkraft mit (hier nur aufwärts)", bool(mo) and mo[-1][3] == "0" and len(os_) >= 3 and os_[0] < 50 and all(b >= a for a, b in zip(os_, os_[1:])), mo[-1:] if mo else re.findall(r".*oeffnen.*", dgo))
+    pgl.evaluate("() => { readId = null; openId = null; render(); }"); pgl.wait_for_timeout(400)
+    sx = pgl.evaluate("""async () => { readId = 'g1'; openId = null; render(); const li = document.querySelector('li.note.open'); readId = null; render();
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 20))));
+      return [li.style.opacity, li.getAnimations().filter(a => a.playState === 'running' && String(a.effect.getKeyframes()[0].opacity) === '0').length, document.querySelectorAll('li.note.open').length]; }""")
+    check("Gleiten (Notiz): sofort wieder zu: keine Bewegung hinterher, nichts bleibt unsichtbar stehen", sx == ["", 0, 0], sx)
+    pgl.wait_for_timeout(400)
     pgl.locator("li[data-id='g1'] .note-main").click(); pgl.wait_for_timeout(500)
     pgl.locator("li.note.open textarea").fill("")
     pgl.locator("li.note.open .note-head > .btn.icon").first.click(); pgl.wait_for_timeout(500)
@@ -3592,7 +3615,7 @@ with sync_playwright() as p:
     for pg_ in ("write", "notes", "write", "notes"):
         pvp.evaluate("showPage('" + pg_ + "')"); pvp.wait_for_timeout(700)
     seen = pvp.evaluate("cancelAnimationFrame(window.__raf); [...window.__s]")
-    check("Fenster: Größe und untere Leiste bleiben beim Wischen an ihrem Platz", seen == ["411x828x747"], str(seen))
+    check("Fenster: Größe und untere Leiste bleiben beim Wischen an ihrem Platz", seen == ["411x828x756"], str(seen))   # 1.45.94: der Knopf "Schreiben" (48 px) steht 24 px über dem Rand
     pvp.close(); cvp.close(); CLASSIC_WRITE[0] = True
     # mit reduzierter Bewegung gibt es keinen Übergang
     ckr = browser.new_context(viewport={"width": 360, "height": 800}, locale="de-DE", reduced_motion="reduce", has_touch=True, is_mobile=True)
@@ -3976,7 +3999,7 @@ with sync_playwright() as p:
     bg = lambda q: ped.evaluate("(q => { const e = document.querySelector(q); return e ? getComputedStyle(e).backgroundColor : 'fehlt'; })", q)
     check("Schwarz: Editor ist wirklich schwarz", bg("#pageWrite") == "rgb(0, 0, 0)", bg("#pageWrite") + " / " + ped.evaluate("document.body.className"))
     check("Schwarz: Kopfzeile und Leiste des Editors schwarz", is_black(bg("#pageWrite .w-head")) and is_black(bg("#pageWrite .w-bar")), bg("#pageWrite .w-head") + " / " + bg("#pageWrite .w-bar"))
-    check("Schwarz: Tableiste schwarz", is_black(bg(".tabs")), bg(".tabs"))
+    check("Schwarz: unten keine Leiste mehr, nur der feste Knopf „Schreiben“ (1.45.94)", bg(".tabs") == "rgba(0, 0, 0, 0)" and bg("#tabWrite") != "rgba(0, 0, 0, 0)", bg(".tabs") + " / " + bg("#tabWrite"))
     check("Schwarz: Speichern (leer) ist nicht blass, volle Deckkraft", ped.evaluate("getComputedStyle(document.getElementById('addBtn')).opacity") == "1" and ped.evaluate("document.getElementById('addBtn').disabled"))
     check("Schwarz: Speichern (leer) hat eigene Fläche und Schrift", ped.evaluate("(() => { const cs = getComputedStyle(document.getElementById('addBtn')); return cs.backgroundColor !== cs.color && cs.backgroundColor !== 'rgb(0, 0, 0)'; })()"))
     ped.fill("#composer", "Text"); ped.wait_for_timeout(200)
@@ -4095,6 +4118,62 @@ with sync_playwright() as p:
         check(f"Querformat + Tastatur ({_h} px hoch): untere Leiste klebt nicht fest", pk.evaluate("getComputedStyle(document.querySelector('#pageWrite .w-bar')).position") == "static")
         check(f"Querformat + Tastatur ({_h} px hoch): Speichern bleibt oben sichtbar", pk.evaluate("(() => { const r = document.getElementById('wSave').getBoundingClientRect(); return r.top >= 0 && r.bottom <= 60 && r.width > 40; })()"))
         ck.close()
+    # ---- 1.45.94: Nadel/Glocke aus blasser, Schwarz mit farbiger Notiz, Querformat-Leiste 48 px ----
+    cpo, ppo = kb_ctx(411, 828)
+    ppo.wait_for_selector("#appView:not([hidden])", state="attached", timeout=30000); ppo.wait_for_timeout(300)
+    ppo.evaluate("""(async()=>{const t=Date.now();notes.push({id:'po1',text:'Gelb',created:t,expires:t+86400000,edited:t,color:'yellow'});notes.push({id:'po2',text:'Ohne',created:t,expires:t+86400000,edited:t});await persist();applyCustomColors&&applyCustomColors();render();showPage('notes');readId='po1';render();})()"""); ppo.wait_for_timeout(700)
+    _op = ppo.evaluate("[...document.querySelectorAll('li.note.open .note-head .btn.icon[aria-pressed]')].map(b => [b.getAttribute('aria-pressed'), getComputedStyle(b.querySelector('svg')).opacity])")
+    check("Anheften/Erinnerung aus: Symbol blass (30 %), auch nachdem die Farben gesetzt sind", len(_op) >= 2 and all(o == "0.3" for a, o in _op if a == "false"), str(_op))
+    ppo.evaluate("document.documentElement.classList.add('oled')"); ppo.wait_for_timeout(200)
+    _bg = ppo.evaluate("getComputedStyle(document.querySelector('li.note.open .note-head')).backgroundColor")
+    check("Schwarz: farbige Notiz behält ihre getönte Leiste (nicht schwarz)", _bg not in ("rgb(0, 0, 0)", "rgba(0, 0, 0, 1)"), _bg)
+    _sh = ppo.evaluate("[getComputedStyle(document.querySelector('li.note.open .note-head')).getPropertyValue('--shade').trim(), getComputedStyle(document.documentElement).getPropertyValue('--shade').trim()]")
+    check("Dunkel: Leiste farbiger Notizen 28 % dunkler, ohne Farbe 38 %", _sh == ["28%", "38%"], str(_sh))
+    ppo.evaluate("readId='po2';render();"); ppo.wait_for_timeout(500)
+    _bg2 = ppo.evaluate("getComputedStyle(document.querySelector('li.note.open[data-id=\\'po2\\']:not(.ghost) .note-head')).backgroundColor")
+    check("Schwarz: Notiz ohne Farbe hat schwarze Leisten", _bg2 == "rgb(0, 0, 0)", _bg2)
+    ppo.evaluate("document.documentElement.classList.remove('oled'); readId=null; openId='po1'; render();"); ppo.wait_for_timeout(500)
+    _ck = ppo.evaluate("(() => { const w = document.querySelector('li.note.open .ck-tools'); if (!w) return null; w.classList.add('on'); const b = w.querySelector('.btn.icon'); const li = document.querySelector('li.note.open'); const probe = document.createElement('span'); probe.style.color = 'color-mix(in srgb, var(--cbg) 86%, var(--ni, var(--on-surface)))'; li.appendChild(probe); const want = getComputedStyle(probe).color; probe.remove(); return [getComputedStyle(b).backgroundColor, want]; })()")
+    check("Listenpfeile: Kreise leicht in der Schriftfarbe der Notiz getönt (14 %), auch auf Gelb sichtbar", _ck is not None and _ck[0] == _ck[1], str(_ck))
+    cpo.close()
+    for _h in (210, 170):
+        ck, pk = kb_ctx(914, _h)
+        pk.click("#composer"); pk.wait_for_timeout(300)
+        _r = pk.evaluate("(() => { const s = document.getElementById('wSave').getBoundingClientRect(), h = document.querySelector('#pageWrite .w-head').getBoundingClientRect(); return [Math.round(s.top - h.top), Math.round(h.bottom - s.bottom)]; })()")
+        check(f"Querformat ({_h} px hoch): Speichern ragt nicht über die Leiste", _r[0] >= 0 and _r[1] >= 0, str(_r))
+        ck.close()
+    # ---- 1.45.94: beim Öffnen gleiten die Karten dahinter nicht ----
+    cow, pow_ = kb_ctx(411, 833)
+    pow_.wait_for_selector("#appView:not([hidden])", state="attached", timeout=30000); pow_.wait_for_timeout(300)
+    pow_.evaluate("""(async()=>{const t=Date.now();for(let i=0;i<6;i++)notes.push({id:'ow'+i,text:'Karte '+i,created:t-i*1000,expires:t+864e5*(2+i),edited:t-i*1000,color:i%2?'yellow':undefined});await persist();render();showPage('notes');})()"""); pow_.wait_for_timeout(1200)
+    pow_.evaluate("() => { window.__fl = []; const _o = Element.prototype.animate; Element.prototype.animate = function (k, o) { if (this.matches && this.matches('li.note:not(.open)')) window.__fl.push(this.dataset.id); return _o.call(this, k, o); }; }")
+    pow_.evaluate("readId = 'ow3'; render();"); pow_.wait_for_timeout(500)
+    check("Öffnen: die Karten dahinter bleiben stehen (kein Nachgleiten)", pow_.evaluate("window.__fl.length") == 0, str(pow_.evaluate("window.__fl")))
+    cow.close()
+    # ---- 1.45.94: Farbe/Ablauf aus dem Menü beim Schreiben lassen die Tastatur offen (sonst sprang das Fenster, während sie zuging) ----
+    for _it in ("Farbe ändern", "Ablauf ändern"):
+        ckk, pkk = kb_ctx(411, 514)
+        pkk.wait_for_selector("#appView:not([hidden])", state="attached", timeout=30000); pkk.wait_for_timeout(300)
+        pkk.evaluate("showPage('write')"); pkk.wait_for_timeout(400)
+        pkk.click("#composer"); pkk.keyboard.type("Hallo"); pkk.wait_for_timeout(200)
+        pkk.locator("#wBar [aria-label='Mehr']").click(); pkk.wait_for_timeout(600)
+        pkk.locator(".act-item", has_text=_it).click(); pkk.wait_for_timeout(700)
+        _kk = pkk.evaluate("(() => { const p = document.querySelector('.act-panel').getBoundingClientRect(); return [document.activeElement && document.activeElement.id, p.top >= 0 && p.bottom <= innerHeight + 1, !!document.querySelector('.act-panel .act-title')]; })()")
+        check(f"Schreiben + Tastatur: „{_it}“ öffnet über der Tastatur, sie bleibt offen", _kk == ["composer", True, True], str(_kk))
+        ckk.close()
+    # ---- 1.45.96: Suche/Schlagwörter auf fester Fläche, Blende der Schlagwortzeile nur dort, wo es weitergeht ----
+    cfb, pfb = kb_ctx(411, 620)
+    pfb.wait_for_selector("#appView:not([hidden])", state="attached", timeout=30000); pfb.wait_for_timeout(300)
+    pfb.evaluate("""(async()=>{const t=Date.now();const tg=['#tech','#projekte','#kleinanzeigen','#handy','#reise','#familie','#podcast'];for(let i=0;i<14;i++)notes.push({id:'fb'+i,text:'Karte '+tg[i%7]+'\\nText',created:t-i*1000,edited:t-i*1000,expires:t+864e5*(3+i)});await persist();render();showPage('notes');})()"""); pfb.wait_for_timeout(900)
+    _fbg = pfb.evaluate("[getComputedStyle(document.getElementById('filterBar')).backgroundColor, getComputedStyle(document.body).backgroundColor]")
+    check("Liste: Suche und Schlagwörter liegen auf fester Fläche in der Hintergrundfarbe (nichts scheint durch)", _fbg[0] == _fbg[1] and "rgba(0, 0, 0, 0)" not in _fbg[0], str(_fbg))
+    _tf = [pfb.evaluate("[...document.getElementById('tagRow').classList].filter(c => c.startsWith('fade')).sort().join()")]
+    pfb.evaluate("document.getElementById('tagRow').scrollLeft = 60"); pfb.wait_for_timeout(200)
+    _tf.append(pfb.evaluate("[...document.getElementById('tagRow').classList].filter(c => c.startsWith('fade')).sort().join()"))
+    pfb.evaluate("document.getElementById('tagRow').scrollLeft = 1e5"); pfb.wait_for_timeout(200)
+    _tf.append(pfb.evaluate("[...document.getElementById('tagRow').classList].filter(c => c.startsWith('fade')).sort().join()"))
+    check("Schlagwortzeile: Blende am Anfang rechts, mittendrin beidseitig, am Ende links", _tf == ["fade-r", "fade-l,fade-r", "fade-l"], str(_tf))
+    cfb.close()
     csv, psv = kb_ctx(360, 700)
     check("Speichern oben im Editor (leer): volle Deckkraft, nicht blass", psv.evaluate("getComputedStyle(document.getElementById('wSave')).opacity") == "1" and psv.evaluate("document.getElementById('wSave').disabled"))
     check("Speichern oben im Editor (leer): eigene Fläche", psv.evaluate("getComputedStyle(document.getElementById('wSave')).backgroundColor") not in ("rgba(0, 0, 0, 0)", "transparent"))
@@ -4152,7 +4231,7 @@ with sync_playwright() as p:
     check("Lese-und-weg: nach Bestätigung ist die Notiz offen", pbn.locator("li.note.open").count() == 1)
     check("Lese-und-weg: deutlicher Hinweis oben in der offenen Notiz", "wird gelöscht, sobald du sie schließt" in pbn.locator("li.note.open .burn-banner").inner_text())
     check("Lese-und-weg: Zähler startet beim ersten Öffnen", pbn.evaluate("notes.some(x => x.text.includes('4711') && x.burnOpened > 0)"))
-    pbn.locator("li.note.open .note-head [aria-label=Zurück]").click(); pbn.wait_for_timeout(700)
+    pbn.locator("li.note.open .note-head .head-back").click(); pbn.wait_for_timeout(700)
     check("Lese-und-weg: nach dem Schließen ist die Notiz gelöscht", pbn.evaluate("!notes.some(x => x.text.includes('4711'))") and pbn.locator("li.note").count() == 0)
     check("Lese-und-weg: Hinweis (Toast) nach dem Löschen", "Lese-und-weg-Notiz wurde gelöscht" in pbn.evaluate("document.body.innerText"))
     # 1-Stunde-Modus
@@ -4161,13 +4240,13 @@ with sync_playwright() as p:
     pbn.locator("li[data-id='h1'] .note-main").click(); pbn.wait_for_timeout(400)
     click_text(pbn, "Jetzt öffnen"); pbn.wait_for_timeout(600)
     check("Lese-und-weg (Stunde): Hinweis nennt die Uhrzeit", "1 Stunde nach dem ersten Öffnen" in pbn.locator("li.note.open .burn-banner").inner_text() and ":" in pbn.locator("li.note.open .burn-banner").inner_text())
-    pbn.locator("li.note.open .note-head [aria-label=Zurück]").click(); pbn.wait_for_timeout(600)
+    pbn.locator("li.note.open .note-head .head-back").click(); pbn.wait_for_timeout(600)
     check("Lese-und-weg (Stunde): Schließen löscht noch nicht", pbn.evaluate("notes.some(x => x.id === 'h1')"))
     pbn.locator("li[data-id='h1'] .note-main").click(); pbn.wait_for_timeout(500)
     check("Lese-und-weg (Stunde): erneutes Öffnen fragt nicht mehr nach", pbn.locator("li.note.open").count() == 1)
     pbn.evaluate("notes.find(x => x.id === 'h1').burnOpened = Date.now() - 2 * 3600000; render()"); pbn.wait_for_timeout(300)
     check("Lese-und-weg (Stunde): während die Notiz offen ist, wird nicht mittendrin gelöscht", pbn.evaluate("notes.some(x => x.id === 'h1')"))
-    pbn.locator("li.note.open .note-head [aria-label=Zurück]").click(); pbn.wait_for_timeout(600)
+    pbn.locator("li.note.open .note-head .head-back").click(); pbn.wait_for_timeout(600)
     check("Lese-und-weg (Stunde): nach Ablauf der Stunde und Schließen gelöscht", pbn.evaluate("!notes.some(x => x.id === 'h1')"))
     pbn.evaluate("""(() => { const n = Date.now(); notes.push({ id: 'h2', text: 'Abgelaufene Stunde', created: n, edited: n, expires: n + 9 * 86400000, burn: 'hour', burnOpened: n - 3700000 }); })()""")
     pbn.evaluate("render()"); pbn.wait_for_timeout(300)
@@ -7675,9 +7754,10 @@ with sync_playwright() as p:
       await saveDraftNow(); }""")
     k0 = p90.evaluate("(" + DEC90 + ")('chiffre.draftEdit').then(m => m && typeof m === 'object' ? Object.keys(m).sort() : m)")
     check("Feinschliff: Ausgangslage, drei Entwürfe liegen verschlüsselt gespeichert", k0 == ["pr01", "pr02", "pr03"], k0)
-    p90.evaluate("async () => { const n = notes.find(x => x.id === 'pr02'); n.expires = Date.now() - 1000; render(); await draftTail; }")
+    # seit 1.45.93 erst, wenn das Löschen wirklich abgelegt ist (persistTail), dann schreibt draftTail die Entwürfe neu
+    p90.evaluate("async () => { const n = notes.find(x => x.id === 'pr02'); n.expires = Date.now() - 1000; render(); await persistTail; await draftTail; }")
     k1 = p90.evaluate("(" + DEC90 + ")('chiffre.draftEdit').then(m => m && typeof m === 'object' ? Object.keys(m).sort() : m)")
-    check("Feinschliff: wird eine Notiz automatisch gelöscht, verschwindet auch ihr Entwurf aus dem Speicher", k1 == ["pr01", "pr03"], k1)
+    check("Feinschliff: wird eine Notiz automatisch gelöscht, verschwindet auch ihr Entwurf aus dem Speicher, sobald das Löschen gespeichert ist", k1 == ["pr01", "pr03"], k1)
     p90.evaluate("async () => { selected.add('pr03'); await selDelete(); await selDelete(); await draftTail; }")
     k2 = p90.evaluate("(" + DEC90 + ")('chiffre.draftEdit').then(m => m && typeof m === 'object' ? [Object.keys(m).sort(), m.pr01.text] : m)")
     check("Feinschliff: in der Mehrfachauswahl gelöscht: Entwurf ebenso weg, die anderen Entwürfe bleiben", k2 == [["pr01"], "Bleibt geändert"], k2)
@@ -7730,9 +7810,9 @@ with sync_playwright() as p:
 
     # Stocken beim Wegwischen und beim Öffnen des Menüs (1.45.91)
     _sg91 = _js91[_js91.index("function slideGhost(li) {"):_js91.index("const settleGhost = ")]
-    _gb91 = _sg91[_sg91.index("g.go = () => { g.style.boxShadow = shadow;"):_sg91.index("} else")]
+    _gb91 = _sg91[_sg91.index("g.go = () => { g.style.boxShadow = shadow;"):_sg91.index("  return g;")]   # seit 1.45.93 ein gemeinsamer Weg für Wischen und Pfeil
     check("Wegwischen: nur Lage, Größe und Deckkraft gleiten (läuft auf der Grafikseite), die Ecken stehen fest",
-          "borderRadius" not in _gb91[_gb91.index("g.animate(["):] and 'g.style.borderRadius = li.style.borderRadius || "28px";' in _gb91)
+          "borderRadius" not in _gb91[_gb91.index("g.animate(["):] and 'if (swiped) g.style.borderRadius = li.style.borderRadius || "28px";' in _gb91)
     KL91 = "window.ChiffreNative = { setBars() {}, keyLevels() { window.__kl = (window.__kl || 0) + 1; return 'bio:tee;nolock:none'; }, biometricStatus() { return 2; }, biometricEnabled() { return false; } };"
     cm91 = browser.new_context(viewport={"width": 360, "height": 800}, locale="de-DE", reduced_motion="no-preference")
     cm91.add_init_script(SKEW); cm91.add_init_script(KL91); cm91.set_default_timeout(6000)
@@ -7909,8 +7989,9 @@ with sync_playwright() as p:
     during = pgm.evaluate(ST91)
     pgm.wait_for_timeout(700)
     after = pgm.evaluate(ST91)
-    check("Gleiten: während des Wechsels ohne Weichzeichner, danach sofort wieder Glas",
-          during[-1] is True and all(d[0] == "none" and d[1] for d in during[:3]) and after[-1] is False and all("blur" in a[0] and not a[1] for a in after[:3]), [during, after])
+    # 1.45.94: Editor-Leisten und Suche sind ruhig und fest, ohne Glas: beim Seitenwechsel muss nichts mehr weichgezeichnet werden
+    check("Gleiten: die Leisten haben weder während noch nach dem Wechsel einen Weichzeichner",
+          during[-1] is True and all(d[0] == "none" for d in during[:3]) and after[-1] is False and all(a[0] == "none" for a in after[:3]), [during, after])
     pgm.evaluate("showPage('write')"); pgm.wait_for_timeout(100); pgm.evaluate("lock()"); pgm.wait_for_timeout(200)
     check("Gleiten: gesperrt mitten im Wechsel, sind die Leisten danach wieder Glas", pgm.evaluate("!document.body.classList.contains('gliding')"))
     cgm.close()
@@ -7994,6 +8075,327 @@ with sync_playwright() as p:
     check("Prüfbericht: das Aussehen hängt am selben Zustand (Haken und Farbe bei aria-pressed)",
           '.seg-b[aria-pressed="true"] { background' in _h91 and '.seg-b[aria-pressed="true"]::before {' in _h91 and 'seg-b[aria-checked' not in _h91)
     cms91.close()
+    # ---------- Speicherfehler (1.45.93, Befund der Prüfung von 1.45.93): kein Scheinerfolg, nichts wird vorzeitig weggeräumt ----------
+    cst, pst = feat_ctx()
+    FULL93 = """(() => { if (window.__fullHook) return true; window.__fullHook = true; const S = Storage.prototype, si = S.setItem; window.__full = '';
+      S.setItem = function (k, v) { if (window.__full && k === STORE_KEY) throw (window.__full === 'quota' ? new DOMException('voll', 'QuotaExceededError') : new Error('kaputt')); return si.call(this, k, v); };
+      return true; })()"""
+    pst.evaluate(FULL93)
+    pst.evaluate("""async () => {
+      const jpg = async (c) => { const cv = document.createElement('canvas'); cv.width = 40; cv.height = 30; const x = cv.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 40, 30); return new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/jpeg'))).arrayBuffer()); };
+      const put = async (id, c) => { const b = await jpg(c); await imgPut({ id, t: await sealImg(key, id, 't', b), f: await sealImg(key, id, 'f', b) }); };
+      await put('sfbild01', '#c00'); await put('sfbild02', '#0c0');
+      const t = Date.now();
+      notes = [{ id: 'sf01', text: 'Mit Bildern', created: t, expires: t + 5 * 864e5, edited: t - 1000, img: ['sfbild01', 'sfbild02'] },
+               { id: 'sf02', text: 'Einkauf\\n[ ] Milch\\n[ ] Brot', created: t, expires: t + 5 * 864e5, edited: t - 2000 },
+               { id: 'sf03', text: 'Dritte Notiz', created: t, expires: t + 5 * 864e5, edited: t - 3000 }];
+      await persist(); render(); showPage('write'); }""")
+    pst.wait_for_timeout(400)
+    # normaler Ablauf: Speichern klappt, kein Hinweis
+    pst.fill("#composer", "Normal gespeichert"); pst.evaluate("async () => { await addNoteNow(); }"); pst.wait_for_timeout(400)
+    sf0 = pst.evaluate("[notes.some(n => n.text === 'Normal gespeichert'), JSON.stringify(memVault) === localStorage.getItem(STORE_KEY), storageOk, document.getElementById('storeFail').hidden, document.getElementById('noStore').hidden, persistPending]")
+    check("Speicherfehler: normales Speichern klappt weiter, interner und abgelegter Stand sind gleich, kein Hinweis", sf0 == [True, True, True, True, True, 0], sf0)
+    # Neue Notiz bei vollem Tresorspeicher
+    pst.evaluate("showPage('write')"); pst.wait_for_timeout(300)
+    pst.fill("#titleNew", "Voller Speicher"); pst.fill("#composer", "Neu bei vollem Speicher"); pst.wait_for_timeout(1300)
+    v_before = pst.evaluate("localStorage.getItem(STORE_KEY)")
+    pst.evaluate("window.__full = 'quota'")
+    pst.evaluate("async () => { await addNoteNow(); }"); pst.wait_for_timeout(400)
+    sf1 = pst.evaluate("""[localStorage.getItem(STORE_KEY) === arguments[0], document.getElementById('composer').value, document.getElementById('titleNew').value,
+      !!localStorage.getItem('chiffre.draft'), notes.some(n => n.text.includes('Neu bei vollem Speicher')), JSON.stringify(memVault) === localStorage.getItem(STORE_KEY),
+      storageOk, persistPending, curPage]""".replace("arguments[0]", "%s" % json.dumps(v_before)))
+    check("Speicherfehler: neue Notiz bei vollem Tresor wird nicht als gespeichert behandelt (abgelegter und interner Stand unverändert)", sf1[0] is True and sf1[4] is False and sf1[5] is True and sf1[6] is False and sf1[7] == 0, sf1)
+    check("Speicherfehler: Text, Titel und Entwurf bleiben im Editor", sf1[1:4] == ["Neu bei vollem Speicher", "Voller Speicher", True] and sf1[8] == "write", sf1)
+    sf1b = pst.evaluate("[document.getElementById('toast').textContent, document.getElementById('storeFail').hidden, document.getElementById('storeFail').textContent, document.getElementById('noStore').hidden, document.getElementById('storeFail').getAttribute('role')]")
+    check("Speicherfehler: Meldung und Hinweis oben nennen den vollen Tresor (nicht den Gerätespeicher), der Browser-Hinweis bleibt aus",
+          "Speichern fehlgeschlagen" in sf1b[0] and sf1b[1] is False and sf1b[2] == "Speichern fehlgeschlagen: Der Tresor ist voll. Lösche nicht mehr benötigte Notizen. Deine letzten Änderungen sind noch nicht gespeichert." and sf1b[3] is True and sf1b[4] == "alert", sf1b)
+    # Bestehende Notiz bearbeiten
+    pst.evaluate("showPage('notes'); startEdit('sf03')"); pst.wait_for_timeout(500)
+    pst.fill("#edit-sf03", "Dritte Notiz geändert"); pst.wait_for_timeout(1300)
+    pst.locator("li.note.open .note-save").click(); pst.wait_for_timeout(500)
+    sf2 = pst.evaluate("[document.querySelectorAll('li.note.open.editing').length, (document.getElementById('edit-sf03') || {}).value, notes.find(n => n.id === 'sf03').text, localStorage.getItem(STORE_KEY) === %s, !!editDrafts['sf03'], openId]" % json.dumps(v_before))
+    check("Speicherfehler: beim Bearbeiten bleibt die Notiz beim gespeicherten Stand, der Editor mit allen Änderungen und der Entwurf bleiben offen",
+          sf2 == [1, "Dritte Notiz geändert", "Dritte Notiz", True, True, "sf03"], sf2)
+    # Löschen: eine Notiz mit Bildern aus der Liste und die gerade im Editor offene Notiz samt ungespeicherten Änderungen
+    sf3 = pst.evaluate("""async () => {
+      const order = notes.map(n => n.id).join();
+      await removeNote('sf01', 'Gelöscht'); await removeNote('sf03', 'Gelöscht');
+      const after = notes.map(n => n.id).join();
+      await gcImages(); pruneEditDrafts();
+      const ids = (await imgIds()).sort().join(), ta = document.getElementById('edit-sf03');
+      return [order === after, ids.includes('sfbild01') && ids.includes('sfbild02'), !!editDrafts['sf03'], localStorage.getItem(STORE_KEY) === %s, persistPending, storageOk,
+              openId, ta ? ta.value : null, document.querySelectorAll('li.note.open.editing').length]; }""" % json.dumps(v_before))
+    check("Speicherfehler: Löschen bei vollem Tresor – die Notizen kommen an ihren Platz zurück", sf3[0] is True and sf3[3] is True, sf3)
+    check("Speicherfehler: nach dem gescheiterten Löschen räumt die Bildbereinigung nichts weg, und der Entwurf bleibt", sf3[1] is True and sf3[2] is True and sf3[4] == 0 and sf3[5] is False, sf3)
+    check("Speicherfehler: wird die offene Notiz gelöscht und scheitert das, bleibt der Editor mit den ungespeicherten Änderungen offen", sf3[6:] == ["sf03", "Dritte Notiz geändert", 1], sf3)
+    # Abhaken, Farbe, Mehrfachauswahl
+    sf4 = pst.evaluate("""async () => {
+      const t0 = notes.find(n => n.id === 'sf02').text;
+      await toggleCheck('sf02', 1, null);
+      const t1 = notes.find(n => n.id === 'sf02').text;
+      await setColor('sf02', 'green');
+      const c1 = notes.find(n => n.id === 'sf02').color || '';
+      const order = notes.map(n => n.id).join();
+      selected.clear(); selected.add('sf02'); selected.add('sf03'); selArmed = true; await selDelete();
+      const after = notes.map(n => n.id).join();
+      selected.clear(); selArmed = false; refreshSelection();
+      return [t0 === t1, c1, order === after, localStorage.getItem(STORE_KEY) === %s]; }""" % json.dumps(v_before))
+    check("Speicherfehler: Abhaken, Farbe und Löschen per Mehrfachauswahl gehen zurück, nichts steht anders da als gespeichert", sf4 == [True, "", True, True], sf4)
+    # andere Fehler und Englisch
+    pst.evaluate("window.__full = 'other'"); pst.evaluate("async () => { await setColor('sf02', 'blue'); }"); pst.wait_for_timeout(200)
+    sf5 = pst.evaluate("[document.getElementById('storeFail').textContent, notes.find(n => n.id === 'sf02').color || '']")
+    check("Speicherfehler: ein anderer Fehler behauptet keinen vollen Tresor", sf5 == ["Speichern fehlgeschlagen. Deine letzten Änderungen sind noch nicht gespeichert. Bitte versuche es erneut.", ""], sf5)
+    pst.evaluate("window.__full = 'quota'"); pst.evaluate("async () => { await setColor('sf02', 'blue'); }"); pst.wait_for_timeout(200)
+    pst.evaluate("setLang('en')"); pst.wait_for_timeout(200)
+    sf6 = pst.evaluate("document.getElementById('storeFail').textContent")
+    pst.evaluate("setLang('de')"); pst.wait_for_timeout(200)
+    check("Speicherfehler: Hinweis auf Englisch", sf6 == "Saving failed: the vault is full. Delete notes you no longer need. Your latest changes are not saved yet.", sf6)
+    # Neustart: der zuletzt abgelegte Stand ist da, samt Bildern und Entwürfen
+    pst.reload(); pst.fill("#pw", PW); pst.click("#lockSubmit"); pst.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); pst.wait_for_timeout(1500)
+    sf7 = pst.evaluate("""async () => { const ids = (await imgIds()).sort().join(); const n1 = notes.find(n => n.id === 'sf01');
+      return [notes.map(n => n.id).filter(i => i.startsWith('sf')).sort().join(), !!n1 && (n1.img || []).join() === 'sfbild01,sfbild02', ids.includes('sfbild01') && ids.includes('sfbild02'),
+              notes.find(n => n.id === 'sf03').text, notes.some(n => n.text.includes('Neu bei vollem Speicher')), document.getElementById('composer').value, !!editDrafts['sf03'], document.getElementById('storeFail').hidden]; }""")
+    check("Speicherfehler: nach einem Neustart ist der zuletzt abgelegte Stand da, mit beiden Bildern", sf7[:5] == ["sf01,sf02,sf03", True, True, "Dritte Notiz", False], sf7)
+    check("Speicherfehler: nach einem Neustart kommen die nicht gespeicherten Eingaben als Entwürfe zurück", sf7[5] == "Neu bei vollem Speicher" and sf7[6] is True and sf7[7] is True, sf7)
+    # Speicher wieder frei: alles klappt normal, die Bildbereinigung arbeitet wieder
+    sf8 = pst.evaluate("""async () => {
+      await addNoteNow(); const added = notes.some(n => n.text.includes('Neu bei vollem Speicher'));
+      await removeNote('sf01', 'Gelöscht'); await gcImages(); const ids = (await imgIds()).join();
+      return [added, !localStorage.getItem('chiffre.draft'), notes.some(n => n.id === 'sf01'), ids.includes('sfbild01'), storageOk, document.getElementById('storeFail').hidden,
+              JSON.stringify(memVault) === localStorage.getItem(STORE_KEY)]; }""")
+    check("Speicherfehler: ist wieder Platz, speichert Chiffre normal, der Entwurf geht danach weg, gelöschte Bilder werden aufgeräumt",
+          sf8 == [True, True, False, False, True, True, True], sf8)
+    pst.reload(); pst.fill("#pw", PW); pst.click("#lockSubmit"); pst.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); pst.wait_for_timeout(1200)
+    sf9 = pst.evaluate("[notes.some(n => n.text.includes('Neu bei vollem Speicher')), notes.some(n => n.id === 'sf01')]")
+    check("Speicherfehler: auch nach einem weiteren Neustart ist der neue Stand gespeichert", sf9 == [True, False], sf9)
+    sf10 = pst.evaluate(FULL93 + " && (async () => { const t = Date.now(); notes.push({ id: 'sf05', text: 'Läuft gleich ab', created: t, expires: t + 864e5, edited: t, auto: true }); await persist();"
+      " editDrafts.sf05 = { text: 'Entwurf dazu', at: t }; await saveDraftNow(); window.__full = 'quota'; notes.find(n => n.id === 'sf05').expires = Date.now() - 1000; render();"
+      " try { await persistTail; } catch (e) {} await new Promise(r => setTimeout(r, 50)); const kept = !!editDrafts.sf05; window.__full = ''; return [kept, notes.some(n => n.id === 'sf05')]; })()")
+    check("Speicherfehler: scheitert das automatische Löschen, bleibt der Entwurf der Notiz", sf10 == [True, False], sf10)
+    _js93 = open(os.path.join(OUT, "app/src/main/assets/app.js"), encoding="utf-8").read()
+    check("Speicherfehler: saveVault meldet Erfolg zurück, persist wirft bei einem gescheiterten Ablegen, memVault ändert sich nur nach Erfolg",
+          "localStorage.setItem(STORE_KEY, JSON.stringify(v)); memVault = v; storageOk = true;" in _js93 and "if (!ok) {" in _js93 and "throw storeError();" in _js93
+          and "if (!key || imgBusy || !imgAvailable() || persistPending || !storageOk) return;" in _js93)
+    cst.close()
+    # ---------- Gesperrte Notizen (1.45.93): nichts ändert oder löscht sie von selbst; nur Tresor löschen und Panikcode löschen alles ----------
+    cgl3, pgl3 = feat_ctx(native_js="window.ChiffreNative = { setBars() {}, setExpiries(c) { window.__exp = String(c); } };")
+    pgl3.evaluate("""async () => { setAdvMode('adv'); const t = Date.now();
+      notes = [{ id: 'gl01', text: 'Gesperrt mit Auto', created: t - 9e5, expires: t + 3 * 864e5, edited: t, auto: true, locked: true },
+               { id: 'gl02', text: 'Lese-und-weg gesperrt', created: t, expires: t + 5 * 864e5, edited: t - 1000, burn: 'close', locked: true },
+               { id: 'gl03', text: 'Offen', created: t, expires: t + 5 * 864e5, edited: t - 2000 },
+               { id: 'gl04', text: 'Liste\\n[ ] Zelt\\n[ ] Schlafsack', created: t, expires: t + 5 * 864e5, edited: t - 3000, locked: true, remind: t + 3600e3 },
+               { id: 'gl05', text: 'Auch offen', created: t, expires: t + 5 * 864e5, edited: t - 4000 }];
+      await persist(); render(); showPage('notes'); }""")
+    pgl3.wait_for_timeout(300)
+    # Löschen im Menü: schon der erste Tipp sagt Bescheid
+    pgl3.evaluate("openId = null; readId = 'gl01'; render();"); pgl3.wait_for_timeout(300)
+    pgl3.locator("li.note.open .note-bar [aria-label=Mehr]").click(); pgl3.wait_for_timeout(250)
+    pgl3.locator(".act-item", has_text="Löschen").click(); pgl3.wait_for_timeout(300)
+    g1 = pgl3.evaluate("[notes.some(n => n.id === 'gl01'), document.getElementById('toast').textContent, [...document.querySelectorAll('.act-item')].some(b => b.textContent.includes('Wirklich löschen'))]")
+    check("Gesperrt: Löschen im Menü sagt schon beim ersten Tipp Bescheid, ohne „Wirklich löschen“, die Notiz bleibt",
+          g1[0] is True and "Zum Löschen erst entsperren" in g1[1] and g1[2] is False, g1)
+    pgl3.evaluate("closeActions(); readId = null; render();"); pgl3.wait_for_timeout(300)
+    # kein automatisches Löschen, keine Vorwarnung, keine Lese-und-weg-Wirkung
+    g2 = pgl3.evaluate("""(() => { const n = notes.find(x => x.id === 'gl01'); n.expires = Date.now() + 3600e3; render(); syncExpiry(true);
+      const w = warnedNotes(Date.now()).map(x => x.id), ex = window.__exp || '';
+      const li = document.querySelector("li.note[data-id='gl01']");
+      return [w.includes('gl01'), ex.includes('e' + n.expires), ex.includes('w' + (n.expires - warnMs())), li ? li.textContent.includes('gelöscht') : null]; })()""")
+    check("Gesperrt: keine Vorwarnung vor dem Löschen, Android bekommt eine Ablauf-Meldung, die Karte sagt „läuft ab“ statt „wird gelöscht“", g2 == [False, True, False, False], g2)
+    pgl3.evaluate("notes.find(x => x.id === 'gl01').expires = Date.now() - 1000; render();"); pgl3.wait_for_timeout(300)
+    g3 = pgl3.evaluate("[notes.some(n => n.id === 'gl01'), !!document.querySelector(\"li.note.expired[data-id='gl01']\")]")
+    check("Gesperrt: nach Ablauf löscht sich die Notiz trotz „automatisch löschen“ nicht, sie fragt wie jede abgelaufene Notiz", g3 == [True, True], g3)
+    pgl3.evaluate("openId = null; readId = 'gl02'; render();"); pgl3.wait_for_timeout(300)
+    g4a = pgl3.evaluate("[document.querySelectorAll('li.note.open .burn-banner').length, notes.find(n => n.id === 'gl02').burnOpened === undefined]")
+    pgl3.evaluate("readId = null; render();"); pgl3.wait_for_timeout(300)
+    g4 = g4a + [pgl3.evaluate("notes.some(n => n.id === 'gl02')")]
+    check("Gesperrt: eine Lese-und-weg-Notiz löscht sich nicht, kein Hinweis „wird gelöscht“, kein Zähler", g4 == [0, True, True], g4)
+    g5 = pgl3.evaluate("""async () => { await unlockNote('gl01'); render(); const n = notes.find(x => x.id === 'gl01'); return [!!n, n ? n.auto === true : null, n ? !!n.locked : null]; }""")
+    check("Gesperrt: wird eine schon abgelaufene Notiz mit Auto-Löschen entsperrt, verschwindet sie nicht sofort, Chiffre fragt", g5 == [True, False, False], g5)
+    # Mehrfachauswahl
+    g6 = pgl3.evaluate("""async () => {
+      selected.clear(); selected.add('gl02'); selected.add('gl03'); selArmed = false; await selDelete(); const armed = selArmed; await selDelete();
+      const r = [armed, notes.some(n => n.id === 'gl02'), notes.some(n => n.id === 'gl03'), document.getElementById('toast').textContent];
+      selected.clear(); selected.add('gl02'); selArmed = false; await selDelete();
+      r.push(selArmed, notes.some(n => n.id === 'gl02'), document.getElementById('toast').textContent); selected.clear(); refreshSelection(); return r; }""")
+    check("Gesperrt: Löschen per Mehrfachauswahl überspringt gesperrte Notizen und sagt es", g6[:3] == [True, True, False] and "1 gesperrte Notiz übersprungen" in g6[3], g6)
+    check("Gesperrt: sind nur gesperrte Notizen gewählt, sagt schon der erste Tipp Bescheid", g6[4] is False and g6[5] is True and "1 gesperrte Notiz übersprungen" in g6[6], g6)
+    ex0 = pgl3.evaluate("[notes.find(n => n.id === 'gl02').expires, notes.find(n => n.id === 'gl04').expires, notes.find(n => n.id === 'gl05').expires]")
+    pgl3.evaluate("selected.clear(); selected.add('gl02'); selected.add('gl04'); selected.add('gl05'); refreshSelection(); selExtend();"); pgl3.wait_for_timeout(400)
+    pgl3.locator(".act-panel button", has_text="1 Monat").first.click(); pgl3.wait_for_timeout(500)
+    g7 = pgl3.evaluate("[notes.find(n => n.id === 'gl02').expires, notes.find(n => n.id === 'gl04').expires, notes.find(n => n.id === 'gl05').expires, document.getElementById('toast').textContent]")
+    check("Gesperrt: Ablauf ändern per Mehrfachauswahl lässt gesperrte Notizen, wie sie sind", g7[0] == ex0[0] and g7[1] == ex0[1] and g7[2] != ex0[2] and "2 gesperrte Notizen übersprungen" in g7[3], [ex0, g7])
+    pgl3.evaluate("selected.clear(); refreshSelection();")
+    # was erlaubt bleibt: Checklistenpunkte abhaken, Erinnerung erledigen
+    g8 = pgl3.evaluate("""async () => { await toggleCheck('gl04', 1, null); const a = notes.find(n => n.id === 'gl04').text;
+      await dismissRemind('gl04', true); return [a.includes('[x] Zelt'), notes.find(n => n.id === 'gl04').remindDone === true, !!notes.find(n => n.id === 'gl04').locked]; }""")
+    check("Gesperrt: Checklistenpunkte lassen sich weiter abhaken, Erinnerungen weiter erledigen, die Sperre bleibt", g8 == [True, True, True], g8)
+    # Tresor löschen (wie Panikcode und Löschen nach Fehlversuchen) löscht alles, auch Gesperrtes
+    g9 = pgl3.evaluate("(() => { const had = notes.filter(n => n.locked).length; wipingNow = true; try { wipeVault(); } finally { wipingNow = false; } return [had > 0, loadVault() === null]; })()")
+    check("Gesperrt: Tresor löschen löscht auch gesperrte Notizen", g9 == [True, True], g9)
+    cgl3.close()
+    # ---------- Schreiben: oben links "Notizen" statt eines Pfeils (1.45.93) ----------
+    CLASSIC_WRITE[0] = False   # die Vollseite zum Schreiben, wie in der App
+    cwn = browser.new_context(viewport={"width": 360, "height": 800}, locale="de-DE"); cwn.add_init_script(SKEW); cwn.add_init_script("window.ChiffreNative = { setBars() {} };"); cwn.set_default_timeout(6000)
+    pwn = cwn.new_page(); pwn.goto(BASE)
+    pwn.fill("#pw", PW); pwn.fill("#pw2", PW); pwn.click("#lockSubmit"); pwn.wait_for_selector("#appView:not([hidden])", state="attached", timeout=15000); pwn.wait_for_timeout(800)
+    pwn.evaluate("showPage('write')"); pwn.wait_for_timeout(400)
+    wn1 = pwn.evaluate("""(() => { const b = document.getElementById('wBack'); return [b.textContent.trim(), !!b.querySelector('svg'), b.getAttribute('aria-label'), getComputedStyle(b).animationName, b.getBoundingClientRect().height <= 48]; })()""")
+    check("Schreiben: oben links steht „Notizen“ mit Symbol, ohne eigene Animation", wn1 == ["Notizen", True, None, "none", True], wn1)
+    pwn.locator("#wBack").click(); pwn.wait_for_timeout(700)
+    wn1b = pwn.evaluate("[curPage, notes.length, notes[0] ? notes[0].text.startsWith('Beispielnotiz') : null]")
+    check("Schreiben: der Knopf „Notizen“ führt zur Notizliste, ein neuer Tresor hat dort die Beispielnotiz", wn1b == ["notes", 1, True], wn1b)
+    pwn.evaluate("(async () => { notes.length = 0; await persist(); render(); showPage('write'); })()"); pwn.wait_for_timeout(600)
+    pwn.locator("#wBack").click(); pwn.wait_for_timeout(700)
+    wn1c = pwn.evaluate("[curPage, !!document.getElementById('emptyWrite')]")
+    pwn.locator("#emptyWrite").click(); pwn.wait_for_timeout(700)
+    check("Schreiben: ohne eine einzige Notiz zeigt die Liste „Erste Notiz schreiben“, und das führt zurück zum Schreiben", wn1c == ["notes", True] and pwn.evaluate("curPage") == "write", wn1c)
+    pwn.evaluate("(() => { const t = Date.now(); notes.push({ id: 'wn1', text: 'Abgelaufen', created: t - 9e8, expires: t - 1000, edited: t }); render(); showPage('write'); })()"); pwn.wait_for_timeout(500)
+    wn2 = pwn.evaluate("[document.getElementById('wBadge').hidden, document.getElementById('wBack').getAttribute('aria-label')]")
+    check("Schreiben: wartet eine Notiz, zeigt der Knopf den Punkt und sagt es Bildschirmlesern", wn2 == [False, "Notizen, 1 warten"], wn2)
+    pwn.evaluate("setLang('en')"); pwn.wait_for_timeout(300)
+    wn3 = pwn.evaluate("[document.getElementById('wBack').textContent.trim(), document.getElementById('wBack').getAttribute('aria-label')]")
+    pwn.evaluate("setLang('de')")
+    check("Schreiben: englisch „Notes“", wn3 == ["Notes", "Notes, 1 waiting"], wn3)
+    _css93 = open(os.path.join(OUT, "app/src/main/assets/index.html"), encoding="utf-8").read()
+    _rule = [l for l in _css93.split("\n") if l.startswith(".w-head .w-notes {")]
+    check("Schreiben: der Knopf hat keine Übergänge oder Animationen im CSS", len(_rule) == 1 and "transition" not in _rule[0] and "animation" not in _rule[0], _rule)
+    # Untere Leiste (1.45.93): als Vollseite steht über der Notizliste nur noch "Schreiben", als einfacher Knopf
+    pwn.evaluate("showPage('notes')"); pwn.wait_for_timeout(500)
+    tb = pwn.evaluate("""(() => { const w = document.getElementById('tabWrite'), n = document.getElementById('tabNotes'), bar = document.querySelector('.tabs');
+      return [bar.getAttribute('role'), w.getAttribute('role'), w.getAttribute('aria-selected'), getComputedStyle(n).display, w.textContent.trim(),
+        getComputedStyle(w).backgroundColor !== 'rgba(0, 0, 0, 0)',
+        ['pageWrite', 'pageNotes'].map(id => document.getElementById(id).getAttribute('role')).join(',')]; })()""")
+    check("Untere Leiste: über der Notizliste nur noch „Schreiben“ als Knopf (kein Reiter „Notizen“, der dort nichts tat)", tb == [None, None, None, "none", "Schreiben", True, ","], tb)
+    bx = pwn.evaluate("""(() => { const w = document.getElementById('tabWrite'), r = w.getBoundingClientRect(), bar = getComputedStyle(document.querySelector('.tabs'));
+      const under = document.elementFromPoint(40, r.top + r.height / 2);
+      return [Math.round(innerWidth - r.right), Math.round(innerHeight - r.bottom), Math.round(r.height), bar.backgroundColor, bar.backdropFilter, bar.pointerEvents, !!under && !under.closest('.tabs')]; })()""")
+    check("Untere Leiste (1.45.94): keine Leiste mehr, nur der feste Knopf „Schreiben“ unten rechts (24 px vom Rand); daneben gehen Berührungen zur Liste durch", bx == [24, 24, 48, "rgba(0, 0, 0, 0)", "none", "none", True], bx)
+    pwn.locator("#tabWrite").click(); pwn.wait_for_timeout(600)
+    check("Untere Leiste: „Schreiben“ führt zur Schreiben-Seite und bleibt dabei ein Knopf", pwn.evaluate("curPage") == "write" and pwn.evaluate("document.getElementById('tabWrite').getAttribute('aria-selected')") is None)
+    cwn.close(); CLASSIC_WRITE[0] = True
+    # ---------- Einheitlich oben links (1.45.94): Pfeil mit Aufschrift, in der Notiz wie beim Schreiben ----------
+    CLASSIC_WRITE[0] = False
+    cpz = browser.new_context(viewport={"width": 411, "height": 833}, locale="de-DE"); cpz.add_init_script(SKEW); cpz.add_init_script("window.ChiffreNative = { setBars() {} };"); cpz.set_default_timeout(8000)
+    ppz = cpz.new_page(); ppz.goto(BASE)
+    ppz.fill("#pw", PW); ppz.fill("#pw2", PW); ppz.click("#lockSubmit"); ppz.wait_for_selector("#appView:not([hidden])", state="attached", timeout=15000); ppz.wait_for_timeout(600)
+    ppz.evaluate("""(async () => { const t = Date.now(); notes.push({ id: 'z1', text: 'Erste', created: t, expires: t + 5 * 864e5, edited: t }, { id: 'z2', text: 'Zweite', created: t, expires: t + 5 * 864e5, edited: t }); await persist(); render(); showPage('notes'); readId = 'z1'; render(); })()""")
+    ppz.wait_for_timeout(500)
+    HB = "(() => { const b = document.querySelector('li.note.open .head-back'); return [b.textContent.trim(), !!b.querySelector('svg'), Math.round(b.getBoundingClientRect().height)]; })()"
+    l1 = ppz.evaluate(HB)
+    ppz.evaluate("readTrail.push('z1'); readId = 'z2'; render()"); ppz.wait_for_timeout(400)
+    l2 = ppz.evaluate(HB)
+    ppz.evaluate("closeNote()"); ppz.wait_for_timeout(700)
+    check("Oben links: in der Notiz „← Notizen“, so hoch wie „Notizen“ beim Schreiben", l1 == ["Notizen", True, 48], l1)
+    check("Oben links: über einen Verweis geöffnet „← Zurück“, führt zur vorigen Notiz", l2[0] == "Zurück" and ppz.evaluate("readId") == "z1", [l2, ppz.evaluate("readId")])
+    ppz.evaluate("readId = null; render(); showPage('write')"); ppz.wait_for_timeout(600)
+    wbk = ppz.evaluate("(() => { const b = document.getElementById('wBack'); return [b.textContent.trim(), b.querySelector('svg path').getAttribute('d').startsWith('M20 11H7.83'), Math.round(b.getBoundingClientRect().height)]; })()")
+    check("Oben links: beim Schreiben derselbe Pfeil mit „Notizen“", wbk == ["Notizen", True, 48], wbk)
+    cpz.close()
+    CLASSIC_WRITE[0] = True
+    # ---------- Zurückwischen: Vorwärmen (schon auf dem Sperrbildschirm) und Diagnose der Zugphase (1.45.93) ----------
+    CLASSIC_WRITE[0] = False   # wie in der App
+    BW_NAT = "window.ChiffreNative = { setBars() {}, haptic() {}, setBackActive() {} };"
+    BW_OBS = """window.__bw = []; document.addEventListener('DOMContentLoaded', () => new MutationObserver(ms => ms.forEach(m => {
+      m.addedNodes.forEach(n => { if (n.classList && n.classList.contains('back-warm')) { const cs = getComputedStyle(n); window.__bw.push(['add', Math.round(performance.now()), parseFloat(cs.opacity), cs.pointerEvents, n.getAttribute('aria-hidden'), n.querySelectorAll('button, a, input, textarea, [tabindex]').length]); } });
+      m.removedNodes.forEach(n => { if (n.classList && n.classList.contains('back-warm')) window.__bw.push(['rm', Math.round(performance.now())]); }); })).observe(document.body, { childList: true }));"""
+    def bw_load(native=BW_NAT, motion="no-preference"):
+        c = browser.new_context(viewport={"width": 412, "height": 860}, locale="de-DE", reduced_motion=motion)
+        c.add_init_script(SKEW); c.add_init_script(native); c.add_init_script(BW_OBS); c.set_default_timeout(8000)
+        pg = c.new_page(); pg.goto(BASE)
+        return c, pg
+    def bw_open(pg):
+        pg.fill("#pw", PW); pg.fill("#pw2", PW); pg.click("#lockSubmit")
+        pg.wait_for_selector("#appView:not([hidden])", state="attached", timeout=15000)
+    cbw, pbw = bw_load()
+    wait_js(pbw, "backWarm === 2", 9000)
+    bw1 = pbw.evaluate("window.__bw")
+    dg1 = pbw.evaluate("diagText()")
+    check("Vorwärmen: läuft schon auf dem Sperrbildschirm (noch gesperrt), genau einmal, und räumt danach auf", pbw.evaluate("backWarm") == 2 and pbw.evaluate("key === null") and [e[0] for e in bw1] == ["add", "rm"] and pbw.locator(".back-warm").count() == 0, bw1)
+    check("Vorwärmen: praktisch unsichtbar, nicht antippbar, für Bildschirmleser verborgen, nichts Bedienbares darin", bool(bw1) and bw1[0][2] <= 0.005 and bw1[0][3] == "none" and bw1[0][4] == "true" and bw1[0][5] == 0, bw1[:1])
+    m83 = re.search(r"vorwaermen (\d+) stufen in (\d+) bildern, groesste luecke (\d+)ms, (\d+)ms, gesperrt", dg1)
+    check("Vorwärmen: geht jede der 83 Stufen des Wischens durch, vier je Bild (21 Bilder), und steht in der Diagnose", m83 is not None and m83.group(1) == "83" and m83.group(2) == "21", re.findall(r".*vorwaermen.*", dg1))
+    check("Vorwärmen: gleitet zum Schluss hinaus wie das Abbild nach dem Loslassen", "animate div.back-warm-sheet 420" in dg1, re.findall(r".*back-warm.*", dg1))
+    steps = pbw.evaluate("(() => { const s = backWarmSteps(), k = new Set(); for (let j = 1; j <= 100000; j++) { const e = j / 100000; if (e > 0.01) k.add(Math.round(e * 28) + ',' + Math.round(e * 40) + ',' + Math.round(e * 14)); } const got = new Set(s.map(e => Math.round(e * 28) + ',' + Math.round(e * 40) + ',' + Math.round(e * 14))); return [s.length, k.size, [...k].every(x => got.has(x))]; })()")
+    check("Vorwärmen: die Stufen decken jede Kombination aus Ecken, Unschärfe und Versatz ab, die beim Wischen vorkommt", steps == [83, 83, True], steps)
+    bw_open(pbw); pbw.wait_for_timeout(3500)
+    check("Vorwärmen: nach dem Entsperren nicht noch einmal (einmal je Start)", pbw.evaluate("window.__bw").count(["rm"]) <= 1 and [e[0] for e in pbw.evaluate("window.__bw")] == ["add", "rm"] and pbw.evaluate("backWarm") == 2, pbw.evaluate("window.__bw"))
+    # unsichtbar: vier Stücke in der stärksten Stufe stehen lassen und mit dem Bild ohne sie vergleichen (hell und dunkel)
+    from PIL import Image, ImageChops
+    import io
+    def _shot(pg): return Image.open(io.BytesIO(pg.screenshot(clip={"x": 0, "y": 0, "width": 412, "height": 560}))).convert("RGB")
+    diffs = []
+    for th in ("light", "dark"):
+        pbw.evaluate("(t) => setTheme(t)", th)
+        pbw.wait_for_timeout(300)
+        a = _shot(pbw)
+        pbw.evaluate("""(() => { const w = h('div', { class: 'back-warm', id: 'bwTest', 'aria-hidden': 'true' }); for (let j = 0; j < 4; j++) { const s = h('div', { class: 'back-warm-sheet' }, h('p', {}, 'Chiffre'), h('div', { class: 'back-warm-bar' })); s.style.left = (j % 2) * 240 + 'px'; s.style.top = Math.floor(j / 2) * 240 + 'px'; w.append(s); backLook(s, 1, 0); } document.body.append(w); })()""")
+        pbw.wait_for_timeout(200)
+        b = _shot(pbw)
+        pbw.evaluate("document.getElementById('bwTest').style.opacity = '1'"); pbw.wait_for_timeout(200)
+        full = _shot(pbw)
+        pbw.evaluate("document.getElementById('bwTest').remove()")
+        right = ImageChops.difference(a.crop((240, 0, 412, 240)), full.crop((240, 0, 412, 240)))
+        diffs.append([max(mx for mn, mx in ImageChops.difference(a, b).getextrema()), max(mx for mn, mx in ImageChops.difference(a, full).getextrema()), max(mx for mn, mx in right.getextrema())])
+    # Gegenprobe mit voller Deckkraft: die Stücke liegen obenauf und werden wirklich gezeichnet (sonst wärmten sie nichts vor), auch das rechte
+    check("Vorwärmen: liegt obenauf und wird gezeichnet, ist aber nicht zu sehen (höchstens 2 Helligkeitsstufen, hell und dunkel)", all(d[0] <= 2 and d[1] > 100 and d[2] > 100 for d in diffs), diffs)
+    # Diagnose der Zugphase: Start, Schritte, Bilder; nur Zahlen, kein Inhalt
+    pbw.evaluate("""(async () => { const t = Date.now(); notes.push({ id: 'bw1', text: 'Geheimtext Zurueck', created: t, expires: t + 86400000, edited: t }); await persist(); showPage('notes'); readId = 'bw1'; openId = null; render(); })()""")
+    pbw.wait_for_timeout(700)
+    pbw.evaluate("chiffreBackStart(0)"); pbw.wait_for_timeout(30)
+    for pr in (0.2, 0.5):
+        pbw.evaluate("(p) => chiffreBackProgress(p)", pr); pbw.wait_for_timeout(40)
+    lk = pbw.evaluate("(() => { const s = document.querySelector('li.note.open').style; return [s.transform, s.borderRadius, s.overflow, s.boxShadow.includes('0px 11px 30px') || s.boxShadow.includes('0 11px 30px')]; })()")
+    check("Zurückwischen: Lage, Ecken und Schatten wie bisher (gemeinsame Formel mit dem Vorwärmen)", lk == ["translateX(21px) scale(0.925)", "21px", "hidden", True], lk)
+    pbw.evaluate("chiffreBackProgress(0.8)"); pbw.wait_for_timeout(40)
+    pbw.evaluate("chiffreBackCommit()"); pbw.wait_for_timeout(1000)
+    dg2 = pbw.evaluate("diagText()")
+    check("Diagnose: Zurückwischen schreibt Start (mit „vorgewaermt“), Schritte, Lücken und Bildabstände mit", re.search(r"zurueck-start rechts li vorgewaermt", dg2) is not None and re.search(r"zurueck-los 3 schritte, erster nach \d+ms, groesste luecke \d+ms, \d+ms", dg2) is not None and re.search(r"zurueck-bilder \d+ bilder, groesste luecke \d+ms, ueber 25ms \d+", dg2) is not None, re.findall(r".*zurueck.*", dg2))
+    check("Zurückwischen: Loslassen schließt die Notiz weiterhin", pbw.evaluate("readId") is None)
+    pbw.evaluate("readId = 'bw1'; openId = null; render()"); pbw.wait_for_timeout(500)
+    pbw.evaluate("chiffreBackStart(1); chiffreBackProgress(0.3); chiffreBackCancel()"); pbw.wait_for_timeout(900)
+    dg3 = pbw.evaluate("diagText()")
+    check("Diagnose: abgebrochenes Wischen steht als Abbruch drin, die Notiz bleibt offen", re.search(r"zurueck-start links li vorgewaermt", dg3) is not None and re.search(r"zurueck-abbruch 1 schritte", dg3) is not None and pbw.evaluate("readId") == "bw1", re.findall(r".*zurueck.*", dg3))
+    check("Diagnose: enthält keinen Notizinhalt", "Geheimtext" not in dg3)
+    pbw.evaluate("lock()"); pbw.wait_for_timeout(500)
+    pbw.evaluate("window.__bw.length = 0"); unlock(pbw); wait_js(pbw, "key !== null", 15000); pbw.wait_for_timeout(3500)
+    check("Vorwärmen: auch nach Sperren und erneutem Entsperren nicht noch einmal", pbw.evaluate("window.__bw") == [] and pbw.evaluate("backWarm") == 2, pbw.evaluate("window.__bw"))
+    cbw.close()
+    # Echtes Wischen und Sperren brechen es ab; nach dem Entsperren holt Chiffre es nach
+    cbx, pbx = bw_load()
+    wait_js(pbx, "!!document.querySelector('.back-warm')", 9000)
+    pbx.evaluate("chiffreBackStart(0)"); pbx.wait_for_timeout(100)
+    bx1 = [pbx.locator(".back-warm").count(), pbx.evaluate("backWarm"), "vorwaermen-abbruch wischen" in pbx.evaluate("diagText()")]
+    pbx.evaluate("chiffreBackCancel()"); pbx.wait_for_timeout(2500)
+    check("Vorwärmen: echtes Wischen hat Vorrang, es bricht sofort ab und startet nicht mitten hinein neu", bx1 == [0, 0, True] and pbx.locator(".back-warm").count() == 0 and pbx.evaluate("backWarm") == 0, bx1)
+    bw_open(pbx); wait_js(pbx, "!!document.querySelector('.back-warm')", 9000)
+    bx2a = pbx.evaluate("key !== null")
+    pbx.evaluate("lock()"); pbx.wait_for_timeout(300)
+    bx2 = [bx2a, pbx.locator(".back-warm").count(), pbx.evaluate("backWarm"), "vorwaermen-abbruch sperren" in pbx.evaluate("diagText()")]
+    check("Vorwärmen: abgebrochen holt Chiffre es nach dem Entsperren nach; Sperren bricht es ab und räumt sofort auf", bx2 == [True, 0, 0, True], bx2)
+    unlock(pbx); wait_js(pbx, "backWarm === 2", 12000)
+    check("Vorwärmen: nach dem nächsten Entsperren läuft es dann vollständig", pbx.evaluate("backWarm") == 2 and pbx.locator(".back-warm").count() == 0 and "vorwaermen 83 stufen in 21 bildern" in pbx.evaluate("diagText()"))
+    cbx.close()
+    # Im Browser (ohne Zurückwischen der App) gar nicht; bei reduzierter Bewegung ohne Hinausgleiten
+    cbn, pbn = bw_load(native="window.ChiffreNative = { setBars() {} };")
+    pbn.wait_for_timeout(3000); bw_open(pbn); pbn.wait_for_timeout(3500)
+    check("Vorwärmen: im Browser ohne Zurückwischen der App läuft es nicht", pbn.evaluate("window.__bw") == [] and pbn.evaluate("backWarm") == 0, pbn.evaluate("window.__bw"))
+    cbn.close()
+    # In der App gleitet zuerst das Startbild in den Ring; erst danach beginnt das Vorwärmen (nicht mitten in diesem Übergang)
+    csp = browser.new_context(viewport={"width": 412, "height": 860}, locale="de-DE", reduced_motion="no-preference"); csp.add_init_script(SKEW)
+    csp.add_init_script("window.ChiffreNative = { ready() {}, readyAt() {}, setBars() {}, haptic() {}, setBackActive() {} };"); csp.add_init_script(BW_OBS); csp.set_default_timeout(8000)
+    psp = csp.new_page(); psp.goto(BASE); psp.wait_for_timeout(1000)
+    sp1 = [psp.evaluate("window.__bw.length"), psp.evaluate("backWarm")]
+    tsd = psp.evaluate("(() => { const t = Math.round(performance.now()); window.chiffreSplashDone(); return t; })()")
+    wait_js(psp, "backWarm === 2", 6000)
+    sp2 = psp.evaluate("window.__bw")
+    check("Vorwärmen (App): wartet, bis das Startbild im Ring angekommen ist, und beginnt dann gleich", sp1 == [0, 0] and [e[0] for e in sp2] == ["add", "rm"] and 200 <= sp2[0][1] - tsd <= 1200, [sp1, sp2, tsd])
+    csp.close()
+    cbr, pbr = bw_load(motion="reduce")
+    wait_js(pbr, "backWarm === 2", 9000)
+    dgr = pbr.evaluate("diagText()")
+    check("Vorwärmen: bei reduzierter Bewegung nur die Stufen, ohne Hinausgleiten", pbr.evaluate("backWarm") == 2 and "animate div.back-warm-sheet" not in dgr and "vorwaermen 83 stufen" in dgr, re.findall(r".*(?:vorwaermen|back-warm).*", dgr))
+    cbr.close()
+    CLASSIC_WRITE[0] = True
     browser.close()
 
 failed = [n for n, ok in results if not ok]

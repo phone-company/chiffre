@@ -11,6 +11,7 @@ import android.provider.OpenableColumns;
 
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.IOException;
 
 /**
  * Gibt der Kamera-App genau eine Datei im Cache der App zum Beschreiben frei (Foto aus Chiffre heraus).
@@ -69,7 +70,7 @@ public class CaptureProvider extends ContentProvider {
         }
         File d = dir(c);
         for (String n : names) {
-            if (n != null && n.matches("(foto|pdf)-[0-9]+(-[0-9]+)?\\.jpg")) {
+            if (n != null && n.matches(NAME_PATTERN)) {
                 new File(d, n).delete();
             }
         }
@@ -124,16 +125,28 @@ public class CaptureProvider extends ContentProvider {
         }
     }
 
+    private static final String NAME_PATTERN = "(foto|pdf)-[0-9]+(-[0-9]+)?\\.jpg";
+
     private File resolve(Uri uri) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
-        if (name == null || name.contains("/") || name.contains("..") || !name.endsWith(".jpg")) {
+        if (name == null || !name.matches(NAME_PATTERN)) {
             throw new FileNotFoundException();
         }
         Context c = getContext();
         if (c == null) {
             throw new FileNotFoundException();
         }
-        return new File(dir(c), name);
+        File d = dir(c);
+        File f = new File(d, name);
+        try {
+            String dirPath = d.getCanonicalPath() + File.separator;
+            if (!f.getCanonicalPath().startsWith(dirPath)) {
+                throw new FileNotFoundException();
+            }
+        } catch (IOException e) {
+            throw new FileNotFoundException();
+        }
+        return f;
     }
 
     @Override

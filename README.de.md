@@ -37,7 +37,7 @@ Verschlüsselte Notizen mit Ablaufdatum. Jede Notiz bekommt beim Anlegen ein Abl
 - Bereich „Läuft bald ab“ oben in den Notizen für alles, was in den nächsten 24 Stunden abläuft, deutlich markiert
 - Notizen ohne Ablaufdatum möglich („Ohne Ablauf“)
 - PDFs anhängen (Erweitert): bis zu 20 Seiten und 30 MB, ganz oder gar nicht, verschlüsselt gespeichert als Bilder wie Fotos; Android wandelt die Seiten um, nichts wird irgendwohin geschickt
-- Notizen sperren (Erweitert): schützt eine Notiz vor versehentlichem Bearbeiten und Abhaken; solange sie gesperrt ist, steht unten in der Notiz ein Schloss statt des Stifts, ein Tipp darauf hebt die Sperre auf
+- Notizen sperren (Erweitert): schützt eine Notiz vor Änderungen und vor dem Löschen; nur die Punkte einer Checkliste lassen sich weiter abhaken, und Erinnerungen lassen sich weiter erledigen oder verschieben. Eine gesperrte Notiz löscht sich nie von selbst, weder nach Ablauf noch als Lese-und-weg-Notiz; nach Ablauf fragt die App wie bei jeder Notiz. Solange sie gesperrt ist, steht unten in der Notiz ein Schloss statt des Stifts, ein Tipp darauf hebt die Sperre auf. Tresor löschen und Zerstörungscode löschen weiterhin alles
 - Kopieren (im Menü einer Notiz): Die Zwischenablage wird nach 30 Sekunden wieder geleert, Android blendet den Text dabei nicht in der Vorschau ein
 - Hell und dunkel im Material-Stil, auf Wunsch mit echtem Schwarz für OLED-Bildschirme. Ab Android 12 passen sich die Farben dem Hintergrundbild an (Material You). Die Oberfläche gibt es auf Deutsch und Englisch (folgt dem Handy, im Menü umstellbar)
 
@@ -54,7 +54,7 @@ Voraussetzung: Android 8.0 (API 26) oder neuer.
 30:62:23:26:8B:B1:1A:DF:8F:1C:16:6B:C1:CD:DB:27:3B:54:4E:F8:75:18:8A:BC:DA:EB:30:9D:ED:7A:FC:F9
 ```
 
-Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.92.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
+Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.45.96.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
 
 ```
 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9

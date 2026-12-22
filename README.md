@@ -37,7 +37,7 @@ Encrypted notes with an expiry date. Every note gets an expiry date when you cre
 - "Expires soon" section at the top for everything that expires within the next 24 hours, clearly marked
 - Notes without an expiry date are possible ("No expiry")
 - Attach PDFs (Advanced): up to 20 pages and 30 MB, added all or nothing, stored as encrypted images like photos; Android converts the pages, nothing is sent anywhere
-- Lock notes (Advanced): protects a note from accidental editing and ticking off; while it is locked, a lock replaces the pencil at the bottom of the note, and tapping it removes the lock
+- Lock notes (Advanced): protects a note from changes and deletion; only the items of a checklist can still be ticked, and reminders can still be dismissed or snoozed. A locked note is never deleted automatically, neither after expiry nor as a read-and-gone note; after expiry the app asks, as for any note. While it is locked, a lock replaces the pencil at the bottom of the note, and tapping it removes the lock. Deleting the vault and the panic code still delete everything
 - Copy (in a note's menu): the clipboard is cleared again after 30 seconds, and Android does not show the text in the clipboard preview
 - Light and dark in Material style, with true black for OLED screens if you like. From Android 12 the colors follow your wallpaper (Material You). The interface is available in German and English (follows the phone, can be changed in the menu)
 
@@ -54,7 +54,7 @@ Requires Android 8.0 (API 26) or newer.
 30:62:23:26:8B:B1:1A:DF:8F:1C:16:6B:C1:CD:DB:27:3B:54:4E:F8:75:18:8A:BC:DA:EB:30:9D:ED:7A:FC:F9
 ```
 
-You can check it with `apksigner verify --print-certs chiffre-1.45.92.apk`. It shows the same value in lowercase and without colons:
+You can check it with `apksigner verify --print-certs chiffre-1.45.96.apk`. It shows the same value in lowercase and without colons:
 
 ```
 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9

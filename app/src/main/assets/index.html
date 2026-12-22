@@ -252,7 +252,10 @@ body.kb .tabs { opacity: 0; visibility: hidden; pointer-events: none; transform:
 body.nav { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
 body.nav .toast { bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
 #wBack { position: relative; }
-#wBack .w-badge { top: 10px; left: 30px; box-shadow: 0 0 0 2px var(--wbg, var(--sc)); }
+#wBack .w-badge { top: 7px; left: 25px; box-shadow: 0 0 0 2px var(--wbg, var(--sc)); }
+/* Oben links "Notizen" (seit 1.45.93): ruhig wie die Symbole daneben, nur mit Aufschrift; keine eigene Animation */
+.w-head .w-notes { min-height: 40px; padding: 0 14px 0 10px; gap: 6px; border-color: transparent; color: inherit; white-space: nowrap; }
+.w-head .w-notes svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
 .badge { position: absolute; top: -1px; left: 38px; width: 10px; height: 10px; min-width: 0; padding: 0; font-size: 0; box-shadow: 0 0 0 2px var(--sc); border-radius: 999px; background: var(--error); color: var(--on-error); font: 500 11px/16px var(--font-body); text-align: center; }
 .page { display: flex; flex-direction: column; gap: 16px; }
 @media (prefers-reduced-motion: no-preference) {
@@ -595,7 +598,7 @@ body.tidy #pageWrite[data-c="green"] { --nb: var(--c-green-bg); --na: var(--c-gr
 body.tidy #pageWrite[data-c="blue"] { --nb: var(--c-blue-bg); --na: var(--c-blue-ac); --ni: var(--c-blue-ink); }
 body.tidy #pageWrite[data-c="violet"] { --nb: var(--c-violet-bg); --na: var(--c-violet-ac); --ni: var(--c-violet-ink); }
 body.tidy #pageWrite[data-c] { --wbg: var(--nb); color: var(--ni); }
-body.tidy #pageWrite[data-c] textarea#composer, body.tidy #pageWrite[data-c] input[type="text"].title-in, body.tidy #pageWrite[data-c] .w-meta, body.tidy #pageWrite[data-c] .w-head .btn.icon, body.tidy #pageWrite[data-c] .w-bar .btn.icon { color: var(--ni); }
+body.tidy #pageWrite[data-c] textarea#composer, body.tidy #pageWrite[data-c] input[type="text"].title-in, body.tidy #pageWrite[data-c] .w-meta, body.tidy #pageWrite[data-c] .w-head .btn.icon, body.tidy #pageWrite[data-c] .w-head .w-notes, body.tidy #pageWrite[data-c] .w-bar .btn.icon { color: var(--ni); }
 body.tidy #pageWrite[data-c] textarea#composer::placeholder, body.tidy #pageWrite[data-c] input.title-in::placeholder { color: var(--ni); opacity: 0.6; }
 body.tidy #pageWrite[data-c] input[type="text"].title-in { border-bottom-color: color-mix(in srgb, var(--ni) 30%, transparent); }
 .w-head { position: sticky; top: 0; z-index: 2; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px; box-sizing: content-box; background: var(--wbg, var(--sc)); padding: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px)); }
@@ -615,6 +618,9 @@ body.tidy #pageWrite[data-c] .w-meta-part[aria-pressed="true"] { color: var(--ni
 .note.open .pin { display: none; }
 .note-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px; box-sizing: content-box; background: var(--cbg); padding: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px)); }
 .note-head-r { display: flex; align-items: center; gap: 4px; }
+/* oben links: Pfeil mit Aufschrift, gleiche Form und Größe wie "Notizen" beim Schreiben (seit 1.45.94) */
+.note-head .head-back { width: auto; min-height: 40px; height: 40px; padding: 0 14px 0 10px; gap: 6px; border-radius: 20px; white-space: nowrap; color: inherit; }
+.note-head .head-back svg { width: 22px; height: 22px; flex: none; }
 .note-head .btn.icon { color: inherit; }
 .note-head .btn.icon svg { fill: currentColor; }
 .note.open .note-main { padding-left: max(18px, env(safe-area-inset-left, 0px)); padding-right: max(18px, env(safe-area-inset-right, 0px)); cursor: default; }
@@ -933,7 +939,11 @@ body.tidy #pageWrite[data-c] .ck-tools .btn.icon { color: var(--ni); }
 .filterbar { position: sticky; top: max(0px, env(safe-area-inset-top, 0px)); z-index: 4; background: var(--surface); padding: 6px 0 4px; margin: -6px 0 0; transition: transform 0.2s ease, visibility 0s; }
 .filterbar.away { transform: translateY(-130%); visibility: hidden; transition: transform 0.2s ease, visibility 0s 0.2s; }
 @media (prefers-reduced-motion: reduce) { .filterbar, .filterbar.away { transition: none; } }
-.tagrow { margin: 0 0 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 4px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.tagrow { margin: 0 0 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 4px; }
+/* Blende nur dort, wo es weitergeht (1.45.96): rechts, solange rechts noch Schlagwörter kommen, links, sobald links welche verdeckt sind */
+.tagrow.fade-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.tagrow.fade-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
+.tagrow.fade-l.fade-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 .tagrow::-webkit-scrollbar { display: none; }
 .tagrow .chip { flex: none; }
 .note.sel { outline: 3px solid var(--primary); outline-offset: -3px; }
@@ -1009,23 +1019,27 @@ html:not(.simple) details.ico > summary > span:not(.sublabel) { grid-column: 2; 
 html:not(.simple) details.ico > summary > .sublabel { grid-column: 2; grid-row: 2; white-space: normal; overflow: visible; text-overflow: clip; }
 html:not(.simple) details.ico > summary::after { grid-column: 3; grid-row: 1 / span 2; }
 html.simple .ico > summary > svg { display: none; }
-/* Glas: Leisten halb durchsichtig und weichgezeichnet, der Inhalt läuft sichtbar darunter weiter (statt an der Kante zu verschwinden).
-   Nur Farbe und Weichzeichner, keine Größen: nichts verschiebt sich. Echtes Schwarz bleibt fast deckend. */
-:root { --bar-glass: 72%; --bar-fx: blur(14px) saturate(1.3); }
-html.oled { --bar-glass: 88%; }
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .note-head, .note-bar, .ck-tools, .time-hint { background: color-mix(in srgb, var(--cbg, var(--sc)) var(--bar-glass), transparent); -webkit-backdrop-filter: var(--bar-fx); backdrop-filter: var(--bar-fx); }
-  .w-head, .w-bar, body.tidy #pageWrite .time-hint, body.tidy #pageWrite .ck-tools { background: color-mix(in srgb, var(--wbg, var(--sc)) var(--bar-glass), transparent); -webkit-backdrop-filter: var(--bar-fx); backdrop-filter: var(--bar-fx); }
-  .tabs, html.oled .tabs { background: color-mix(in srgb, var(--sc) var(--bar-glass), transparent); -webkit-backdrop-filter: var(--bar-fx); backdrop-filter: var(--bar-fx); }
-  html.oled .tabs { background: color-mix(in srgb, #000000 var(--bar-glass), transparent); }
-  .filterbar { background: color-mix(in srgb, var(--surface) var(--bar-glass), transparent); -webkit-backdrop-filter: var(--bar-fx); backdrop-filter: var(--bar-fx); }
-}
+/* Glas-Optik entfernt: ersetzt durch Stil „ruhig“ unten */
 /* Während die Seiten gleiten (seit 1.45.91): die Glasleisten, die sich mitbewegen (Editor oben und unten, Suchleiste der
    Notizen), ohne Weichzeichner in voller Farbe. Eine bewegte Glasleiste muss die Grafik in jedem Bild neu weichzeichnen;
    beim ersten Wechsel nach dem Start hakte das. Die volle Farbe (--glide-bg, siehe glassSolid in app.js) ist genau die, die
    das Glas über einfarbigem Grund zeigt. Beim Wechsel steht die Seite oben, unter den Leisten liegt dann nichts: es sieht
    gleich aus. Danach sind sie sofort wieder Glas. */
+/* Vorwärmen fürs Zurückwischen (backWarm in app.js): eine kleine Notiz mit Glasleiste, praktisch unsichtbar und nicht antippbar.
+   Ganz oben, sonst verdeckt sie die Seite darüber und die Grafik zeichnet sie gar nicht erst; aus demselben Grund liegen die vier
+   Stücke nebeneinander statt übereinander. */
+.back-warm { position: fixed; left: 0; top: 0; width: 480px; height: 480px; opacity: 0.004; pointer-events: none; z-index: 60; }
+.back-warm-sheet { position: absolute; left: 0; top: 0; width: 240px; height: 240px; background: var(--cbg, var(--sc)); color: var(--on-surface); will-change: transform; transform-origin: 85% 50%; }
+.back-warm-sheet p { margin: 16px; }
+.back-warm-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; background: color-mix(in srgb, var(--cbg, var(--sc)) var(--bar-glass), transparent); -webkit-backdrop-filter: var(--bar-fx); backdrop-filter: var(--bar-fx); }
+/* Schreiben als Vollseite (tidyNav in app.js, seit 1.45.93): über der Notizliste steht in der Leiste nur noch "Schreiben",
+   als Knopf mit gefülltem Grund statt als blasser Reiter */
+body.tidy #tabWrite { color: var(--on-surface); }
+body.tidy #tabWrite .pill { background: var(--secondary-container); color: var(--on-secondary-container); }
+body.tidy #tabWrite:active .pill { box-shadow: inset 0 0 0 999px var(--state); }
 body.gliding .w-head, body.gliding .w-bar, body.gliding .filterbar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* Offene Notiz, während sie hereingleitet (slideInSheet in app.js): ihre Leisten einfarbig in der Farbe, die das Glas zeigt */
+li.note.open .glide-solid { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glide-bg); }
 body.gliding .w-head, body.gliding .w-bar { background: var(--glide-bg, var(--wbg, var(--sc))); }
 body.gliding .filterbar { background: var(--glide-bg, var(--surface)); }
 /* „Animationen entfernen“ in Android: Was sich sonst noch bewegt (drehende Pfeile, der Schalter-Knopf, das Häkchen, der
@@ -1040,6 +1054,71 @@ body.gliding .filterbar { background: var(--glide-bg, var(--surface)); }
   .more > summary::after, details.panel > summary::after, .lock-icon.lock-ring svg.logo, .fin svg, .check input::after { transition: none; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* Stil „ruhig“ (seit 1.45.94, nach dem Vorbild der Claude-App): Leisten oben und unten fest und ohne Glas, eine Spur dunkler als
+   die Notiz; jeder Knopf in einer eigenen Fläche; der Inhalt liegt dazwischen wie ein Blatt mit runden oberen Ecken. Nichts
+   scheint durch, nichts schwebt. Steht am Ende, damit es die Glas-Regeln (auch beim Gleiten) sicher ersetzt. */
+:root { --shade: 7%; --btn-fill: color-mix(in srgb, var(--on-surface) 8%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --shade: 38%; } }
+:root[data-theme="dark"] { --shade: 38%; }
+.note-head, .note-bar, .ck-tools, .time-hint { --tone: color-mix(in srgb, var(--cbg, var(--sc)) calc(100% - var(--shade)), #000); --solid: color-mix(in srgb, var(--cbg, var(--sc)) 88%, var(--on-surface)); }
+.w-head, .w-bar, body.tidy #pageWrite .ck-tools, body.tidy #pageWrite .time-hint { --tone: color-mix(in srgb, var(--wbg, var(--sc)) calc(100% - var(--shade)), #000); --solid: color-mix(in srgb, var(--wbg, var(--sc)) 88%, var(--on-surface)); }
+/* Schwarz: nur Notizen ohne Farbe bekommen schwarze Leisten; farbige behalten ihre abgedunkelte Farbe, sonst stünde dunkle Schrift auf Schwarz */
+html.oled .note.open:not([data-c]) .note-head, html.oled .note.open:not([data-c]) .note-bar, html.oled #pageWrite:not([data-c]) .w-head, html.oled #pageWrite:not([data-c]) .w-bar { --tone: #000000; }
+.note-head, .note-bar, .w-head, .w-bar { background: var(--tone) !important; border-top: 0; border-bottom: 0; }   /* !important nötig: sonst greift beim Gleiten zwischen Schreiben und Liste die Gleitfarbe, und die Leisten wechseln kurz die Farbe */
+/* das Blatt: unter der oberen Leiste die runden Ecken; sie kleben mit der Leiste */
+.note-head, .w-head { margin-bottom: 22px; }
+/* nur die beiden Ecken werden in Leistenfarbe gemalt, dazwischen bleibt es frei: der Text läuft beim Scrollen bis an die Leiste */
+.note-head::before, .w-head::before { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 22px; pointer-events: none;
+  background: radial-gradient(circle at 100% 100%, transparent 21.5px, var(--tone) 22px) left top / 22px 22px no-repeat,
+              radial-gradient(circle at 0 100%, transparent 21.5px, var(--tone) 22px) right top / 22px 22px no-repeat; }
+/* Knöpfe in eigenen Flächen */
+.note-head .btn.icon, .note-bar .btn.icon, .w-head .btn.icon, .w-bar .btn.icon, .note-head .head-back, #wBack { background: var(--btn-fill); border-radius: 18px; }
+.note-head .head-back, .w-head #wBack { min-height: 48px; height: 48px; padding: 0 16px 0 12px; border-radius: 24px; }
+/* oben links und rechts gleich weit vom Rand wie die Knöpfe unten (12 px), und "Speichern" so hoch wie die anderen Flächen */
+.note-head, .w-head { padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+.note-head .note-save, .w-head #wSave { min-height: 48px; height: 48px; border-radius: 24px; padding: 0 20px; }
+.note-head-r, .note-bar-l, .note-bar-m, .note-bar-r, .w-head-r, .w-bar-l, .w-bar-m, .w-bar-r { gap: 6px; }
+/* Listenpfeile und Zeitvorschlag liegen auf dem Blatt: keine Leiste dahinter, die Pfeile links über den Schreibwerkzeugen,
+   jeder in einer festen Fläche; der Vorschlag mittig als feste, runde Fläche */
+.ck-tools, body.tidy #pageWrite .ck-tools { background: none; justify-content: flex-start; gap: 6px; padding: 2px max(12px, env(safe-area-inset-left, 0px)) 6px; pointer-events: none; }
+.ck-tools .btn.icon { pointer-events: auto; background: color-mix(in srgb, var(--cbg, var(--wbg, var(--sc))) 86%, var(--ni, var(--on-surface))); border-radius: 18px; min-height: 44px; width: 48px; }
+.time-hint, body.tidy #pageWrite .time-hint { background: var(--solid); align-self: center; width: auto; border-radius: 22px; margin-bottom: 6px; }
+/* Liste: Kopf und Suche ohne Glas auf dem Grund der Seite; unten nur der feste Knopf "Schreiben" rechts */
+.wrap > .top { background: transparent; }
+/* Suche und Schlagwörter (1.45.96): feste Fläche wie die Leisten, die Karten laufen sauber darunter statt sichtbar hindurch. Ohne Schatten. */
+.filterbar { background: var(--surface); }
+body.tidy .tabs, html.oled body.tidy .tabs { background: none; border-top: 0; justify-content: flex-end; pointer-events: none; padding: 0 max(24px, env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) 0; }
+body.tidy #tabWrite { pointer-events: auto; flex: none; max-width: none; flex-direction: row; gap: 10px; height: 56px; padding: 0 22px 0 18px; border-radius: 28px; background: var(--primary-container); color: var(--on-primary-container); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); font: 600 calc(14px*min(var(--fs),1.15))/calc(20px*min(var(--fs),1.15)) var(--font-body); letter-spacing: 0.1px; }
+body.tidy #tabWrite .pill { width: auto; height: auto; background: none; color: inherit; box-shadow: none; }
+body.tidy #tabWrite:active { box-shadow: inset 0 0 0 999px var(--state), 0 1px 2px rgba(0, 0, 0, 0.12); }
+/* Querformat mit Tastatur: wenig Höhe, dort ohne Blattkante (sie kostete Platz fürs Textfeld) */
+@media (orientation: landscape) and (max-height: 480px) {
+  .note-head, .w-head { margin-bottom: 0; }
+  .note-head::before, .w-head::before { display: none; }
+}
+/* Wenige Größen (1.45.94): jede Fläche ist 48 px hoch und ganz rund. Symbole sind Kreise, Knöpfe mit Text Pillen. Das gilt
+   oben, unten, für die Listenpfeile, den Zeitvorschlag und "Schreiben". */
+.note-head .btn.icon:not(.head-back), .note-bar .btn.icon, .w-head .btn.icon, .w-bar .btn.icon, .ck-tools .btn.icon { width: 48px; min-height: 48px; height: 48px; border-radius: 24px; }
+.time-hint, body.tidy #pageWrite .time-hint { min-height: 48px; box-sizing: border-box; border-radius: 24px; }
+body.tidy #tabWrite { height: 48px; border-radius: 24px; padding: 0 20px 0 16px; }
+/* Anheften / Erinnerung (1.45.94): aus ist nur das Symbol blasser; die Fläche bleibt gleich, an bleibt wie bisher. */
+.note-head .btn.icon[aria-pressed="false"] svg, .w-head .btn.icon[aria-pressed="false"] svg { opacity: 0.3; }
+/* Querformat mit wenig Höhe (1.45.94): Knöpfe 36 px mit Luft in Leisten von 44 px, dazu etwas Abstand zwischen Text und Leisten.
+   So stoßen weder die Knöpfe an den Rand noch der Text an die Leisten; das Textfeld bleibt groß genug zum Schreiben. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .note-head, .w-head { min-height: 44px; margin-bottom: 4px; }
+  /* runde obere Ecken wie im Hochformat, nur kleiner; sie liegen über dem Rand des Blatts und kosten keine Höhe */
+  .note-head::before, .w-head::before { display: block; height: 16px;
+    background: radial-gradient(circle at 100% 100%, transparent 15.5px, var(--tone) 16px) left top / 16px 16px no-repeat,
+                radial-gradient(circle at 0 100%, transparent 15.5px, var(--tone) 16px) right top / 16px 16px no-repeat; }
+  .note-bar, .w-bar { padding-top: 4px; padding-bottom: 4px; margin-top: 4px; }
+  .note-head .btn.icon:not(.head-back), .w-head .btn.icon, .note-bar .btn.icon, .w-bar .btn.icon, .note-head .head-back, .w-head #wBack, .note-head .note-save, .w-head #wSave { min-height: 36px; height: 36px; border-radius: 18px; }
+  .note-head .btn.icon:not(.head-back), .w-head .btn.icon, .note-bar .btn.icon, .w-bar .btn.icon { width: 36px; }
+}
+/* Farbige Notizen im Dunkeln (1.45.94): Leiste nur 28 % dunkler als die Notiz, damit die Farbe erkennbar bleibt (Gelb kippte bei 38 % ins Braune). Ohne Farbe bleibt es bei 38 %. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .note.open[data-c], :root:not([data-theme="light"]) #pageWrite[data-c] { --shade: 28%; } }
+:root[data-theme="dark"] .note.open[data-c], :root[data-theme="dark"] #pageWrite[data-c] { --shade: 28%; }
 </style>
 <style id="dynColors"></style>
 </head>
@@ -1121,6 +1200,7 @@ body.gliding .filterbar { background: var(--glide-bg, var(--surface)); }
   <!-- App -->
   <div id="appView" class="wrap" hidden>
     <p class="warnbox" id="noStore" hidden>Dieser Browser erlaubt kein Speichern. Die Notizen bleiben nur, solange diese Seite offen ist.</p>
+    <p class="warnbox" id="storeFail" role="alert" hidden></p>
 
     <div class="warnbox" id="storeHint" hidden>
       <p id="storeHintText" style="margin:0 0 10px"></p>
