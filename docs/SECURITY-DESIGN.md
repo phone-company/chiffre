@@ -205,7 +205,7 @@ One thing leaves the app unencrypted only on request: the plain-text export (Adv
 
 ## 8. Verifying a build
 
-Chiffre aims at builds that anyone can check against the source. Status: **reproducible**. For 1.45.41, 1.45.43, 1.45.44 and 1.45.92 a fresh clone of the tag, built on macOS without the signing key, gave an APK whose contents match the GitHub release byte for byte (signature excluded). Please check later releases yourself with the steps below.
+Chiffre aims at builds that anyone can check against the source. Status: **reproducible**. For 1.45.41, 1.45.43, 1.45.44, 1.45.92 and 1.46.0 a fresh clone of the tag, built on macOS without the signing key, gave an APK whose contents match the GitHub release byte for byte (signature excluded). Please check later releases yourself with the steps below.
 
 1. Check out the release tag (`v<version>`) in a clean directory and build it (`./gradlew assembleRelease`, see [docs/RELEASE.md](RELEASE.md)). A fresh clone has no `local.properties`, so tell Gradle where the Android SDK is, for example with `export ANDROID_HOME="$HOME/Library/Android/sdk"` on macOS.
 2. Compare your APK with the one from the GitHub release with `tools/compare-apks.sh`. It ignores the signature (`META-INF`) and compares everything else byte by byte.
