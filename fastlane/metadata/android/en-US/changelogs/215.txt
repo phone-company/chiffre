@@ -1,0 +1,1 @@
+Note list, backup and notifications in the new card style: choices from a bottom sheet, switches instead of checkboxes, “?” explains the page. All settings pages now share the same layout. Dark mode: due reminders and “+1 hr/+1 day” on coloured notes are easier to read.

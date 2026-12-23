@@ -73,6 +73,8 @@ Limits and completeness: at most 20 pages and 30 MB; larger PDFs, and PDFs whose
 
 Since 1.45.46 there is no self-written cryptographic code in Chiffre: AES-GCM, SHA and PBKDF2 come from Web Crypto, Argon2id from the reference implementation. The app as a whole has not been audited by a third party.
 
+**Argon2id memory and parameters (since 1.46.0).** Only the values Chiffre has ever written are computed: 64 MiB, 1 lane, 6 or 3 passes, plus the self-test with 8 KiB and 1 pass. Other values are rejected on the page and in the worker thread before any memory is requested; a vault with other values is not opened and stays unchanged, and it does not count as a failed attempt. After every run, password, salt and result in the input area are overwritten, also after errors and aborts. After success the reference implementation wipes the 64 MiB working memory itself (`finalize` → `free_memory` → `clear_internal_memory`); on error paths where it does not, Chiffre wipes it. Password bytes are overwritten after use, also for very long passwords (over 4096 bytes, shortened with SHA-512 as before) and for PBKDF2 with old vaults. Limit: the password as a JavaScript string and internal WebView copies cannot be overwritten; they disappear only when the WebView frees the memory.
+
 **Limits of the KDF.** Argon2id with 64 MiB makes guessing on GPUs far more expensive than PBKDF2, but it does not make a weak password strong. The strength of your password still decides. Five or six random words are recommended. Backup files created before 1.45.37 still use PBKDF2 and are as easy to attack as before: replace them with new backups.
 
 ### Test vector (format 2, Argon2id)

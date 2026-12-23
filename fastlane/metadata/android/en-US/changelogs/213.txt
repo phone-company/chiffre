@@ -1,0 +1,1 @@
+New: when setting up, changing or setting the password, Chiffre suggests on request a passphrase of five random words, created on the device without internet. It is only shown as text; you type the repeat yourself. With “No matches.” a button resets search and filters. Larger colour circles and buttons. The fingerprint key is kept in the security chip (StrongBox) where possible.

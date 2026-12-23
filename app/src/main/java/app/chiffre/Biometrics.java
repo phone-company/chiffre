@@ -179,7 +179,30 @@ final class Biometrics {
                 ? STATUS_READY : STATUS_UNSUPPORTED;
     }
 
+    /**
+     * Legt den Schlüssel für den Fingerabdruck an. Kann das Gerät es, liegt er im eigenen Sicherheitschip (StrongBox), sonst im TEE
+     * (seit 1.45.97, wie in NoLock). Manche Geräte melden StrongBox und lehnen den Schlüssel dann doch ab: Lässt er sich nicht für
+     * das Verschlüsseln vorbereiten, wird er gelöscht und ohne StrongBox neu angelegt. Bestehende Schlüssel bleiben unberührt.
+     */
     private static SecretKey createKey(boolean unlockedRequired) throws GeneralSecurityException {
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                SecretKey k = generateKey(unlockedRequired, true);
+                Cipher probe = Cipher.getInstance(TRANSFORMATION);
+                probe.init(Cipher.ENCRYPT_MODE, k);
+                step("schluessel strongbox");
+                return k;
+            } catch (Exception e) {
+                step("strongbox nicht nutzbar: " + e.getClass().getSimpleName());
+                deleteKey();
+            }
+        }
+        SecretKey k = generateKey(unlockedRequired, false);
+        step("schluessel tee");
+        return k;
+    }
+
+    private static SecretKey generateKey(boolean unlockedRequired, boolean strongBox) throws GeneralSecurityException {
         KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE);
         KeyGenParameterSpec.Builder b = new KeyGenParameterSpec.Builder(KEY_ALIAS,
                 KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
@@ -196,8 +219,21 @@ final class Biometrics {
         if (unlockedRequired && Build.VERSION.SDK_INT >= 28) {
             b.setUnlockedDeviceRequired(true);
         }
+        if (strongBox && Build.VERSION.SDK_INT >= 28) {
+            b.setIsStrongBoxBacked(true);
+        }
         kg.init(b.build());
         return kg.generateKey();
+    }
+
+    private static void deleteKey() {
+        try {
+            KeyStore ks = KeyStore.getInstance(KEYSTORE);
+            ks.load(null);
+            ks.deleteEntry(KEY_ALIAS);
+        } catch (Exception ignored) {
+            // nichts zu löschen
+        }
     }
 
     private static boolean deviceLocked(Context c) {

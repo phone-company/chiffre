@@ -1,0 +1,1 @@
+Notizenliste, Sicherung und Benachrichtigungen im neuen Karten-Stil: Auswahl von unten, Schalter statt Häkchen, „?“ erklärt die Seite. Damit haben alle Einstellungsseiten denselben Aufbau. Dunkler Modus: fällige Erinnerungen und „+1 Std./+1 Tag“ auf farbigen Notizen besser lesbar.

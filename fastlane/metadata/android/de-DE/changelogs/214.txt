@@ -1,0 +1,1 @@
+Einstellungen neu gestaltet: jeder Bereich als eigene Seite, Einstellungen als Karten mit aktuellem Wert, Auswahl von unten, Schalter für Fingerabdruck und Code, „?“ erklärt die Seite. Neues Farbschema Graphit. Farbige Notizen: nur die Schreibfläche trägt die Farbe, Leisten im Theme. Acht neue Symbole für Etiketten (u. a. Mikrofon, Recherche, Zitat, Vertraulich).

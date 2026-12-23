@@ -90,6 +90,16 @@ def swipe(page, x0, x1, y0=400, y1=400, target="#appView", delay=0):
       el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [mk(x1, y1)], bubbles: true }));
     }""", [x0, x1, y0, y1, target, delay])
 
+def setsel(page, sel, value):
+    """1.45.98: Auswahllisten in „Sicherheit“ sind verborgen (Zeile mit Pille); die Liste bleibt die Bedienung."""
+    page.evaluate("([s, v]) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }", [sel, value])
+
+
+def chip(page, sel):
+    """1.45.98: Die Knopfreihen im Aussehen sind verborgen (die Zeilen zeigen sie); ihre Knöpfe bleiben die Bedienung."""
+    page.evaluate("s => document.querySelector(s).click()", sel)
+
+
 def open_menu(page, expand=True):
     close_sheet(page)
     page.click("#menuBtn")
@@ -97,7 +107,10 @@ def open_menu(page, expand=True):
     if expand: page.evaluate("document.querySelectorAll('#menuSheet details').forEach(d => d.open = true)")
 
 def close_menu(page):
-    page.click("#menuClose")
+    # seit 1.45.98: aus einem Bereich führt der Pfeil erst zur Übersicht, ein zweites Mal schließt er die Einstellungen
+    for _ in range(3):
+        if page.locator("#menuSheet").is_hidden(): break
+        page.click("#menuClose"); page.wait_for_timeout(450)
     expect(page.locator("#menuSheet")).to_be_hidden()
 
 def exp_click(page, text):
@@ -467,16 +480,16 @@ with sync_playwright() as p:
     # Vorwarnzeit einstellbar
     open_menu(pg3)
     check("Vorwarnzeit steht standardmäßig auf 6 Stunden", pg3.input_value("#warnSel") == "6")
-    pg3.select_option("#warnSel", "24")
+    setsel(pg3, "#warnSel", "24")
     last = pg3.evaluate("window.ChiffreNative._calls.at(-1)").split(",")
     w = [x for x in last if x.startswith("w")]
     check("Vorwarnzeit 1 Tag: Meldung liegt 24 Stunden vor dem Löschen", len(w) == 1 and int(w[0][1:]) == exp - 24 * 3600000, (w, exp))
     check("Vorwarnzeit wird gemerkt", pg3.evaluate("localStorage.getItem('chiffre.warnHours')") == "24")
-    pg3.select_option("#warnSel", "1")
+    setsel(pg3, "#warnSel", "1")
     last = pg3.evaluate("window.ChiffreNative._calls.at(-1)").split(",")
     w = [x for x in last if x.startswith("w")]
     check("Vorwarnzeit 1 Stunde wirkt", len(w) == 1 and int(w[0][1:]) == exp - 3600000, (w, exp))
-    pg3.select_option("#warnSel", "6")
+    setsel(pg3, "#warnSel", "6")
     close_menu(pg3)
     # kurze Ablaufzeiten
     for label, ms in (("1 Stunde", 3600000), ("6 Stunden", 6 * 3600000)):
@@ -536,12 +549,14 @@ with sync_playwright() as p:
     pg4.wait_for_selector("#appView:not([hidden])", timeout=15000)
     check("Fingerabdruck: Bereich ist erst im Menü sichtbar", not pg4.is_visible("#bioPanel"))
     open_menu(pg4)
-    check("Fingerabdruck: Bereich ist sichtbar", pg4.is_visible("#bioPanel") and pg4.is_visible("#bioForm") and not pg4.is_visible("#bioOff"))
+    check("Fingerabdruck: Zeile mit Schalter ist sichtbar, das Passwortfeld erst nach dem Schalter", pg4.is_visible("#bioRow") and pg4.get_attribute("#bioSw", "aria-checked") == "false" and not pg4.is_visible("#bioForm") and not pg4.is_visible("#bioOff"))
+    pg4.click("#bioSw"); pg4.wait_for_timeout(200)
+    check("Fingerabdruck: Schalter klappt das Passwortfeld auf, schaltet aber noch nicht um", pg4.is_visible("#bioForm") and pg4.get_attribute("#bioSw", "aria-checked") == "false" and "enable" not in pg4.evaluate("window.__log"))
     pg4.fill("#bioPw", "falsches-passwort-123"); pg4.click("#bioOn")
     expect(pg4.locator("#bioMsg")).to_have_text("Falsches Passwort.")
     check("Fingerabdruck: falsches Passwort erreicht die Hülle nicht", "enable" not in pg4.evaluate("window.__log"))
     pg4.fill("#bioPw", PW); pg4.click("#bioOn")
-    expect(pg4.locator("#bioOff")).to_be_visible()
+    expect(pg4.locator("#bioSw")).to_have_attribute("aria-checked", "true")
     check("Fingerabdruck: eingerichtet, Eingabefeld weg", not pg4.is_visible("#bioForm") and pg4.evaluate("window.ChiffreNative._pw") == PW)
     check("Fingerabdruck: Passwortfeld ist nach dem Einrichten leer", pg4.input_value("#bioPw") == "")
     close_menu(pg4)
@@ -559,8 +574,8 @@ with sync_playwright() as p:
     check("Fingerabdruck: beim Start fragt die App von selbst", pg4.is_visible("#appView"))
     # ----- Passwort trotz Fingerabdruck -----
     open_menu(pg4)
-    check("Passwortabfrage: Auswahl ist da und steht auf 4 Wochen", pg4.is_visible("#pwWrap") and pg4.input_value("#pwSel") == "28")
-    check("Passwortabfrage: nennt ein Datum", "Nächste Passwortabfrage spätestens am" in pg4.inner_text("#pwNext"), pg4.inner_text("#pwNext"))
+    check("Passwortabfrage: Auswahl ist da und steht auf 4 Wochen", pg4.is_visible("#pwRow") and pg4.input_value("#pwSel") == "28")
+    check("Passwortabfrage: nennt ein Datum", "Nächste Passwortabfrage spätestens am" in pg4.text_content("#pwNext"), pg4.text_content("#pwNext"))
     close_menu(pg4)
     pg4.evaluate("localStorage.setItem('chiffre.lastPw', String(Date.now() - 29 * 86400000))")
     pg4.evaluate("window.__log.length = 0")
@@ -586,7 +601,7 @@ with sync_playwright() as p:
     check("Passwortabfrage: nach 20 Tagen ist bei 4 Wochen noch nichts fällig", pg4.is_visible("#appView"))
     check("Passwortabfrage: der Fingerabdruck verlängert die Frist nicht", pg4.evaluate("Date.now() - Number(localStorage.getItem('chiffre.lastPw')) > 19 * 86400000"))
     open_menu(pg4)
-    pg4.select_option("#pwSel", "7")
+    setsel(pg4, "#pwSel", "7")
     check("Passwortabfrage: Auswahl wird gemerkt", pg4.evaluate("localStorage.getItem('chiffre.pwEvery')") == "7")
     close_menu(pg4)
     pg4.evaluate("window.chiffreLock()")
@@ -636,7 +651,7 @@ with sync_playwright() as p:
     pg4.evaluate("window.ChiffreNative._status = 1"); pg4.evaluate("refreshBio()")
     check("Fingerabdruck: ohne eingerichteten Fingerabdruck ein Hinweis", "Richte zuerst" in pg4.inner_text("#bioLead") and not pg4.is_visible("#bioForm"))
     pg4.evaluate("window.ChiffreNative._status = 0"); pg4.evaluate("refreshBio()")
-    check("Fingerabdruck: nicht unterstützt, Bereich verborgen", not pg4.is_visible("#bioPanel"))
+    check("Fingerabdruck: nicht unterstützt, Bereich verborgen", not pg4.is_visible("#bioPanel") and not pg4.is_visible("#bioRow"))
     # Tresor löschen entfernt das gemerkte Passwort
     close_menu(pg4)
     pg4.evaluate("window.ChiffreNative._status = 2"); pg4.evaluate("window.ChiffreNative._pw = 'x'")
@@ -728,8 +743,8 @@ with sync_playwright() as p:
     ct, pgt = theme_ctx("light")
     check("Darstellung: Voreinstellung ist System", pgt.get_attribute("html", "data-theme") is None)
     open_menu(pgt)
-    check("Darstellung: Auswahl im Menü sichtbar, 'System' markiert", pgt.is_visible("#themeChips") and pgt.get_attribute("#themeChips [data-mode=system]", "aria-pressed") == "true")
-    pgt.click("#themeChips [data-mode=dark]")
+    check("Darstellung: Auswahl im Menü sichtbar, 'System' markiert", pgt.is_visible("#themeChipsRow") and pgt.get_attribute("#themeChips [data-mode=system]", "aria-pressed") == "true")
+    chip(pgt, "#themeChips [data-mode=dark]")
     check("Darstellung: Dunkel erzwingt dunkle Farben trotz hellem System", surf(pgt) == "#0a241c", surf(pgt))
     check("Darstellung: Dunkel ist markiert", pgt.get_attribute("#themeChips [data-mode=dark]", "aria-pressed") == "true" and pgt.get_attribute("#themeChips [data-mode=system]", "aria-pressed") == "false")
     check("Darstellung: Statusleiste bekommt Dunkel (2) mit Hintergrundfarbe", "2:#0a241c" in pgt.evaluate("window.__bars"), pgt.evaluate("window.__bars"))
@@ -737,47 +752,47 @@ with sync_playwright() as p:
     pgt.reload(); pgt.fill("#pw", PW); pgt.click("#lockSubmit"); pgt.wait_for_selector("#appView:not([hidden])", timeout=15000)
     check("Darstellung: Wahl bleibt nach Neustart erhalten", surf(pgt) == "#0a241c" and pgt.get_attribute("html", "data-theme") == "dark")
     open_menu(pgt)
-    pgt.click("#themeChips [data-mode=light]")
+    chip(pgt, "#themeChips [data-mode=light]")
     check("Darstellung: Hell erzwingt helle Farben", surf(pgt) == "#eef3ef", surf(pgt))
     check("Darstellung: Statusleiste bekommt Hell (1)", "1:#eef3ef" in pgt.evaluate("window.__bars"))
-    pgt.click("#themeChips [data-mode=system]")
+    chip(pgt, "#themeChips [data-mode=system]")
     check("Darstellung: System entfernt die Erzwingung", pgt.get_attribute("html", "data-theme") is None and surf(pgt) == "#eef3ef")
     check("Darstellung: System meldet Modus 0 an die Hülle", any(b.startswith("0:") for b in pgt.evaluate("window.__bars")))
     ct.close()
     ct2, pgt2 = theme_ctx("dark")
     check("Darstellung: System + dunkles Handy = dunkel", surf(pgt2) == "#0a241c", surf(pgt2))
     open_menu(pgt2)
-    pgt2.click("#themeChips [data-mode=light]")
+    chip(pgt2, "#themeChips [data-mode=light]")
     check("Darstellung: Hell erzwingt helle Farben trotz dunklem System", surf(pgt2) == "#eef3ef", surf(pgt2))
     check("Darstellung: Hell: Tabs und Karten lesbar (Text dunkel)", getv(pgt2, "--on-surface") == "#10231b")
     ct2.close()
     ct3, pgt3 = theme_ctx("light", PAL)
     open_menu(pgt3)
-    pgt3.click("#themeChips [data-mode=dark]")
+    chip(pgt3, "#themeChips [data-mode=dark]")
     check("Darstellung + Systemfarben: Dunkel nutzt die dunkle Farbreihe", surf(pgt3) == PAL["n1"][11], surf(pgt3))
     check("Darstellung + Systemfarben: Statusleiste nutzt Systemfarbe", ("2:" + PAL["n1"][11]) in pgt3.evaluate("window.__bars"))
-    pgt3.click("#themeChips [data-mode=light]")
+    chip(pgt3, "#themeChips [data-mode=light]")
     check("Darstellung + Systemfarben: Hell nutzt die helle Farbreihe", surf(pgt3) == PAL["n1"][1], surf(pgt3))
     ct3.close()
     ct4, pgt4 = theme_ctx("light", PAL)
     open_menu(pgt4)
-    check("Farben: mit Systemfarben ist die Auswahl sichtbar, Hintergrundbild markiert", pgt4.is_visible("#paletteChips") and pgt4.get_attribute("#paletteChips [data-pal=dynamic]", "aria-pressed") == "true")
+    check("Farben: mit Systemfarben ist die Auswahl sichtbar, Hintergrundbild markiert", pgt4.is_visible("#paletteChipsRow") and pgt4.get_attribute("#paletteChips [data-pal=dynamic]", "aria-pressed") == "true")
     check("Farben: Standard ist Hintergrundbild", getv(pgt4, "--primary") == PAL["a1"][8])
-    pgt4.click("#paletteChips [data-pal=green]")
+    chip(pgt4, "#paletteChips [data-pal=green]")
     check("Farben: Chiffre-Grün stellt die grünen Farben her", getv(pgt4, "--primary") == "#0f3b2e" and surf(pgt4) == "#eef3ef", getv(pgt4, "--primary"))
     check("Farben: Grün markiert", pgt4.get_attribute("#paletteChips [data-pal=green]", "aria-pressed") == "true")
     check("Farben: Leisten bekommen das Grün (Modus 1)", "1:#eef3ef" in pgt4.evaluate("window.__bars"), pgt4.evaluate("window.__bars"))
-    pgt4.click("#themeChips [data-mode=dark]")
+    chip(pgt4, "#themeChips [data-mode=dark]")
     check("Farben: Grün + Dunkel", getv(pgt4, "--primary") == "#7bd3a4" or getv(pgt4, "--surface") == "#0a241c", getv(pgt4, "--primary"))
     pgt4.reload(); pgt4.fill("#pw", PW); pgt4.click("#lockSubmit"); pgt4.wait_for_selector("#appView:not([hidden])", timeout=15000)
     check("Farben: Grün bleibt nach Neustart", surf(pgt4) == "#0a241c" and pgt4.evaluate("document.getElementById('dynColors').textContent") == "")
     open_menu(pgt4)
-    pgt4.click("#paletteChips [data-pal=dynamic]")
+    chip(pgt4, "#paletteChips [data-pal=dynamic]")
     check("Farben: zurück zum Hintergrundbild", surf(pgt4) == PAL["n1"][11], surf(pgt4))
     ct4.close()
     ct5, pgt5 = theme_ctx("light")
     open_menu(pgt5)
-    check("Farben: ohne Systemfarben (Browser) nur Chiffre-Grün und Papier, kein 'Hintergrundbild'", pgt5.evaluate("[...document.querySelectorAll('#paletteChips .chip')].filter(b => !b.hidden).map(b => b.dataset.pal).join(',')") == "green,paper")
+    check("Farben: ohne Systemfarben (Browser) nur Chiffre-Grün, Papier und Graphit, kein 'Hintergrundbild'", pgt5.evaluate("[...document.querySelectorAll('#paletteChips .chip')].filter(b => !b.hidden).map(b => b.dataset.pal).join(',')") == "green,paper,graphite")
     ct5.close()
     # Notizfarben
     cc, pgc = theme_ctx("light")
@@ -832,8 +847,8 @@ with sync_playwright() as p:
     box = lambda t: vcard(t).bounding_box()
     check("Ansicht: Standard ist Liste, Karten untereinander", box("Erste")["y"] < box("Zweite")["y"] and abs(box("Erste")["x"] - box("Zweite")["x"]) < 2 and "tiles" not in (pgv.get_attribute("#activeList", "class") or ""))
     open_menu(pgv)
-    check("Ansicht: Auswahl Liste/Kacheln im Menü, Liste markiert", pgv.get_attribute("#viewChips [data-view=list]", "aria-pressed") == "true" and pgv.is_visible("#viewChips [data-view=tiles]"))
-    pgv.click("#viewChips [data-view=tiles]")
+    check("Ansicht: Auswahl Liste/Kacheln im Menü, Liste markiert", pgv.get_attribute("#viewChips [data-view=list]", "aria-pressed") == "true" and pgv.is_visible("#viewChipsRow") and pgv.inner_text("#viewChipsRow .set-val").strip() == "Liste")
+    chip(pgv, "#viewChips [data-view=tiles]")
     check("Ansicht: Kacheln markiert", pgv.get_attribute("#viewChips [data-view=tiles]", "aria-pressed") == "true" and pgv.get_attribute("#viewChips [data-view=list]", "aria-pressed") == "false")
     close_menu(pgv); go(pgv, "notes"); pgv.wait_for_timeout(500)
     a, b2, c3 = box("Beispielnotiz"), box("Erste"), box("Zweite")
@@ -850,7 +865,7 @@ with sync_playwright() as p:
     pgv.reload(); pgv.fill("#pw", PW); pgv.click("#lockSubmit"); pgv.wait_for_selector("#appView:not([hidden])", timeout=15000)
     go(pgv, "notes"); pgv.wait_for_timeout(500)
     check("Ansicht: Kacheln bleiben nach Neustart", "tiles" in (pgv.get_attribute("#activeList", "class") or ""))
-    open_menu(pgv); pgv.click("#viewChips [data-view=list]"); close_menu(pgv); go(pgv, "notes"); pgv.wait_for_timeout(500)
+    open_menu(pgv); chip(pgv, "#viewChips [data-view=list]"); close_menu(pgv); go(pgv, "notes"); pgv.wait_for_timeout(500)
     check("Ansicht: zurück zur Liste", "tiles" not in (pgv.get_attribute("#activeList", "class") or "") and box("Erste")["y"] > box("Beispielnotiz")["y"] + 40 and abs(box("Erste")["x"] - box("Beispielnotiz")["x"]) < 2)
     cv.close()
     # Restzeit-Balken: gemeinsamer Maßstab
@@ -887,15 +902,15 @@ with sync_playwright() as p:
     pc("Spät").locator(".pin").click()
     check("Anheften: Tipp auf die Nadel löst das Anheften", order()[0] == "Wichtig" and pgp.locator(":is(#soonList, #activeList) li.note.pinned").count() == 1, order())
     check("Anheften: Tipp auf die Nadel öffnet die Notiz nicht", pgp.locator(":is(#soonList, #activeList) li.note.open").count() == 0)
-    open_menu(pgp); pgp.click("#viewChips [data-view=tiles]"); close_menu(pgp); go(pgp, "notes"); pgp.wait_for_timeout(500)
+    open_menu(pgp); chip(pgp, "#viewChips [data-view=tiles]"); close_menu(pgp); go(pgp, "notes"); pgp.wait_for_timeout(500)
     check("Anheften: auch in der Kachelansicht oben (erste Kachel)", pgp.locator(":is(#soonList, #activeList) li.note").first.inner_text().startswith("Wichtig"))
     cp.close()
     # Startseite
     cs, pgs = theme_ctx("light")
     check("Start: ohne Einstellung öffnet die App bei 'Schreiben'", pgs.is_visible("#pageWrite") and not pgs.is_visible("#pageNotes"))
     open_menu(pgs)
-    check("Start: Auswahl im Menü, 'Schreiben' markiert", pgs.get_attribute("#startChips [data-start=write]", "aria-pressed") == "true" and pgs.is_visible("#startChips [data-start=notes]"))
-    pgs.click("#startChips [data-start=notes]")
+    check("Start: Auswahl im Menü, 'Schreiben' markiert", pgs.get_attribute("#startChips [data-start=write]", "aria-pressed") == "true" and pgs.is_visible("#startChipsRow") and pgs.inner_text("#startChipsRow .set-val").strip() == "Schreiben")
+    chip(pgs, "#startChips [data-start=notes]")
     check("Start: 'Notizen' markiert", pgs.get_attribute("#startChips [data-start=notes]", "aria-pressed") == "true" and pgs.get_attribute("#startChips [data-start=write]", "aria-pressed") == "false")
     close_menu(pgs)
     pgs.reload(); pgs.fill("#pw", PW); pgs.click("#lockSubmit"); pgs.wait_for_selector("#appView:not([hidden])", timeout=15000)
@@ -904,7 +919,7 @@ with sync_playwright() as p:
     go(pgs, "write")
     lock_ui(pgs); pgs.fill("#pw", PW); pgs.click("#lockSubmit"); pgs.wait_for_selector("#appView:not([hidden])", timeout=15000)
     check("Start: auch nach manuellem Sperren wieder bei 'Notizen'", pgs.is_visible("#pageNotes") and not pgs.is_visible("#pageWrite"))
-    open_menu(pgs); pgs.click("#startChips [data-start=write]"); close_menu(pgs)
+    open_menu(pgs); chip(pgs, "#startChips [data-start=write]"); close_menu(pgs)
     pgs.reload(); pgs.fill("#pw", PW); pgs.click("#lockSubmit"); pgs.wait_for_selector("#appView:not([hidden])", timeout=15000)
     check("Start: zurück auf 'Schreiben'", pgs.is_visible("#pageWrite") and not pgs.is_visible("#pageNotes"))
     cs.close()
@@ -926,9 +941,9 @@ with sync_playwright() as p:
     px = csx.new_page(); px.goto(BASE)
     px.fill("#pw", PW); px.fill("#pw2", PW); px.click("#lockSubmit"); px.wait_for_selector("#appView:not([hidden])", timeout=15000)
     open_menu(px)
-    check("Sperre: Auswahl im Menü, Standard ist 1 Minute", px.is_visible("#lockSel") and px.input_value("#lockSel") == "60")
+    check("Sperre: Auswahl im Menü, Standard ist 1 Minute", px.is_visible("#lockRow") and px.input_value("#lockSel") == "60")
     check("Sperre: Auswahl bietet Sofort, 1 und 5 Minuten", px.eval_on_selector_all("#lockSel option", "o => o.map(x => x.value)") == ["0", "60", "300"])
-    px.select_option("#lockSel", "300")
+    setsel(px, "#lockSel", "300")
     close_menu(px)
     hide_show(px, 200)
     check("Sperre 5 Min: nach 200 s bleibt entsperrt", px.is_visible("#appView"))
@@ -936,7 +951,7 @@ with sync_playwright() as p:
     check("Sperre 5 Min: nach 301 s gesperrt", px.is_visible("#lockView"))
     sec_login(px)
     check("Sperre: Wahl bleibt nach Neustart (5 Min)", px.evaluate("localStorage.getItem('chiffre.lockAfter')") == "300")
-    open_menu(px); px.select_option("#lockSel", "0"); close_menu(px)
+    open_menu(px); setsel(px, "#lockSel", "0"); close_menu(px)
     hide_show(px, 1)
     check("Sperre sofort: schon nach 1 s gesperrt", px.is_visible("#lockView"))
     sec_login(px)
@@ -948,8 +963,8 @@ with sync_playwright() as p:
     px.reload()
     sec_login(px)
     open_menu(px)
-    check("Sperre: 'Sofort' nach Neustart gewählt und erklärt", px.input_value("#lockSel") == "0" and "sobald du die App verlässt" in px.inner_text("#lockNote"))
-    px.select_option("#lockSel", "60"); close_menu(px)
+    check("Sperre: 'Sofort' nach Neustart gewählt und erklärt", px.input_value("#lockSel") == "0" and "sobald du die App verlässt" in px.text_content("#lockNote"))
+    setsel(px, "#lockSel", "60"); close_menu(px)
     hide_show(px, 59)
     check("Sperre 1 Min: nach 59 s bleibt entsperrt", px.is_visible("#appView"))
     csx.close()
@@ -963,7 +978,7 @@ with sync_playwright() as p:
     pn = csn.new_page(); pn.goto(BASE)
     check("Sperre (App): Standard 60 s wird beim Start an die Hülle gemeldet", pn.evaluate("window.__lock") == [60], pn.evaluate("window.__lock"))
     pn.fill("#pw", PW); pn.fill("#pw2", PW); pn.click("#lockSubmit"); pn.wait_for_selector("#appView:not([hidden])", timeout=15000)
-    open_menu(pn); pn.select_option("#lockSel", "0"); close_menu(pn)
+    open_menu(pn); setsel(pn, "#lockSel", "0"); close_menu(pn)
     check("Sperre (App): Änderung geht an die Hülle", pn.evaluate("window.__lock")[-1] == 0, pn.evaluate("window.__lock"))
     hide_show(pn, 400)
     check("Sperre (App): die Web-App sperrt nicht selbst, das macht die Hülle", pn.is_visible("#appView"))
@@ -994,11 +1009,11 @@ with sync_playwright() as p:
     pn.evaluate("localStorage.setItem('chiffre.lastBackup', String(Date.now() - 30 * 86400000)); render();")
     check("Sicherung: nach 30 Tagen wieder Hinweis mit Alter", pn.is_visible("#backupHint") and "war vor 30 Tagen" in pn.inner_text("#backupHintText"), pn.inner_text("#backupHintText"))
     open_menu(pn); pn.evaluate("document.getElementById('backup').open = true")
-    pn.select_option("#bkSel", "90")
+    setsel(pn, "#bkSel", "90")
     check("Sicherung: Einstellung 3 Monate blendet den Hinweis aus", not pn.is_visible("#backupHint") and pn.evaluate("localStorage.getItem('chiffre.backupEvery')") == "90")
-    pn.select_option("#bkSel", "0"); pn.evaluate("localStorage.setItem('chiffre.lastBackup', String(Date.now() - 400 * 86400000)); render();")
+    setsel(pn, "#bkSel", "0"); pn.evaluate("localStorage.setItem('chiffre.lastBackup', String(Date.now() - 400 * 86400000)); render();")
     check("Sicherung: 'Nie' zeigt nie einen Hinweis", not pn.is_visible("#backupHint"))
-    pn.select_option("#bkSel", "14")
+    setsel(pn, "#bkSel", "14")
     check("Sicherung: 'Alle 2 Wochen' zeigt ihn wieder", pn.is_visible("#backupHint"))
     pn.evaluate("localStorage.setItem('chiffre.lastBackup', String(Date.now() - 20 * 86400000)); notes.length = 0; render();")
     check("Sicherung: ohne Notizen kein Hinweis", not pn.is_visible("#backupHint"))
@@ -1008,11 +1023,11 @@ with sync_playwright() as p:
     pn.evaluate("localStorage.removeItem('chiffre.lastBackup'); localStorage.removeItem('chiffre.bkBase');")
     open_menu(pn)
     check("Fehlversuche: standardmäßig aus", pn.input_value("#wipeSel") == "0" and "Aus" in pn.inner_text("#wipeNote"))
-    pn.select_option("#wipeSel", "5")
+    setsel(pn, "#wipeSel", "5")
     check("Fehlversuche: Auswahl verlangt Bestätigung mit Warnung", pn.is_visible("#wipeArm") and "unwiderruflich" in pn.inner_text("#wipeArmText") and pn.evaluate("localStorage.getItem('chiffre.wipeAfter')") in (None, "0"))
     pn.click("#wipeArmNo")
     check("Fehlversuche: Abbrechen lässt alles aus", pn.input_value("#wipeSel") == "0" and not pn.is_visible("#wipeArm") and pn.evaluate("localStorage.getItem('chiffre.wipeAfter')") in (None, "0"))
-    pn.select_option("#wipeSel", "5"); pn.click("#wipeArmOk")
+    setsel(pn, "#wipeSel", "5"); pn.click("#wipeArmOk")
     check("Fehlversuche: nach Bestätigung an (5)", pn.evaluate("localStorage.getItem('chiffre.wipeAfter')") == "5" and "Nach 5 falschen" in pn.inner_text("#wipeNote"))
     close_menu(pn)
     pn.reload(); pn.wait_for_selector("#lockView:not([hidden])")
@@ -1376,7 +1391,7 @@ with sync_playwright() as p:
     check("Sperre: eine gesperrte erledigte Notiz wird auch nicht wieder geöffnet", plk.evaluate("notes.find(n => n.id === 'l3').done") is True)
     plk.locator("li[data-id='l2'] .ck .box").first.click(); plk.wait_for_timeout(300)
     check("Sperre: Checklistenpunkte lassen sich in gesperrten Notizen weiter abhaken", "[x] Pass" in plk.evaluate("notes.find(n => n.id === 'l2').text"))
-    plk.evaluate("toggleLock('l1')"); plk.wait_for_timeout(200)
+    plk.evaluate("(async () => { delete notes.find(n => n.id === 'l1').locked; await persist(); render(); })()"); plk.wait_for_timeout(200)
     plk.locator("li[data-id='l1'] .fin").click(); plk.wait_for_timeout(300)
     check("Sperre: nach dem Entsperren geht Erledigen wieder", plk.evaluate("notes.find(n => n.id === 'l1').done") is True)
     plk.locator("li[data-id='l4'] .fin").click(); plk.wait_for_timeout(300)
@@ -1632,13 +1647,13 @@ with sync_playwright() as p:
     def firsts(pg): return [x.split()[0] for x in live_texts(pg)]
     check("Sortierung: Standard 'Bearbeitet' (Anlegezeit), Angeheftete oben", firsts(pso) == ["Delta", "Gamma", "Beta", "Alpha"], firsts(pso))
     open_menu(pso)
-    check("Sortierung: Auswahl im Menü, 'Bearbeitet' markiert", pso.is_visible("#sortChips") and pso.get_attribute("#sortChips [data-sort=edited]", "aria-pressed") == "true")
-    pso.click("#sortChips [data-sort=expiry]"); close_menu(pso); go(pso, "notes")
+    check("Sortierung: Auswahl im Menü, 'Bearbeitet' markiert", pso.is_visible("#sortChipsRow") and pso.get_attribute("#sortChips [data-sort=edited]", "aria-pressed") == "true")
+    chip(pso, "#sortChips [data-sort=expiry]"); close_menu(pso); go(pso, "notes")
     check("Sortierung: Ablauf, Angeheftete oben", firsts(pso) == ["Delta", "Beta", "Gamma", "Alpha"], firsts(pso))
     open_menu(pso); check("Zusammenfassung: Ansicht und Sortierung ausgeschrieben", pso.inner_text("#sumList") == "Liste · nach Ablauf", pso.inner_text("#sumList"))
-    pso.click("#viewChips [data-view=focus]"); pso.wait_for_timeout(200)
+    chip(pso, "#viewChips [data-view=focus]"); pso.wait_for_timeout(200)
     check("Fokus: Zusammenfassung nur 'Fokus', 'Sortieren nach' ausgeblendet", pso.inner_text("#sumList") == "Fokus" and not pso.is_visible("#sortRow"))
-    pso.click("#viewChips [data-view=list]"); pso.wait_for_timeout(200); close_menu(pso); go(pso, "notes")
+    chip(pso, "#viewChips [data-view=list]"); pso.wait_for_timeout(200); close_menu(pso); go(pso, "notes")
     check("Sortierung: drei Möglichkeiten (Bearbeitet, Ablauf, A–Z)", pso.evaluate("[...document.querySelectorAll('#sortChips .chip')].map(b => b.dataset.sort + ':' + b.textContent).join(',')") == "edited:Zuletzt bearbeitet,expiry:Ablauf,alpha:A–Z")
     # A–Z (1.45.84): nach Titel oder Textanfang, Umlaute und Zahlen richtig, Angeheftete oben, Erledigte unten
     pso.evaluate("""notes.length = 0; const n = Date.now(), e = n + 9 * 86400000;
@@ -1652,7 +1667,7 @@ with sync_playwright() as p:
                  { id: 'z8', text: '# Aal', created: n - 8000, expires: e, done: true },
                  { id: 'z9', text: 'mango', created: n - 500, expires: e });
       render();""")
-    open_menu(pso); pso.click("#sortChips [data-sort=alpha]")
+    open_menu(pso); chip(pso, "#sortChips [data-sort=alpha]")
     check("A–Z: Wahl markiert, Hinweis und Kurzinfo folgen", pso.get_attribute("#sortChips [data-sort=alpha]", "aria-pressed") == "true" and "alphabetisch" in pso.inner_text("#sortHint") and pso.inner_text("#sumList") == "Liste · A–Z",
           [pso.inner_text("#sortHint"), pso.inner_text("#sumList")])
     close_menu(pso); go(pso, "notes")
@@ -1676,7 +1691,7 @@ with sync_playwright() as p:
                  { id: 'c', text: 'Gamma ohne mittel', created: n - 1000, expires: n + 5 * 86400000 },
                  { id: 'd', text: 'Delta gelb angeheftet', created: n - 9000, expires: n + 20 * 86400000, color: 'yellow', pinned: true });
       render();""")
-    open_menu(pso); pso.click("#sortChips [data-sort=edited]"); close_menu(pso); go(pso, "notes")
+    open_menu(pso); chip(pso, "#sortChips [data-sort=edited]"); close_menu(pso); go(pso, "notes")
     check("Bearbeitet: ohne Bearbeitung gilt die Anlegezeit, Angeheftete oben", firsts(pso) == ["Delta", "Gamma", "Beta", "Alpha"], firsts(pso))
     check("Bearbeitet: Hinweis folgt der Wahl", "zuletzt bearbeitet" in pso.inner_text("#sortHint"), pso.inner_text("#sortHint"))
     def edit_save(pg, nid):
@@ -1696,7 +1711,7 @@ with sync_playwright() as p:
     pso.evaluate("persist()")
     open_menu(pso)
     check("Bearbeitet: Wahl bleibt nach Neustart", pso.get_attribute("#sortChips [data-sort=edited]", "aria-pressed") == "true")
-    pso.click("#sortChips [data-sort=expiry]"); close_menu(pso)
+    chip(pso, "#sortChips [data-sort=expiry]"); close_menu(pso)
     pso.evaluate("persist()")
     pso.reload(); pso.fill("#pw", PW); pso.click("#lockSubmit"); pso.wait_for_selector("#appView:not([hidden])", timeout=15000)
     open_menu(pso)
@@ -1705,10 +1720,10 @@ with sync_playwright() as p:
     pso.reload(); pso.fill("#pw", PW); pso.click("#lockSubmit"); pso.wait_for_selector("#appView:not([hidden])", timeout=15000)
     open_menu(pso)
     check("Sortierung: alte Wahl 'Farbe' aus früheren Versionen fällt auf 'Bearbeitet' zurück", pso.get_attribute("#sortChips [data-sort=edited]", "aria-pressed") == "true")
-    pso.click("#sortChips [data-sort=edited]")
+    chip(pso, "#sortChips [data-sort=edited]")
     check("Sortierung: zurück auf 'Bearbeitet' (Standard) entfernt die Einstellung", pso.evaluate("localStorage.getItem('chiffre.sort')") is None)
     # Bearbeitet: Ansicht folgt der Notiz nach oben (nicht an alter Bildschirmstelle festhalten)
-    pso.click("#sortChips [data-sort=edited]"); close_menu(pso)
+    chip(pso, "#sortChips [data-sort=edited]"); close_menu(pso)
     pso.evaluate("""notes.length = 0; const n = Date.now();
       for (let i = 0; i < 14; i++) notes.push({ id: 'z' + i, text: 'Zeile ' + i + ' mit etwas Text, damit die Karte höher wird und man scrollen muss', created: n - i * 1000, expires: n + (5 + i) * 86400000 });
       render();""")
@@ -2127,20 +2142,69 @@ with sync_playwright() as p:
     secs = ["themePanel", "secPanel", "backup"]
     check("Einstellungen: Bereiche sind beim Öffnen zugeklappt", all(not pk.evaluate(f"document.getElementById('{s}').open") for s in secs))
     check("Einstellungen: alle Bereiche haben eine Überschrift zum Antippen", all(pk.is_visible(f"#{s} > summary") for s in secs))
-    check("Einstellungen: Inhalt ist zugeklappt unsichtbar", not pk.is_visible("#lockSel") and not pk.is_visible("#themeChips") and not pk.is_visible("#expDownload"))
-    pk.click("#secPanel > summary")
-    check("Einstellungen: Sicherheit zeigt zunächst nur die Gruppen mit Statuszeile (Erweitert)", pk.is_visible("#grpUnlock > summary") and pk.is_visible("#grpPw > summary") and pk.is_visible("#advMore > summary") and not pk.is_visible("#lockSel"))
-    pk.click("#grpUnlock > summary"); pk.wait_for_timeout(500)
-    check("Einstellungen: Antippen klappt Sicherheit auf, andere bleiben zu", pk.is_visible("#lockSel") and not pk.is_visible("#themeChips"))
-    pk.click("#themePanel > summary")
-    check("Einstellungen: Darstellung lässt sich zusätzlich aufklappen", pk.is_visible("#themeChips") and pk.is_visible("#lockSel"))
-    pk.click("#secPanel > summary")
-    check("Einstellungen: erneutes Antippen klappt zu", not pk.is_visible("#lockSel") and pk.is_visible("#themeChips"))
-    pk.click('#themeChips button[data-mode="dark"]')
-    check("Einstellungen: Bedienelemente im aufgeklappten Bereich funktionieren", pk.evaluate("document.documentElement.dataset.theme") == "dark")
+    check("Einstellungen: Inhalt ist zugeklappt unsichtbar", not pk.is_visible("#lockRow") and not pk.is_visible("#themeChipsRow") and not pk.is_visible("#expDownload"))
+    check("Einstellungen (1.45.98): Übersicht in Gruppen mit Überschriften Anzeige, Schutz, Hinweise, Info", pk.evaluate("[...document.querySelectorAll('#menuSheet .set-sec-title')].map(e => e.textContent.trim())") == ["Anzeige", "Schutz", "Hinweise", "Info"])
+    pk.click("#secPanel > summary"); pk.wait_for_timeout(400)
+    check("Einstellungen: Sicherheit öffnet sich als eigene Seite (Titel, „← Einstellungen“, nur die Gruppen mit Statuszeile)",
+          pk.evaluate("document.getElementById('menuSheet').classList.contains('in-sub')") and pk.inner_text("#subHead") == "Sicherheit" and pk.is_visible("#menuClose") and not pk.is_visible("#menuClose .menu-back-l") and pk.evaluate("document.getElementById('subHead').parentElement === document.getElementById('menuClose').parentElement")
+          and pk.is_visible("#grpUnlock > summary") and pk.is_visible("#grpPw > summary") and pk.is_visible("#advMore > summary") and not pk.is_visible("#lockSel")
+          and not pk.is_visible("#themePanel > summary") and not pk.is_visible("#modeSeg") and not pk.is_visible("#secPanel > summary"))
+    pk.evaluate("document.querySelector('#grpUnlock > summary').click()"); pk.wait_for_timeout(300)
+    check("Sicherheit (1.45.98): Gruppen sind feste Abschnitte, Antippen der Überschrift klappt nichts zu", pk.evaluate("document.getElementById('grpUnlock').open && document.getElementById('grpPw').open") is True)
+    check("Einstellungen: auf der Seite sind die Zeilen gleich da, der Rest der Einstellungen bleibt verborgen", pk.is_visible("#lockRow") and not pk.is_visible("#themeChipsRow"))
+    st_ = pk.evaluate("[document.getElementById('secStatusText').textContent, getComputedStyle(document.querySelector('#grpUnlock > summary')).pointerEvents]")
+    check("Sicherheit: Statuszeile nennt den Stand, Überschriften sind nicht antippbar", "Sperre" in st_[0] and st_[1] == "none", st_)
+    pk.click("#subHelp"); pk.wait_for_timeout(450)
+    check("Sicherheit: „?“ öffnet eine kurze Erklärung von unten", "Passwort öffnet Chiffre immer" in pk.evaluate("(document.querySelector('.act:not(.closing) .act-help') || {}).textContent || ''"))
+    pk.evaluate("window.chiffreBack()"); pk.wait_for_timeout(450)
+    check("Sicherheit: Zurück schließt erst die Erklärung, die Seite bleibt", pk.evaluate("!document.querySelector('.act:not(.closing)')") and pk.is_visible("#lockRow"))
+    pk.click("#lockRow"); pk.wait_for_timeout(450)
+    lk_ = pk.evaluate("[...document.querySelectorAll('.act:not(.closing) .act-item')].map(b => [b.textContent.trim(), b.getAttribute('aria-checked')])")
+    check("Sicherheit: „Automatisch sperren“ öffnet die Auswahl mit allen Stufen, die aktuelle ist angehakt", lk_ == [["Sofort beim Verlassen", "false"], ["Nach 1 Minute", "true"], ["Nach 5 Minuten", "false"]], lk_)
+    pk.locator(".act:not(.closing) .act-item", has_text="Nach 5 Minuten").click(); pk.wait_for_timeout(450)
+    check("Sicherheit: Wahl wird übernommen und gespeichert, die Pille zeigt sie kurz", pk.input_value("#lockSel") == "300" and pk.evaluate("localStorage.getItem('chiffre.lockAfter')") == "300" and pk.inner_text("#lockRow .set-val").strip() == "Nach 5 Min.", pk.inner_text("#lockRow"))
+    setsel(pk, "#lockSel", "60")
+    # ---- 1.45.99: Notizenliste, Sicherung, Benachrichtigungen als Karten
+    pk.evaluate("closeSub(); openSub(document.getElementById('listPanel'))"); pk.wait_for_timeout(500)
+    check("Notizenliste (1.45.99): Ansicht als Zeile mit Pille, Knopfreihe verborgen", pk.is_visible("#viewChipsRow") and not pk.is_visible("#viewChips") and pk.inner_text("#viewChipsRow .set-val").strip() == "Liste")
+    pk.click("#viewChipsRow"); pk.wait_for_timeout(450)
+    pk.locator(".act:not(.closing) .act-item", has_text="Kacheln").click(); pk.wait_for_timeout(450)
+    check("Notizenliste: Wahl in der Auswahl wirkt (Kacheln) und die Pille zeigt sie", pk.evaluate("viewMode()") == "tiles" and pk.inner_text("#viewChipsRow .set-val").strip() == "Kacheln")
+    chip(pk, "#viewChips [data-view=list]"); pk.wait_for_timeout(200)
+    check("Notizenliste: „?“ ist da", pk.is_visible("#subHelp"))
+    pk.evaluate("closeSub(); openSub(document.getElementById('backup'))"); pk.wait_for_timeout(500)
+    bk_ = pk.evaluate("[[...document.querySelectorAll('#backup > .set-sec-head')].map(e => e.textContent).join('|'), document.querySelector('#expDownload strong').textContent, document.getElementById('bkStatus').hidden, document.getElementById('bkStatus').textContent.trim().length > 0]")
+    check("Sicherung (1.45.99): Abschnitte Sichern/Wiederherstellen, „Als Datei sichern“ als Zeile, Statuszeile mit dem letzten Stand", bk_ == ["Sichern|Wiederherstellen", "Als Datei sichern", False, True], bk_)
+    check("Sicherung: Erinnerung ist eine Zeile mit Pille (Erweitert) bzw. ein Schalter (Einfach)", pk.is_visible("#bkSelRow") != pk.is_visible("#bkRemind"))
+    pk.click("#menuClose"); pk.wait_for_timeout(450)
+    check("Einstellungen: der Pfeil führt zurück zur Übersicht (nicht hinaus), alle Bereiche wieder zu sehen",
+          pk.is_visible("#menuSheet") and not pk.evaluate("document.getElementById('menuSheet').classList.contains('in-sub')") and all(pk.is_visible(f"#{s} > summary") for s in secs) and not pk.is_visible("#lockSel") and pk.is_visible("#modeSeg"))
+    pk.click("#themePanel > summary"); pk.wait_for_timeout(400)
+    check("Einstellungen: Aussehen öffnet sich als eigene Seite, Sicherheit ist dann nicht zu sehen", pk.is_visible("#themeChipsRow") and not pk.is_visible("#lockSel") and pk.inner_text("#subHead") == "Aussehen")
+    # ---- 1.45.98 Stufe 2: Aussehen als Zeilen mit Auswahl von unten
+    check("Aussehen: Zeilen statt Knopfreihen, Gruppen 'Darstellung' und 'Text'", not pk.is_visible("#themeChips") and pk.evaluate("[...document.querySelectorAll('#themePanel .set-sec-head')].map(e => e.textContent).join('|')") == "Darstellung|Schrift & Sprache")
+    check("Aussehen: Zeile zeigt Titel und aktuellen Wert", pk.inner_text("#themeChipsRow .set-row-tx strong").strip() == "Design" and pk.inner_text("#themeChipsRow .set-val").strip() == "System", pk.inner_text("#themeChipsRow"))
+    rh_ = pk.evaluate("Math.min(...[...document.querySelectorAll('#themePanel .set-pick')].filter(r => r.getClientRects().length).map(r => r.getBoundingClientRect().height))")
+    check("Aussehen: Zeilen sind mindestens 48 px hoch", rh_ >= 48, rh_)
+    pk.click("#themeChipsRow"); pk.wait_for_timeout(500)
+    it_ = pk.evaluate("[...document.querySelectorAll('.act:not(.closing) .act-item')].map(b => [b.textContent.trim(), b.getAttribute('aria-checked')])")
+    check("Aussehen: Tipp auf die Zeile öffnet die Auswahl von unten, der aktuelle Wert ist angehakt", it_ == [["System", "true"], ["Hell", "false"], ["Dunkel", "false"]], it_)
+    pk.locator(".act:not(.closing) .act-item", has_text="Dunkel").click(); pk.wait_for_timeout(500)
+    check("Einstellungen: Bedienelemente auf der Seite funktionieren", pk.evaluate("document.documentElement.dataset.theme") == "dark")
+    check("Aussehen: nach der Wahl schließt die Auswahl, die Zeile zeigt den neuen Wert, die Seite bleibt offen",
+          pk.evaluate("!document.querySelector('.act:not(.closing)')") and pk.inner_text("#themeChipsRow .set-val").strip() == "Dunkel" and pk.is_visible("#themeChipsRow"))
+    pk.click("#oledChipsRow"); pk.wait_for_timeout(500)
+    check("Aussehen: der Erklärtext steht in der Auswahl", "OLED" in pk.evaluate("(document.querySelector('.act:not(.closing) .act-note') || {}).textContent || ''"))
+    pk.evaluate("window.chiffreBack()"); pk.wait_for_timeout(500)
+    check("Aussehen: Android-Zurück schließt erst die Auswahl, die Seite bleibt", pk.evaluate("!document.querySelector('.act:not(.closing)')") and pk.is_visible("#themeChipsRow"))
+    chip(pk, "#langChips [data-lang=en]"); pk.wait_for_timeout(200)
+    check("Aussehen: nach dem Sprachwechsel zeigen die Zeilen Titel und Wert in der neuen Sprache", pk.inner_text("#themeChipsRow .set-row-tx strong").strip() == "Theme" and pk.inner_text("#themeChipsRow .set-val").strip() == "Dark" and pk.inner_text("#langChipsRow .set-val").strip() == "English", pk.inner_text("#themeChipsRow"))
+    chip(pk, "#langChips [data-lang=system]"); pk.wait_for_timeout(200)
+    check("Einstellungen: Android-Zurück führt von der Seite zur Übersicht", pk.evaluate("window.chiffreBack()") is True and pk.is_visible("#menuSheet") and pk.is_visible("#themePanel > summary") and not pk.is_visible("#themeChipsRow"))
+    pk.click("#secPanel > summary"); pk.wait_for_timeout(300)
     close_menu(pk)
-    pk.click("#menuBtn")
-    check("Einstellungen: Zustand bleibt beim erneuten Öffnen erhalten", pk.is_visible("#themeChips") and not pk.is_visible("#lockSel"))
+    pk.click("#menuBtn"); pk.wait_for_timeout(450)
+    check("Einstellungen: beim erneuten Öffnen beginnt sie wieder mit der Übersicht", pk.is_visible("#themePanel > summary") and pk.is_visible("#secPanel > summary") and not pk.is_visible("#lockSel") and not pk.evaluate("document.getElementById('menuSheet').classList.contains('in-sub')"))
     close_menu(pk)
     ck.close()
 
@@ -2368,7 +2432,7 @@ with sync_playwright() as p:
     base = fsz()
     open_menu(pgf)
     check("Schriftgröße: Auswahl da, Normal markiert", pgf.get_attribute("#fsChips [data-fs=m]", "aria-pressed") == "true" and pgf.locator("#fsChips .chip").count() == 4)
-    pgf.click("#fsChips [data-fs=xl]"); close_menu(pgf); go(pgf, "notes"); pgf.wait_for_timeout(300)
+    chip(pgf, "#fsChips [data-fs=xl]"); close_menu(pgf); go(pgf, "notes"); pgf.wait_for_timeout(300)
     check("Schriftgröße: 'Sehr groß' macht den Notiztext größer", fsz() > base * 1.25)
     check("Schriftgröße: kein seitliches Scrollen bei 'Sehr groß'", pgf.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"))
     check("Schriftgröße: Wahl wird gespeichert", pgf.evaluate("localStorage.getItem('chiffre.fs')") == "xl")
@@ -2376,9 +2440,9 @@ with sync_playwright() as p:
     pgf.wait_for_selector("#appView:not([hidden])", timeout=15000)
     go(pgf, "notes"); pgf.wait_for_timeout(300)
     check("Schriftgröße: bleibt nach Neustart", fsz() > base * 1.25)
-    open_menu(pgf); pgf.click("#fsChips [data-fs=s]"); close_menu(pgf); go(pgf, "notes"); pgf.wait_for_timeout(300)
+    open_menu(pgf); chip(pgf, "#fsChips [data-fs=s]"); close_menu(pgf); go(pgf, "notes"); pgf.wait_for_timeout(300)
     check("Schriftgröße: 'Klein' macht den Text kleiner", fsz() < base * 0.95)
-    open_menu(pgf); pgf.click("#fsChips [data-fs=m]")
+    open_menu(pgf); chip(pgf, "#fsChips [data-fs=m]")
     check("Schriftgröße: 'Normal' setzt zurück und löscht die Einstellung", pgf.evaluate("localStorage.getItem('chiffre.fs')") is None)
     cf.close()
 
@@ -2475,7 +2539,7 @@ with sync_playwright() as p:
     # ---- Lesbarkeit auf farbigen Notizen (alle Farben, Hell und Dunkel, zu/gelesen/bearbeiten) ----
     CONTRAST_JS = r"""
 (root) => {
-  const parse = s => { const m = s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const a = m[1].split(',').map(x => parseFloat(x)); return {r:a[0],g:a[1],b:a[2],a:a.length>3?a[3]:1}; };
+  const parse = s => { let m = s.match(/rgba?\(([^)]+)\)/); if (m) { const a = m[1].split(',').map(x => parseFloat(x)); return {r:a[0],g:a[1],b:a[2],a:a.length>3?a[3]:1}; } m = s.match(/color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.]+))?\)/); if (m) return {r:m[1]*255,g:m[2]*255,b:m[3]*255,a:m[4]!==undefined?parseFloat(m[4]):1}; return null; };   // auch color(srgb …) aus color-mix, deckend und halbdurchsichtig (seit 1.45.99 voll gemessen)
   const lum = c => { const f = v => { v/=255; return v<=0.03928? v/12.92 : Math.pow((v+0.055)/1.055,2.4); }; return 0.2126*f(c.r)+0.7152*f(c.g)+0.0722*f(c.b); };
   const blend = (top, bot) => ({r: top.r*top.a+bot.r*(1-top.a), g: top.g*top.a+bot.g*(1-top.a), b: top.b*top.a+bot.b*(1-top.a), a:1});
   const bgOf = el => { let stack=[]; for (let e=el; e; e=e.parentElement) { const c=parse(getComputedStyle(e).backgroundColor); if (c && c.a>0) { stack.push(c); if (c.a>=1) break; } } let base={r:255,g:255,b:255,a:1}; for (let i=stack.length-1;i>=0;i--) base=blend(stack[i],base); return base; };
@@ -2521,9 +2585,9 @@ with sync_playwright() as p:
     inside = lambda panel, sel: pt.evaluate("([p, s]) => !!document.querySelector(p + ' ' + s)", [panel, sel])
     check("Aufräumen: 'Aussehen' enthält Design, Schriftgröße und Sprache", all(inside("#themePanel", s) for s in ("#themeChips", "#fsChips", "#langChips")) and not any(inside("#themePanel", s) for s in ("#viewChips", "#sortChips", "#startChips")))
     check("Aufräumen: 'Notizenliste' enthält Ansicht, Sortierung und Start", all(inside("#listPanel", s) for s in ("#viewChips", "#sortChips", "#startChips")))
-    check("Aufräumen: 'Ans Sichern erinnern' liegt im Bereich Sicherung", inside("#backup", "#bkSel") and not inside("#remindPanel", "#bkSel") and (pt.is_visible("#bkSel") or pt.is_visible("#bkRemind")))
+    check("Aufräumen: 'Ans Sichern erinnern' liegt im Bereich Sicherung", inside("#backup", "#bkSel") and not inside("#remindPanel", "#bkSel") and (pt.is_visible("#bkSelRow") or pt.is_visible("#bkRemind")))
     check("Aufräumen: im Browser erklärt ein Hinweis, dass Meldungen nur die App kann", pt.is_visible("#remindWebNote") and not pt.is_visible("#remindNative"))
-    pt.select_option("#bkSel", "28"); close_menu(pt)
+    setsel(pt, "#bkSel", "28"); close_menu(pt)
     check("Aufräumen: Sicherungs-Erinnerung speichert weiterhin", pt.evaluate("localStorage.getItem('chiffre.backupEvery')") == "28")
     go(pt, "write")
     check("Aufräumen: Schreiben-Seite hat die Anhang-Knöpfe (Checkliste, Anhängen, dahinter Zeichnen, Bild, Foto)", pt.evaluate("[...document.querySelectorAll('.attach .btn')].map(b => b.id).join(',')") == "ckNew,attachToggle,drawNew,imgNew,camNew")
@@ -2531,7 +2595,7 @@ with sync_playwright() as p:
     ct.close()
     cn, pn = feat_ctx("window.ChiffreNative = { setBars() {}, setExpiries() {}, reminderStatus() { return '1;;0;1;1'; }, setReminders() {} };")
     open_menu(pn)
-    check("Aufräumen: in der App sind Meldungs-Einstellungen und Sicherungs-Erinnerung sichtbar", pn.is_visible("#remindToggle") and pn.is_visible("#bkSel") and not pn.is_visible("#remindWebNote"))
+    check("Aufräumen: in der App sind Meldungs-Einstellungen und Sicherungs-Erinnerung sichtbar", pn.is_visible("#remindToggle") and pn.is_visible("#bkSelRow") and not pn.is_visible("#remindWebNote"))
     cn.close()
 
     # ---- Aufräumen, Teil 2: Sicherheit und Sicherung ----
@@ -2541,10 +2605,9 @@ with sync_playwright() as p:
     check("Aufräumen 2: 'Erweitert', 'Passwort ändern' und der Import sind zunächst eingeklappt", all(p2.evaluate(f"!document.querySelector('{x}').open") for x in ("#advMore", "#pwMore", "#impMore")) and not p2.is_visible("#wipeSel") and not p2.is_visible("#pwOld") and not p2.is_visible("#iFile"))
     check("Aufräumen 2: 'Tresor nach Fehlversuchen löschen' liegt unter 'Erweitert', ganz unten", p2.evaluate("!!document.querySelector('#advMore #wipeSel') && document.getElementById('advPanel') === document.querySelector('#secPanel').lastElementChild"))
     p2.click("#advMore > summary")
-    check("Aufräumen 2: 'Erweitert' lässt sich aufklappen und zeigt die Einstellung", p2.is_visible("#wipeSel") and p2.input_value("#wipeSel") == "0" and p2.inner_text("#advSum") == "")
+    check("Aufräumen 2: 'Erweitert' lässt sich aufklappen und zeigt die Einstellung", p2.is_visible("#wipeRow") and p2.input_value("#wipeSel") == "0" and "10" not in p2.inner_text("#advSum"))
     p2.evaluate("lsSet('chiffre.wipeAfter', 10); refreshWipeNote();")
     check("Aufräumen 2: eingeschaltetes Löschen steht auch im zugeklappten Titel", "10" in p2.inner_text("#advSum"))
-    p2.click("#grpPw > summary"); p2.wait_for_timeout(400)
     p2.click("#pwMore > summary")
     check("Aufräumen 2: 'Passwort ändern' lässt sich aufklappen", p2.is_visible("#pwOld") and p2.is_visible("#pwChGo"))
     p2.click("#impMore > summary")
@@ -2597,8 +2660,8 @@ with sync_playwright() as p:
     vault_before = pc.evaluate("localStorage.getItem('chiffre.vault')")
     can_open = """async ([pw]) => { const v = JSON.parse(localStorage.getItem('chiffre.vault')); try { await unseal(await keyFor(pw, v), v); return true; } catch (e) { return false; } }"""
     open_menu(pc)
-    check("Passwort ändern: eigener Bereich in den Einstellungen", pc.locator("#pwPanel > details > summary").inner_text() == "Passwort ändern")
-    check("Einstellungen: Fingerabdruck und Passwort ändern liegen unter 'Sicherheit'", pc.evaluate("!!document.querySelector('#secPanel #pwPanel') && !!document.querySelector('#secPanel #bioPanel')") and pc.evaluate("[...document.querySelectorAll('#menuSheet details.panel:not([hidden]) > summary .st')].map(s => s.textContent).join('|')") == "Aussehen|Notizenliste|Sicherheit|Benachrichtigungen|Sicherung|Über Chiffre", pc.evaluate("[...document.querySelectorAll('#menuSheet details.panel:not([hidden]) > summary')].map(s => s.textContent).join('|')"))
+    check("Passwort ändern: eigener Bereich in den Einstellungen", pc.locator("#pwPanel > details > summary strong").inner_text() == "Passwort ändern")
+    check("Einstellungen: Fingerabdruck und Passwort ändern liegen unter 'Sicherheit'", pc.evaluate("!!document.querySelector('#secPanel #pwPanel') && !!document.querySelector('#secPanel #bioPanel')") and pc.evaluate("[...document.querySelectorAll('#menuSheet details.panel:not([hidden]) > summary .st')].map(s => s.textContent).join('|')") == "Aussehen|Notizenliste|Sicherheit|Sicherung|Benachrichtigungen|Über Chiffre", pc.evaluate("[...document.querySelectorAll('#menuSheet details.panel:not([hidden]) > summary')].map(s => s.textContent).join('|')"))
     def chpw(old, new, new2):
         pc.fill("#pwOld", old); pc.fill("#pwNew", new); pc.fill("#pwNew2", new2); pc.click("#pwChGo")
         for _ in range(200):   # die Ableitung läuft im eigenen Thread: warten, bis der Knopf wieder frei ist
@@ -3082,13 +3145,13 @@ with sync_playwright() as p:
     # Einstellung
     open_menu(pdi)
     check("Einstellung: 'Beim Antippen einer Notiz' mit Bearbeiten (gewählt) und Lesen", pdi.locator("#tapChips .chip").all_inner_texts() == ["Bearbeiten", "Lesen"] and pdi.get_attribute("#tapChips [data-tap=edit]", "aria-pressed") == "true")
-    pdi.click("#tapChips [data-tap=read]")
+    chip(pdi, "#tapChips [data-tap=read]")
     check("Einstellung: 'Lesen' wird gemerkt", pdi.evaluate("tapMode()") == "read" and pdi.get_attribute("#tapChips [data-tap=read]", "aria-pressed") == "true" and pdi.evaluate("localStorage.getItem('chiffre.tap')") == "read")
     close_menu(pdi)
     pdi.locator("li[data-id='d1'] .note-main").click(); pdi.wait_for_timeout(100)
     check("Einstellung: mit 'Lesen' öffnet das Antippen zum Lesen", pdi.locator("li.note.open.reading").count() == 1 and pdi.locator("li.note.open textarea").count() == 0)
     pdi.locator("li.note.open .note-head > .btn.icon").first.click()
-    open_menu(pdi); pdi.click("#tapChips [data-tap=edit]"); close_menu(pdi)
+    open_menu(pdi); chip(pdi, "#tapChips [data-tap=edit]"); close_menu(pdi)
     check("Einstellung: zurück auf 'Bearbeiten' entfernt den Eintrag", pdi.evaluate("localStorage.getItem('chiffre.tap')") is None)
     pdi.evaluate("setLang('en')")
     open_menu(pdi)
@@ -3217,7 +3280,7 @@ with sync_playwright() as p:
     pwr.locator("#wBar [aria-label=Mehr]").click(); pwr.wait_for_timeout(150)
     pwr.locator(".act-item", has_text="Farbe ändern").click(); pwr.wait_for_timeout(100)
     pwr.locator(".act-panel .sw[data-c='blue']").click(); pwr.wait_for_timeout(100)
-    check("Schreiben (Vollseite): die Farbe färbt die ganze Seite sofort", pwr.evaluate("document.getElementById('pageWrite').dataset.c") == "blue" and pwr.evaluate("getComputedStyle(document.getElementById('pageWrite')).backgroundColor") != pwr.evaluate("getComputedStyle(document.body).backgroundColor") and same_hue(pwr.evaluate("getComputedStyle(document.getElementById('wBar')).backgroundColor"), pwr.evaluate("(() => { const e = document.createElement('div'); e.style.background = 'color-mix(in srgb, var(--wbg, var(--sc)) calc(100% - var(--shade)), #000)'; document.getElementById('pageWrite').append(e); const c = getComputedStyle(e).backgroundColor; e.remove(); return c; })()")))   # 1.45.94: die Leiste ist eine Spur dunkler als die Seite
+    check("Schreiben (Vollseite, 1.45.98): die Farbe färbt die Schreibfläche sofort, die Leiste bleibt im Theme", pwr.evaluate("document.getElementById('pageWrite').dataset.c") == "blue" and pwr.evaluate("getComputedStyle(document.getElementById('pageWrite')).backgroundColor") != pwr.evaluate("getComputedStyle(document.body).backgroundColor") and same_hue(pwr.evaluate("getComputedStyle(document.getElementById('wBar')).backgroundColor"), pwr.evaluate("(() => { const e = document.createElement('div'); e.style.background = 'color-mix(in srgb, var(--sc) calc(100% - var(--shade)), #000)'; document.getElementById('wBar').append(e); const c = getComputedStyle(e).backgroundColor; e.remove(); return c; })()")))
     pwr.locator(".act-done .btn").click(); pwr.wait_for_timeout(100)
     pwr.locator("#wHead [aria-label='Oben anheften']").click(); pwr.wait_for_timeout(100)
     check("Schreiben (Vollseite): Pin zeigt den Zustand", pwr.locator("#wPin").get_attribute("aria-pressed") == "true")
@@ -3651,19 +3714,19 @@ with sync_playwright() as p:
     psm.click("#modeAdv"); psm.wait_for_timeout(500); psm.click("#advAskOk"); psm.wait_for_timeout(500)
     check("Schalter 'Erweiterte Funktionen': an schaltet nach der Bestätigung zurück", psm.evaluate("advMode()") is True and psm.evaluate("document.getElementById('advToggle').checked") is True)
     check("Schalter 'Erweiterte Funktionen': der Hinweis zeigt den Rückweg", "Zurück zu Einfach" in psm.inner_text("#advNote"), psm.inner_text("#advNote"))
-    vis_ = "(() => { document.getElementById('themePanel').open = true; const v = id => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0; }; return [v('themeChips'), v('fsChips'), v('langChips'), v('oledRow'), v('paletteRow')]; })()"
+    vis_ = "(() => { document.getElementById('themePanel').open = true; const v = id => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0; }; return [v('themeChipsRow'), v('fsChipsRow'), v('langChipsRow'), v('oledChipsRow'), v('paletteChipsRow')]; })()"
     av_ = psm.evaluate(vis_)
     psm.click("#modeSimple"); psm.wait_for_timeout(200)
     sv_ = psm.evaluate(vis_)
     psm.evaluate("setAdvMode('advanced'); refreshAdvNote(); document.getElementById('themePanel').open = false")
     check("Aussehen: in Einfach nur Design, Schriftgröße und Sprache; Echtes Schwarz und Farbschema erst in Erweitert", sv_ == [True, True, True, False, False] and av_ == [True, True, True, True, True], [sv_, av_])
-    lv_ = "(() => { document.getElementById('listPanel').open = true; const v = e => !!e && e.getClientRects().length > 0; const row = id => document.getElementById(id).closest('#listPanel > div'); return [v(row('viewChips')), v(row('startChips')), v(document.getElementById('symRow')), v(row('tapChips')), v(row('ckChips')), v(document.getElementById('sortRow'))]; })()"
+    lv_ = "(() => { document.getElementById('listPanel').open = true; const v = e => !!e && e.getClientRects().length > 0; const row = id => document.getElementById(id).closest('#listPanel > div'); const g = id => document.getElementById(id); return [v(g('viewChipsRow')), v(g('startChipsRow')), v(g('symRowBtn')), v(g('tapChipsRow')), v(g('ckChipsRow')), v(g('sortChipsRow'))]; })()"
     la_ = psm.evaluate(lv_)
     psm.evaluate("setAdvMode('simple'); refreshAdvNote()"); psm.wait_for_timeout(100)
     ls_ = psm.evaluate(lv_)
     psm.evaluate("setAdvMode('advanced'); refreshAdvNote(); document.getElementById('listPanel').open = false")
     check("Notizenliste: in Einfach nur Ansicht und Beim Öffnen zeigen; Symbole, Antippen, Checklisten und Sortieren erst in Erweitert", ls_ == [True, True, False, False, False, False] and la_[:2] == [True, True] and la_[3:5] == [True, True], [ls_, la_])
-    rv_ = "(() => { document.getElementById('remindPanel').open = true; ['remindNative', 'alarmWrap', 'morningWrap', 'morningOpts', 'remindSound', 'remindTest'].forEach(id => document.getElementById(id).hidden = false); const v = e => !!e && e.getClientRects().length > 0, g = id => document.getElementById(id); return [v(g('remindToggle')), v(g('alarmToggle')), v(g('morningToggle')), v(g('morningTime')), v(g('morningDays')), v(g('warnSel')), v(g('remindNext')), v(g('remindTest')), v(g('remindSound'))]; })()"
+    rv_ = "(() => { document.getElementById('remindPanel').open = true; ['remindNative', 'alarmWrap', 'morningWrap', 'morningOpts', 'remindSound', 'remindTest'].forEach(id => document.getElementById(id).hidden = false); const v = e => !!e && e.getClientRects().length > 0, g = id => document.getElementById(id); return [v(g('remindToggle')), v(g('alarmToggle')), v(g('morningToggle')), v(g('morningTime')), v(g('morningDays')), v(g('warnRow')), v(g('remindNext')), v(g('remindTest')), v(g('remindSound'))]; })()"
     psm.evaluate("setAdvMode('simple'); refreshAdvNote()"); rs_ = psm.evaluate(rv_)
     psm.evaluate("setAdvMode('advanced'); refreshAdvNote()"); ra_ = psm.evaluate(rv_)
     psm.evaluate("document.getElementById('remindPanel').open = false")
@@ -3673,13 +3736,15 @@ with sync_playwright() as p:
       setAdvMode('advanced'); refreshAdvNote(); const a = e.getClientRects().length > 0;
       lsSet('chiffre.wipeAfter', 0); refreshWipeNote(); const off = e.hidden; document.getElementById('secPanel').open = false; return [s[0], s[1], a, off]; })()""")
     check("Sicherheit: in Einfach steht sichtbar, wenn Löschen nach Fehlversuchen an ist (nur in Erweitert änderbar)", aa_[0] is True and "10 Fehlversuchen" in aa_[1] and "Erweitert" in aa_[1] and aa_[2] is False and aa_[3] is True, aa_)
-    bv_ = "(() => { document.getElementById('backup').open = true; const v = id => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0; }; return [v('bkShort'), v('bkLead'), v('expDownload'), v('bkRemind'), v('bkSel'), v('impMore')]; })()"
+    bv_ = "(() => { document.getElementById('backup').open = true; const v = id => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0; }; return [v('bkShort'), v('bkLead'), v('expDownload'), v('bkRemind'), v('bkSelRow'), v('impMore')]; })()"
     psm.evaluate("setAdvMode('simple'); refreshAdvNote()"); bs_ = psm.evaluate(bv_)
     psm.evaluate("document.getElementById('bkRemind').click()"); off_ = psm.evaluate("backupEveryDays()")
     psm.evaluate("document.getElementById('bkRemind').click()"); on_ = psm.evaluate("[backupEveryDays(), document.getElementById('bkRemindLbl').textContent]")
     psm.evaluate("setAdvMode('advanced'); refreshAdvNote()"); ba_ = psm.evaluate(bv_)
     psm.evaluate("document.getElementById('backup').open = false")
-    check("Sicherung: in Einfach kurzer Satz, Sichern, Hinzufügen und ein Erinnern-Schalter; langer Text und Abstand erst in Erweitert", bs_ == [True, False, True, True, False, True] and ba_ == [False, True, True, False, True, True], [bs_, ba_])
+    check("Sicherung: in Einfach kurzer Satz, Sichern, Hinzufügen und ein Erinnern-Schalter; Abstand erst in Erweitert, der lange Text steht seit 1.45.99 unter „?“", bs_ == [True, False, True, True, False, True] and ba_ == [False, False, True, False, True, True], [bs_, ba_])
+    hl_ = psm.evaluate("(() => { document.getElementById('backup').open = false; openSub(document.getElementById('backup')); openSubHelp(); const t = (document.querySelector('.act:not(.closing) .act-help') || {}).textContent || ''; closeActions(); closeSub(); return t; })()")
+    check("Sicherung (1.45.99): „?“ zeigt in Erweitert den langen Text samt Hinweis auf ältere Sicherungen", "PBKDF2" in hl_ and "außerhalb des Handys" in hl_, hl_[:80])
     check("Sicherung: der Erinnern-Schalter schaltet aus und wieder auf alle 4 Wochen", off_ == 0 and on_[0] == 28 and "4 Wochen" in on_[1], [off_, on_])
     psm.evaluate("document.getElementById('menuSheet').hidden = true")
     psm.locator("li[data-id='s1'] .note-main").dispatch_event("contextmenu"); psm.wait_for_timeout(700)
@@ -3866,7 +3931,7 @@ with sync_playwright() as p:
     check("Englisch: Meldung 'Nothing to copy.'", "Nothing to copy" in pen.inner_text("#toast"), pen.inner_text("#toast"))
     pen.locator(":is(#soonList, #activeList) li.note", has_text="Milk").locator(".meta").click()
     pen.evaluate("openId = null; readId = notes.find(n => n.text.includes('Milk')).id; render()")
-    check("Englisch: Passwort ändern und Stärkeanzeige übersetzt", pen.evaluate("document.querySelector('#pwPanel > details > summary').textContent") == "Change password" and "Current password" in pen.evaluate("document.querySelector('#pwPanel').textContent") and pen.evaluate("pwScoreText('korrekt-pferd-batterie-klammer')") == "Strong." and pen.evaluate("pwScoreText('kurz')").startswith("Too short"), pen.evaluate("document.querySelector('#pwPanel').textContent")[:200])
+    check("Englisch: Passwort ändern und Stärkeanzeige übersetzt", pen.evaluate("document.querySelector('#pwPanel > details > summary strong').textContent") == "Change password" and "Current password" in pen.evaluate("document.querySelector('#pwPanel').textContent") and pen.evaluate("pwScoreText('korrekt-pferd-batterie-klammer')") == "Strong." and pen.evaluate("pwScoreText('kurz')").startswith("Too short"), pen.evaluate("document.querySelector('#pwPanel').textContent")[:200])
     check("Englisch: Weitere Optionen übersetzt", pen.evaluate("tr('Weitere Optionen')") == "More options" and pen.evaluate("tr('Passwort anzeigen')") == "Show password" and pen.evaluate("document.querySelector('#pw + .eye').getAttribute('aria-label')") == "Show password")
     check("Englisch: Leseansicht ohne Hinweiszeile, Stift heißt 'Edit'", "Tap the pencil" not in pen.inner_text(":is(#soonList, #activeList) li.note.reading") and pen.locator(":is(#soonList, #activeList) li.note.reading .note-bar [aria-label=Edit]").count() == 1, pen.inner_text(":is(#soonList, #activeList) li.note.reading"))
     pen.fill("#searchBox", "zzz")
@@ -3877,10 +3942,10 @@ with sync_playwright() as p:
     allen = body_text(pen)
     check("Englisch: Menü und Panels ohne deutsche Reste", german_words(allen) == [], german_words(allen))
     check("Englisch: Menü-Überschriften", all(w in pen.inner_text("#menuSheet") for w in ("Appearance", "Security", "Backup", "Language")), pen.inner_text("#menuSheet")[:200])
-    pen.select_option("#wipeSel", "10")
+    setsel(pen, "#wipeSel", "10")
     check("Englisch: Warnung vor dem Löschen auf Englisch", "After 10 wrong passwords in a row" in pen.inner_text("#wipeArmText"), pen.inner_text("#wipeArmText"))
     pen.click("#wipeArmNo")
-    pen.click("#langChips [data-lang=de]")
+    chip(pen, "#langChips [data-lang=de]")
     check("Sprache: Wechsel auf Deutsch gilt sofort, ohne Sperre", pen.is_visible("#appView") and pen.evaluate("document.documentElement.lang") == "de" and pen.inner_text("#menuTitle") != "" , pen.evaluate("document.documentElement.lang"))
     menu_de = pen.inner_text("#menuSheet")
     check("Sprache: Menü ist danach deutsch", "Aussehen" in menu_de and "Sicherheit" in menu_de and "Appearance" not in menu_de, menu_de[:120])
@@ -3892,7 +3957,7 @@ with sync_playwright() as p:
     check("Sprache: Farbwähler deutsch", pen.locator("#colorNew [aria-label='Rot']").count() == 1)
     pen.reload(); pen.fill("#pw", PW); pen.click("#lockSubmit"); pen.wait_for_selector("#appView:not([hidden])", timeout=15000)
     check("Sprache: Wahl bleibt nach Neustart (Deutsch trotz englischem Handy)", pen.inner_text("#tabWrite").strip() == "Schreiben" and pen.evaluate("localStorage.getItem('chiffre.lang')") == "de")
-    open_menu(pen); pen.click("#langChips [data-lang=system]"); close_menu(pen)
+    open_menu(pen); chip(pen, "#langChips [data-lang=system]"); close_menu(pen)
     check("Sprache: 'System' folgt wieder dem Handy (Englisch)", pen.inner_text("#tabWrite").strip() == "Write" and pen.evaluate("localStorage.getItem('chiffre.lang')") is None)
     lock_ui(pen)
     check("Englisch: Entsperren-Bildschirm", pen.inner_text("#lockTitle") == "Unlock vault" and pen.inner_text("#lockSubmit") == "Unlock")
@@ -3938,15 +4003,11 @@ with sync_playwright() as p:
     pgl2.wait_for_timeout(500)
     check("Gleiten: Menü steht danach ruhig an Ort und Stelle", pgl2.evaluate("document.getElementById('menuSheet').getAnimations().length === 0 && document.getElementById('menuSheet').getBoundingClientRect().left === 0"))
     pgl2.click("#secPanel > summary"); pgl2.wait_for_timeout(60)
-    check("Gleiten: Bereich klappt animiert auf (Höhe wächst)", pgl2.evaluate("document.getElementById('secPanel').open && document.getElementById('secPanel').getAnimations().length > 0"))
+    check("Gleiten (1.45.98): ein Bereich gleitet als eigene Seite herein", pgl2.evaluate("document.getElementById('secPanel').open && document.getElementById('secPanel').classList.contains('sub-open') && document.getElementById('secPanel').getAnimations().length > 0"))
     pgl2.wait_for_timeout(500)
-    check("Gleiten: Bereich ist danach offen, Inhalt sichtbar, nichts abgeschnitten", pgl2.evaluate("document.getElementById('secPanel').open && getComputedStyle(document.getElementById('secPanel')).overflow !== 'hidden' && document.getElementById('lockSel').getBoundingClientRect().height > 20"))
-    pgl2.click("#secPanel > summary"); pgl2.wait_for_timeout(60)
-    check("Gleiten: Bereich bleibt beim Schließen erst offen und läuft zu", pgl2.evaluate("document.getElementById('secPanel').open && document.getElementById('secPanel').classList.contains('closing')"))
-    pgl2.wait_for_timeout(500)
-    check("Gleiten: Bereich ist danach zu", pgl2.evaluate("!document.getElementById('secPanel').open && !document.getElementById('secPanel').classList.contains('closing')"))
-    pgl2.click("#secPanel > summary"); pgl2.click("#secPanel > summary"); pgl2.click("#secPanel > summary"); pgl2.wait_for_timeout(600)
-    check("Gleiten: schnelles Mehrfachtippen endet sauber (drei Tipps: offen, ohne Reste)", pgl2.evaluate("document.getElementById('secPanel').open && !document.getElementById('secPanel').classList.contains('closing') && document.getElementById('secPanel').getAnimations().length === 0"))
+    check("Gleiten: die Seite steht danach ruhig, Inhalt sichtbar, nichts abgeschnitten", pgl2.evaluate("document.getElementById('secPanel').getAnimations().length === 0 && getComputedStyle(document.getElementById('secPanel')).overflow !== 'hidden' && document.getElementById('lockRow').getBoundingClientRect().height > 0"))
+    pgl2.click("#menuClose"); pgl2.wait_for_timeout(500)
+    check("Gleiten: der Pfeil führt von der Seite zurück zur Übersicht, das Menü bleibt offen", pgl2.evaluate("!document.getElementById('menuSheet').hidden && !document.getElementById('secPanel').open && !document.getElementById('menuSheet').classList.contains('in-sub')"))
     pgl2.click("#menuClose"); pgl2.wait_for_timeout(60)
     check("Gleiten: Menü bleibt beim Schließen kurz sichtbar und gleitet hinaus", pgl2.evaluate("!document.getElementById('menuSheet').hidden && document.getElementById('menuSheet').getAnimations().length > 0"))
     pgl2.wait_for_timeout(500)
@@ -3969,7 +4030,7 @@ with sync_playwright() as p:
     open_menu(pob)
     check("Schwarz: Auswahl im Aussehen-Bereich vorhanden", pob.evaluate("!!document.querySelector('#oledChips [data-oled=\"1\"]')"))
     pob.evaluate("document.getElementById('themePanel').open = true")
-    pob.click("#oledChips [data-oled='1']")
+    pob.evaluate("document.querySelector('#oledChips [data-oled=\"1\"]').click()")
     check("Schwarz: Fläche wird #000000", getv(pob, "--surface") == "#000000", getv(pob, "--surface"))
     check("Schwarz: Karten bleiben erkennbar heller als der Hintergrund", getv(pob, "--sc") != "#000000" and getv(pob, "--sc-low") != "#000000" and getv(pob, "--outline-variant") != "#000000")
     check("Schwarz: Körper wirklich schwarz", pob.evaluate("getComputedStyle(document.body).backgroundColor") in ("rgb(0, 0, 0)",), pob.evaluate("getComputedStyle(document.body).backgroundColor"))
@@ -3982,12 +4043,12 @@ with sync_playwright() as p:
     open_menu(pob)
     check("Schwarz: Chip ist nach Neustart richtig markiert", pob.get_attribute("#oledChips [data-oled='1']", "aria-pressed") == "true")
     pob.evaluate("document.getElementById('themePanel').open = true")
-    pob.click("#themeChips [data-mode=light]")
+    chip(pob, "#themeChips [data-mode=light]")
     check("Schwarz: im hellen Modus ohne Wirkung", getv(pob, "--surface") == "#eef3ef" and not pob.evaluate("document.documentElement.classList.contains('oled')"))
     check("Schwarz: Hell meldet helle Farbe an die Hülle", pob.evaluate("window.__look[window.__look.length-1]") == "#eef3ef|false|true", pob.evaluate("window.__look"))
-    pob.click("#themeChips [data-mode=dark]")
+    chip(pob, "#themeChips [data-mode=dark]")
     check("Schwarz: zurück in Dunkel ist wieder schwarz (Wahl gemerkt)", getv(pob, "--surface") == "#000000")
-    pob.click("#oledChips [data-oled='0']")
+    pob.evaluate("document.querySelector('#oledChips [data-oled=\"0\"]').click()")
     check("Schwarz: Standard stellt das alte Dunkel wieder her", getv(pob, "--surface") == "#0a241c" and "2:#0a241c" in pob.evaluate("window.__bars"))
     cob.close()
     # Editor im neuen Layout (ohne Klassik-Schalter)
@@ -4012,14 +4073,14 @@ with sync_playwright() as p:
     cob2, pob2 = oled_ctx("dark", PALD)
     open_menu(pob2)
     pob2.evaluate("document.getElementById('themePanel').open = true")
-    pob2.click("#oledChips [data-oled='1']")
+    pob2.evaluate("document.querySelector('#oledChips [data-oled=\"1\"]').click()")
     check("Schwarz + Systemfarben: Schwarz gewinnt gegen die Systemfarbe", getv(pob2, "--surface") == "#000000", getv(pob2, "--surface"))
     check("Schwarz + Systemfarben: Leisten selbst gefärbt (nicht Modus 0)", "2:#000000" in pob2.evaluate("window.__bars"))
     cob2.close()
     cob3, pob3 = oled_ctx("light")
     open_menu(pob3)
     pob3.evaluate("document.getElementById('themePanel').open = true")
-    pob3.click("#oledChips [data-oled='1']")
+    pob3.evaluate("document.querySelector('#oledChips [data-oled=\"1\"]').click()")
     check("Schwarz: helles System bleibt hell, Wahl aber gemerkt", getv(pob3, "--surface") == "#eef3ef" and pob3.evaluate("localStorage.getItem('chiffre.oled')") == "1")
     check("Schwarz: im hellen System meldet die Hülle nichts Schwarzes", not any(l.startswith("#000000") for l in pob3.evaluate("window.__look")))
     cob3.close()
@@ -4034,7 +4095,7 @@ with sync_playwright() as p:
         ps.screenshot(path=os.path.join(SHOTS, f"oled{_o}_a.png"))
         open_menu(ps, expand=False)
         ps.evaluate("document.getElementById('themePanel').open = true"); ps.wait_for_timeout(300)
-        ps.evaluate("document.getElementById('oledRow').scrollIntoView({block:'center'})"); ps.wait_for_timeout(300)
+        ps.evaluate("document.getElementById('oledChipsRow').scrollIntoView({block:'center'})"); ps.wait_for_timeout(300)
         ps.screenshot(path=os.path.join(SHOTS, f"oled{_o}_b.png"))
         cs.close()
 
@@ -4124,11 +4185,16 @@ with sync_playwright() as p:
     ppo.evaluate("""(async()=>{const t=Date.now();notes.push({id:'po1',text:'Gelb',created:t,expires:t+86400000,edited:t,color:'yellow'});notes.push({id:'po2',text:'Ohne',created:t,expires:t+86400000,edited:t});await persist();applyCustomColors&&applyCustomColors();render();showPage('notes');readId='po1';render();})()"""); ppo.wait_for_timeout(700)
     _op = ppo.evaluate("[...document.querySelectorAll('li.note.open .note-head .btn.icon[aria-pressed]')].map(b => [b.getAttribute('aria-pressed'), getComputedStyle(b.querySelector('svg')).opacity])")
     check("Anheften/Erinnerung aus: Symbol blass (30 %), auch nachdem die Farben gesetzt sind", len(_op) >= 2 and all(o == "0.3" for a, o in _op if a == "false"), str(_op))
+    ppo.evaluate("readId = null; openId = 'po1'; render();"); ppo.wait_for_timeout(500)
+    _ud = ppo.evaluate("(() => { const b = [...document.querySelectorAll('li.note.open .note-bar .btn.icon')].find(x => x.disabled); if (!b) return null; const cs = getComputedStyle(b); return [cs.opacity, getComputedStyle(b.querySelector('svg')).opacity, cs.backgroundColor !== 'rgba(0, 0, 0, 0)']; })()")
+    check("Gelbe Notiz (1.45.98): Rückgängig/Wiederholen behalten ihren Kreis, auch wenn sie gerade nicht gehen; nur das Zeichen ist gedämpft", _ud == ["1", "0.35", True], str(_ud))
+    _sv = ppo.evaluate("(() => { const b = document.querySelector('li.note.open .note-head .note-save'); if (!b) return null; const was = b.disabled; b.disabled = true; const r = [true, getComputedStyle(b).color === getComputedStyle(document.documentElement).getPropertyValue('--on-surface').trim() || getComputedStyle(b).color === getComputedStyle(document.querySelector('li.note.open .note-head')).color]; b.disabled = was; return r; })()")
+    check("Gelbe Notiz (1.45.98): „Speichern“ ohne Änderung ist in der Leiste gut zu sehen (Schrift wie die Leiste, nicht in Notiztinte)", _sv is not None and _sv[1] is True, str(_sv))
     ppo.evaluate("document.documentElement.classList.add('oled')"); ppo.wait_for_timeout(200)
     _bg = ppo.evaluate("getComputedStyle(document.querySelector('li.note.open .note-head')).backgroundColor")
-    check("Schwarz: farbige Notiz behält ihre getönte Leiste (nicht schwarz)", _bg not in ("rgb(0, 0, 0)", "rgba(0, 0, 0, 1)"), _bg)
+    check("Schwarz (1.45.98): auch eine farbige Notiz hat schwarze Leisten, nur die Schreibfläche ist farbig", _bg == "rgb(0, 0, 0)" and ppo.evaluate("getComputedStyle(document.querySelector('li.note.open')).backgroundColor") != "rgb(0, 0, 0)", _bg)
     _sh = ppo.evaluate("[getComputedStyle(document.querySelector('li.note.open .note-head')).getPropertyValue('--shade').trim(), getComputedStyle(document.documentElement).getPropertyValue('--shade').trim()]")
-    check("Dunkel: Leiste farbiger Notizen 28 % dunkler, ohne Farbe 38 %", _sh == ["28%", "38%"], str(_sh))
+    check("Dunkel (1.45.98): Leisten farbiger Notizen bleiben im Theme, also wie ohne Farbe 38 %", _sh == ["38%", "38%"], str(_sh))
     ppo.evaluate("readId='po2';render();"); ppo.wait_for_timeout(500)
     _bg2 = ppo.evaluate("getComputedStyle(document.querySelector('li.note.open[data-id=\\'po2\\']:not(.ghost) .note-head')).backgroundColor")
     check("Schwarz: Notiz ohne Farbe hat schwarze Leisten", _bg2 == "rgb(0, 0, 0)", _bg2)
@@ -4174,6 +4240,111 @@ with sync_playwright() as p:
     _tf.append(pfb.evaluate("[...document.getElementById('tagRow').classList].filter(c => c.startsWith('fade')).sort().join()"))
     check("Schlagwortzeile: Blende am Anfang rechts, mittendrin beidseitig, am Ende links", _tf == ["fade-r", "fade-l,fade-r", "fade-l"], str(_tf))
     cfb.close()
+    # ---- 1.45.97: Passphrase-Vorschlag auch bei „Passwort ändern“ und „Passwort festlegen“ ----
+    cpg, ppg = kb_ctx(411, 833)
+    ppg.wait_for_selector("#appView:not([hidden])", state="attached", timeout=30000); ppg.wait_for_timeout(300)
+    ppg.evaluate("showPage('notes')"); ppg.wait_for_timeout(500)
+    open_menu(ppg)
+    try: ppg.wait_for_selector("#genChBtn", state="visible", timeout=8000)
+    except Exception: pass
+    check("Passwort ändern: Knopf „Passphrase vorschlagen“ unter dem neuen Passwort", ppg.is_visible("#genChBtn") and not ppg.is_visible("#genChCard"))
+    ppg.click("#genChBtn"); ppg.wait_for_timeout(150)
+    _cw = ppg.inner_text("#genChWords")
+    ppg.click("#genChTake"); ppg.wait_for_timeout(150)
+    check("Passwort ändern: Übernehmen füllt nur „Neues Passwort“ (verdeckt), Wiederholung leer mit Fokus, altes Passwort unberührt",
+          len(_cw.split("-")) == 5 and ppg.input_value("#pwNew") == _cw and ppg.get_attribute("#pwNew", "type") == "password" and ppg.input_value("#pwNew2") == "" and ppg.input_value("#pwOld") == "" and ppg.evaluate("document.activeElement.id") == "pwNew2")
+    ppg.fill("#pwOld", PW); ppg.fill("#pwNew2", _cw); ppg.click("#pwChGo")
+    expect(ppg.locator("#pwChNote")).to_contain_text("Passwort geändert", timeout=30000)
+    check("Passwort ändern: nach dem Ändern steht der Vorschlag nirgends mehr auf der Seite", ppg.inner_text("#genChWords") == "" and ppg.evaluate("document.body.innerText.includes(%s)" % json.dumps(_cw)) is False and ppg.is_visible("#genChBtn"))
+    _can = """async ([pw]) => { const v = JSON.parse(localStorage.getItem('chiffre.vault')); try { await unseal(await keyFor(pw, v), v); return true; } catch (e) { return false; } }"""
+    check("Passwort ändern: der Tresor öffnet sich mit der neuen Passphrase, nicht mehr mit dem alten Passwort", ppg.evaluate(_can, [_cw]) is True and ppg.evaluate(_can, [PW]) is False)
+    ppg.click("#genChBtn"); ppg.wait_for_timeout(150)
+    ppg.evaluate("closeMenu()"); ppg.wait_for_timeout(300)
+    check("Passwort ändern: Einstellungen schließen entfernt einen offenen Vorschlag", ppg.inner_text("#genChWords") == "" and ppg.evaluate("document.getElementById('genChCard').hidden"))
+    ppg.evaluate("document.getElementById('genNlBtn').click(); document.getElementById('genNlTake').click()"); ppg.wait_for_timeout(150)
+    _nw = ppg.evaluate("document.getElementById('genNlWords').textContent")
+    check("Passwort festlegen (nach „ohne Passwort“): Vorschlag füllt nur „Neues Passwort“, Wiederholung bleibt leer",
+          len(_nw.split("-")) == 5 and ppg.input_value("#nlNew") == _nw and ppg.input_value("#nlNew2") == "" and ppg.get_attribute("#nlNew", "type") == "password")
+    ppg.evaluate("lock()"); ppg.wait_for_timeout(500)
+    check("Sperren: kein Vorschlag bleibt an irgendeiner Stelle im DOM", ppg.evaluate("['genWords','genChWords','genNlWords'].every(id => document.getElementById(id).textContent === '')"))
+    cpg.close()
+    # ---- 1.45.97: Stärke-Messer erst sichtbar, wenn im Feld etwas steht ----
+    cmt, pmt = kb_ctx(411, 833)
+    pmt.wait_for_selector("#appView:not([hidden])", state="attached", timeout=30000); pmt.wait_for_timeout(300)
+    pmt.evaluate("showPage('notes')"); pmt.wait_for_timeout(400); open_menu(pmt); pmt.wait_for_timeout(400)
+    _op = lambda: "1" if pmt.is_visible("#pwNewMeter") else "0"
+    _m = [_op()]
+    pmt.fill("#pwNew", "abc"); pmt.wait_for_timeout(350); _m.append(_op())
+    pmt.fill("#pwNew", ""); pmt.wait_for_timeout(350); _m.append(_op())
+    check("Passwort ändern: Stärke-Messer unsichtbar bei leerem Feld, sichtbar sobald etwas drinsteht", _m == ["0", "1", "0"], str(_m))
+    cmt.close()
+    # ---- 1.45.97: dunkle Farben stehen zweimal (System-Einstellung und eigene Wahl) – beide Fassungen müssen gleich sein ----
+    _hx = open(os.path.join(OUT, "app", "src", "main", "assets", "index.html"), encoding="utf-8").read()
+    def _dark_vars(block):
+        return dict(re.findall(r"(--[\w-]+)\s*:\s*([^;]+);", block))
+    _m1 = re.search(r"@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme=\"light\"\]\) \{(.*?)\n  \}\n\}", _hx, re.S)
+    _m2 = re.search(r"\n:root\[data-theme=\"dark\"\] \{(.*?)\n\}", _hx, re.S)
+    _d1, _d2 = (_dark_vars(_m1.group(1)) if _m1 else {}), (_dark_vars(_m2.group(1)) if _m2 else {})
+    check("Dunkle Farben: beide Blöcke (System dunkel / „Dunkel“ gewählt) haben dieselben Variablen mit denselben Werten",
+          len(_d1) > 20 and _d1 == _d2, str(sorted(set(_d1.items()) ^ set(_d2.items()))[:6]))
+    _pairs = re.findall(r"@media \(prefers-color-scheme: dark\) \{ :root:not\(\[data-theme=\"light\"\]\)([^{]*)\{([^}]*)\} \}\n:root\[data-theme=\"dark\"\]([^{]*)\{([^}]*)\}", _hx)
+    check("Dunkle Farben: auch die einzeiligen Paare stimmen überein", len(_pairs) >= 3 and all(_dark_vars(a2) == _dark_vars(b2) for a1, a2, b1, b2 in _pairs), str(len(_pairs)))
+    # ---- 1.45.97: „Keine Treffer.“ mit Knopf zum Zurücksetzen; Bedienflächen auch schmal groß genug ----
+    cfr, pfr = kb_ctx(360, 700)
+    pfr.wait_for_selector("#appView:not([hidden])", state="attached", timeout=30000); pfr.wait_for_timeout(300)
+    pfr.evaluate("""(async()=>{const t=Date.now();notes.push({id:'fr1',text:'Einkauf #haus',created:t,edited:t,expires:t+864e5});await persist();render();showPage('notes');})()"""); pfr.wait_for_timeout(500)
+    pfr.fill("#searchBox", "gibtsnicht"); pfr.wait_for_timeout(500)
+    _fr = [pfr.is_visible("#filterReset"), pfr.inner_text("#activeList")]
+    pfr.click("#filterReset"); pfr.wait_for_timeout(400)
+    check("Keine Treffer: Knopf „Suche und Filter zurücksetzen“ steht direkt darunter und zeigt wieder alle Notizen",
+          _fr[0] and "Keine Treffer." in _fr[1] and pfr.input_value("#searchBox") == "" and pfr.evaluate("searchQ === '' && tagQ === ''") and pfr.locator("li.note[data-id='fr1']").count() == 1 and pfr.locator("#filterReset").count() == 0, str(_fr))
+    _sz = pfr.evaluate("(() => { const s = document.createElement('button'); s.className = 'sw'; document.body.append(s); const r = s.getBoundingClientRect(); s.remove(); const b = document.createElement('div'); b.className = 'selbar'; const i = document.createElement('button'); i.className = 'btn icon'; b.append(i); document.body.append(b); const q = i.getBoundingClientRect(); b.remove(); return [Math.round(r.width), Math.round(q.width)]; })()")
+    check("Bedienflächen auf 360 px: Farbkreise 36 px (vorher 34), Auswahl-Knöpfe 44 px (vorher 40)", _sz == [36, 44], str(_sz))
+    cfr.close()
+    # ---- 1.45.97: Passphrase-Vorschlag beim Einrichten ----
+    _wl = {k: [l.strip() for l in open(os.path.join(OUT, "tools", "wordlists", fn), encoding="utf-8") if l.strip()] for k, fn in (("de", "de-2048-v1.txt"), ("en", "en-bip39-english.txt"))}
+    for _lang in ("de", "en"):
+        cgn = browser.new_context(viewport={"width": 411, "height": 833}, locale="de-DE" if _lang == "de" else "en-GB")
+        cgn.add_init_script("window.ChiffreNative = { setBars() {} }; try { localStorage.setItem('chiffre.lang', '%s'); } catch (e) {}" % _lang)
+        pgn = cgn.new_page(); pgn.goto(BASE); pgn.wait_for_selector("#pw", state="visible"); pgn.wait_for_timeout(300)
+        if _lang == "de":
+            check("Passphrase: Wortlisten im Code entsprechen genau den Dateien in tools/wordlists (je 2048, nur a-z, eindeutig)",
+                  pgn.evaluate("[WORDS_DE, WORDS_EN]") == [_wl["de"], _wl["en"]] and all(len(set(v)) == 2048 and all(re.fullmatch(r"[a-z]+", w) for w in v) for v in _wl.values()))
+        _ph = pgn.evaluate("(() => { LANG = '%s'; const a = []; for (let i = 0; i < 300; i++) a.push(genPhrase(5)); return a; })()" % _lang)
+        _okp = all(len(p.split("-")) == 5 and len(set(p.split("-"))) == 5 and all(w in _wl[_lang] and w not in ("blut", "bombe", "gift", "abuse", "blood", "bomb", "gun", "knife", "rifle", "weapon") for w in p.split("-")) for p in _ph) and len(set(_ph)) == 300
+        check(f"Passphrase ({_lang}): fünf verschiedene Wörter aus der Liste, ohne übersprungene, 300 Vorschläge alle verschieden", _okp, str(_ph[:3]))
+        _st = pgn.evaluate("(() => { LANG = '%s'; const r = {}; for (let i = 0; i < 1000; i++) { const b = document.getElementById('genBtn'); b.hidden = false; b.click(); document.getElementById('genTake').click(); const t = document.getElementById('pwMeterText').textContent.trim(); r[t] = (r[t] || 0) + 1; } return r; })()" % _lang)
+        check(f"Passphrase ({_lang}): jeder übernommene Vorschlag gilt im Stärke-Messer als „Stark“ (1000 Versuche)", list(_st.keys()) == (["Stark."] if _lang == "de" else ["Strong."]), str(_st))
+        _ed = pgn.evaluate("(() => { LANG = '%s'; const pw = document.getElementById('pw'); for (let i = 0; i < 400; i++) { const b = document.getElementById('genBtn'); b.hidden = false; b.click(); document.getElementById('genTake').click(); const cur = pw.value; pw.value = cur.split('-').slice(0, 2).join('-'); pw.dispatchEvent(new Event('input')); if (pwScore(pw.value).level === 3 || Object.values(GENS).some(g => g.cur)) return [cur, pw.value]; pw.value = cur.replace(/-/g, ''); pw.dispatchEvent(new Event('input')); if (Object.values(GENS).some(g => g.cur)) return [cur, pw.value]; } return 'ok'; })()" % _lang)
+        check(f"Passphrase ({_lang}): sobald der Vorschlag verändert wird, gilt wieder die normale Faustregel (keine pauschale Sonderbehandlung)", _ed == "ok", str(_ed))
+        cgn.close()
+    cgn = browser.new_context(viewport={"width": 411, "height": 833}, locale="de-DE")
+    cgn.add_init_script("window.ChiffreNative = { setBars() {} };")
+    pgn = cgn.new_page(); pgn.goto(BASE); pgn.wait_for_selector("#pw", state="visible"); pgn.wait_for_timeout(300)
+    check("Passphrase: beim Einrichten steht der Knopf „Passphrase vorschlagen“, der Vorschlag ist noch zu", pgn.is_visible("#genBtn") and not pgn.is_visible("#genCard"))
+    pgn.click("#genBtn"); pgn.wait_for_timeout(150)
+    _w1 = pgn.inner_text("#genWords")
+    _inputs = pgn.evaluate("[...document.querySelectorAll('input, textarea')].map(e => e.value)")
+    check("Passphrase: Vorschlag steht als Text, in keinem Eingabefeld, Passwortfelder noch leer", len(_w1.split("-")) == 5 and all(_w1 not in v for v in _inputs) and pgn.input_value("#pw") == "" and pgn.input_value("#pw2") == "")
+    pgn.click("#genAgain"); pgn.wait_for_timeout(150)
+    _w2 = pgn.inner_text("#genWords")
+    check("Passphrase: Neu würfeln zeigt einen anderen Vorschlag", _w2 != _w1 and len(_w2.split("-")) == 5)
+    pgn.click("#genTake"); pgn.wait_for_timeout(200)
+    check("Passphrase: Übernehmen füllt nur das verdeckte Passwortfeld; Wiederholung bleibt leer und hat den Fokus; Anzeige „Stark.“",
+          pgn.input_value("#pw") == _w2 and pgn.get_attribute("#pw", "type") == "password" and pgn.input_value("#pw2") == "" and pgn.evaluate("document.activeElement.id") == "pw2" and pgn.inner_text("#pwMeterText").strip() == "Stark." and pgn.is_visible("#genOk") and not pgn.is_visible("#genTake"))
+    pgn.click("#genAgain"); pgn.wait_for_timeout(150)
+    check("Passphrase: nach dem Übernehmen neu würfeln leert das Passwortfeld wieder (der alte Vorschlag gilt nicht)", pgn.input_value("#pw") == "" and pgn.is_visible("#genTake"))
+    pgn.click("#genTake"); pgn.wait_for_timeout(150)
+    pgn.fill("#pw2", pgn.input_value("#pw")); pgn.click("#lockSubmit")
+    pgn.wait_for_selector("#appView:not([hidden])", state="attached", timeout=30000); pgn.wait_for_timeout(300)
+    check("Passphrase: Tresor mit dem Vorschlag angelegt; danach steht er nirgends mehr auf der Seite", pgn.inner_text("#genWords") == "" and pgn.evaluate("document.body.innerText.includes(%s)" % json.dumps(_w2)) is False)
+    cgn.close()
+    cgn = browser.new_context(viewport={"width": 411, "height": 833}, locale="de-DE")
+    cgn.add_init_script("window.ChiffreNative = { setBars() {} };")
+    pgn = cgn.new_page(); pgn.goto(BASE); pgn.wait_for_selector("#pw", state="visible"); pgn.wait_for_timeout(300)
+    pgn.click("#genBtn"); pgn.wait_for_timeout(150); pgn.click("#pw"); pgn.keyboard.type("eigenes")
+    check("Passphrase: wer selbst tippt, sieht den Vorschlag nicht mehr (klar, welches Passwort gilt)", not pgn.is_visible("#genCard") and pgn.is_visible("#genBtn") and pgn.inner_text("#genWords") == "")
+    cgn.close()
     csv, psv = kb_ctx(360, 700)
     check("Speichern oben im Editor (leer): volle Deckkraft, nicht blass", psv.evaluate("getComputedStyle(document.getElementById('wSave')).opacity") == "1" and psv.evaluate("document.getElementById('wSave').disabled"))
     check("Speichern oben im Editor (leer): eigene Fläche", psv.evaluate("getComputedStyle(document.getElementById('wSave')).backgroundColor") not in ("rgba(0, 0, 0, 0)", "transparent"))
@@ -4508,10 +4679,10 @@ with sync_playwright() as p:
     pcd = ccd.new_page(); pcd.goto(BASE)
     pcd.fill("#pw", PW); pcd.fill("#pw2", PW); pcd.click("#lockSubmit"); pcd.wait_for_selector("#appView", state="attached"); pcd.wait_for_timeout(700)
     check("Code: ohne Fingerabdruck gibt es den Bereich nicht", pcd.evaluate("document.getElementById('codePanel').hidden"))
-    pcd.evaluate("document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true)"); pcd.fill("#bioPw", PW); pcd.click("#bioOn"); pcd.wait_for_timeout(1800)
+    pcd.evaluate("document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true); bioFolded = false; document.getElementById('codePanel').classList.add('code-open'); refreshBio()"); pcd.fill("#bioPw", PW); pcd.click("#bioOn"); pcd.wait_for_timeout(1800)
     check("Code: mit eingerichtetem Fingerabdruck (Erweitert) erscheint der Bereich", not pcd.evaluate("document.getElementById('codePanel').hidden") and "Code einrichten" in pcd.evaluate("document.getElementById('codeGo').textContent") and pcd.evaluate("document.getElementById('codeOff').hidden"))
     def code_setup(pg, pw, c1, c2):
-        pg.evaluate("document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true)")
+        pg.evaluate("document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true); bioFolded = false; document.getElementById('codePanel').classList.add('code-open'); refreshBio()")
         pg.fill("#codePw", pw); pg.fill("#codeNew", c1); pg.fill("#codeNew2", c2); pg.evaluate("document.getElementById('codeGo').click()"); pg.wait_for_timeout(2600)
     code_setup(pcd, PW, "4827", "4828")
     check("Code: unterschiedliche Eingaben werden abgelehnt", "stimmen nicht" in pcd.evaluate("document.getElementById('codeSetMsg').textContent"))
@@ -4582,9 +4753,9 @@ with sync_playwright() as p:
     unlock(pcd); pcd.wait_for_selector("#appView:not([hidden])", state="attached"); pcd.wait_for_timeout(700)
     # Einfach
     pcd.evaluate("setAdvMode('simple')")
-    pcd.evaluate("document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true)"); pcd.wait_for_timeout(300)
+    pcd.evaluate("document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true); bioFolded = false; document.getElementById('codePanel').classList.add('code-open'); refreshBio()"); pcd.wait_for_timeout(300)
     cs_ = pcd.evaluate("""(() => { const vis = id => { const e = document.getElementById(id); return !!e && !e.hidden && e.getClientRects().length > 0; };
-      return { panel: vis('codePanel'), pw: vis('codePw'), off: vis('codeOff'), neu: vis('codeNew'), neu2: vis('codeNew2'), go: vis('codeGo'), dz: vis('dzWrap'), lead: document.getElementById('codeLead').textContent, pwsel: vis('pwWrap'), lvl: getComputedStyle(document.getElementById('bioLevel')).display, bio: vis('bioOff'), lock: vis('lockSel') }; })()""")
+      return { panel: vis('codePanel'), pw: vis('codePw'), off: vis('codeSw'), neu: vis('codeNew'), neu2: vis('codeNew2'), go: vis('codeGo'), dz: vis('dzWrap'), lead: document.getElementById('codeLead').textContent, pwsel: vis('pwRow'), lvl: getComputedStyle(document.getElementById('bioLevel')).display, bio: vis('bioSw'), lock: vis('lockRow') }; })()""")
     check("Code: in Einfach bleibt ein eingeschalteter Code sichtbar, nur zum Ausschalten (Ändern und Zerstörungscode nur in Erweitert)",
           cs_["panel"] and cs_["pw"] and cs_["off"] and not cs_["neu"] and not cs_["neu2"] and not cs_["go"] and not cs_["dz"] and "auch in Einfach" in cs_["lead"] and pcd.evaluate("localStorage.getItem('chiffre.bioCode')") == "1", cs_)
     pcd.fill("#codePw", PW); pcd.press("#codePw", "Enter"); pcd.wait_for_timeout(800)
@@ -4598,8 +4769,8 @@ with sync_playwright() as p:
     pcd.fill("#codeIn", "4827"); pcd.click("#codeOk"); pcd.wait_for_selector("#appView:not([hidden])", state="attached", timeout=8000); pcd.wait_for_timeout(500)
     pcd.evaluate("setAdvMode('advanced')")
     check("Code: zurück in Erweitert ist der Bereich wieder da", not pcd.evaluate("document.getElementById('codePanel').hidden"))
-    pcd.evaluate("document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true)"); pcd.wait_for_timeout(300)
-    check("Sicherheit in Erweitert: Code ändern und „Passwort trotzdem abfragen“ sind da", pcd.is_visible("#codeNew") and pcd.is_visible("#codeGo") and pcd.is_visible("#pwWrap") and pcd.input_value("#pwSel") == "28")
+    pcd.evaluate("document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true); bioFolded = false; document.getElementById('codePanel').classList.add('code-open'); refreshBio()"); pcd.wait_for_timeout(300)
+    check("Sicherheit in Erweitert: Code ändern und „Passwort trotzdem abfragen“ sind da", pcd.is_visible("#codeNew") and pcd.is_visible("#codeGo") and pcd.is_visible("#pwRow") and pcd.input_value("#pwSel") == "28")
     pcd.evaluate("document.getElementById('menuSheet').hidden = true")
     # Code ändern
     code_setup(pcd, PW, "5938", "5938")
@@ -4610,7 +4781,7 @@ with sync_playwright() as p:
     pcd.fill("#codeIn", "5938"); pcd.click("#codeOk"); pcd.wait_for_selector("#appView:not([hidden])", state="attached", timeout=8000); pcd.wait_for_timeout(500)
     check("Code: der neue Code öffnet", pcd.evaluate("document.getElementById('appView').hidden") is False)
     # Ausschalten
-    pcd.evaluate("document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true)"); pcd.fill("#codePw", "falsch-falsch-1"); pcd.evaluate("document.getElementById('codeOff').click()"); pcd.wait_for_timeout(2000)
+    pcd.evaluate("document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true); bioFolded = false; document.getElementById('codePanel').classList.add('code-open'); refreshBio()"); pcd.fill("#codePw", "falsch-falsch-1"); pcd.evaluate("document.getElementById('codeOff').click()"); pcd.wait_for_timeout(2000)
     check("Code ausschalten: falsches Passwort wird abgelehnt", pcd.evaluate("localStorage.getItem('chiffre.bioCode')") == "1")
     pcd.fill("#codePw", PW); pcd.evaluate("document.getElementById('codeOff').click()"); pcd.wait_for_timeout(2600)
     check("Code ausschalten: Android hält wieder das Passwort, Merker weg", pcd.evaluate("window.ChiffreNative._pw") == PW and pcd.evaluate("localStorage.getItem('chiffre.bioCode')") is None and pcd.evaluate("document.getElementById('codeOff').hidden") and "Code einrichten" in pcd.evaluate("document.getElementById('codeGo').textContent"))
@@ -4634,7 +4805,7 @@ with sync_playwright() as p:
     cc2.add_init_script(CSTUB); cc2.set_default_timeout(8000)
     pc2 = cc2.new_page(); pc2.goto(BASE)
     pc2.fill("#pw", PW); pc2.fill("#pw2", PW); pc2.click("#lockSubmit"); pc2.wait_for_selector("#appView", state="attached"); pc2.wait_for_timeout(700)
-    pc2.evaluate("document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true)"); pc2.fill("#bioPw", PW); pc2.click("#bioOn"); pc2.wait_for_timeout(1800)
+    pc2.evaluate("document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true); bioFolded = false; document.getElementById('codePanel').classList.add('code-open'); refreshBio()"); pc2.fill("#bioPw", PW); pc2.click("#bioOn"); pc2.wait_for_timeout(1800)
     check("Code: im Modus Einfach gibt es den Bereich nicht", pc2.evaluate("document.getElementById('codePanel').hidden"))
     cc2.close()
     ADV_MODE[0] = True
@@ -4642,7 +4813,7 @@ with sync_playwright() as p:
     # ---------- Zerstörungscode ----------
     ADV_MODE[0] = True
     DSTUB = CSTUB.replace("window.__log = [];", "window.__log = []; window.__wipeCalls = 0;").replace("setBars() {}, rememberLook() {},", "setBars() {}, rememberLook() {}, wipeAppData() { window.__wipeCalls++; },")
-    MENU_JS = "document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true)"
+    MENU_JS = "document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true); bioFolded = false; document.getElementById('codePanel').classList.add('code-open'); refreshBio()"
     def dz_ctx(adv=True, with_duress=True):
         ADV_MODE[0] = adv
         c = browser.new_context(viewport={"width": 390, "height": 800}, locale="de-DE")
@@ -4941,10 +5112,19 @@ with sync_playwright() as p:
     ck.close()
     # stärkere Tresore werden nie geschwächt
     ck, pk = kdf_ctx(); pk.goto(BASE)
-    pk.evaluate(SEED_V2, [PW, 8]); pk.reload(); vs = pk.evaluate("localStorage.getItem('chiffre.vault')")
-    pk.fill("#pw", PW); pk.click("#lockSubmit"); check("Nie schwächer: Entsperren eines t=8-Tresors klappt", wait_key(pk))
-    pk.wait_for_timeout(600)
-    check("Nie schwächer: t=8-Tresor bleibt byteweise unverändert", pk.evaluate("localStorage.getItem('chiffre.vault')") == vs)
+    # seit 1.46.0 rechnet Argon2 nur noch mit den Werten, die Chiffre je geschrieben hat (t=6 oder t=3). Einen t=8-Tresor gab es nie;
+    # taucht einer auf (von Hand verändert), wird er nicht geöffnet, aber auch nicht verändert, und es zählt kein Fehlversuch.
+    pk.evaluate("""async () => { await argonReady(); const meta = { v: 2, kdf: 'argon2id', m: 65536, t: 8, p: 1, salt: b64(new Uint8Array(16).fill(4)), iv: b64(new Uint8Array(12)), ct: b64(new Uint8Array(40)) };
+      localStorage.setItem('chiffre.vault', JSON.stringify(meta)); }"""); pk.reload(); vs = pk.evaluate("localStorage.getItem('chiffre.vault')")
+    pk.fill("#pw", PW); pk.click("#lockSubmit"); pk.wait_for_timeout(1500)
+    check("Nie verändert (1.46.0): ein Tresor mit unbekannten Argon2-Werten wird nicht geöffnet und bleibt byteweise unverändert", pk.evaluate("!key") and pk.evaluate("localStorage.getItem('chiffre.vault')") == vs)
+    check("Nie verändert: dabei zählt kein Fehlversuch", pk.evaluate("localStorage.getItem('chiffre.fails')") in (None, "0"))
+    check("Nie verändert: verständliche Meldung statt „Browser unterstützt die Verschlüsselung nicht“", "Einstellungen, die Chiffre nicht kennt" in pk.inner_text("#lockMsg"), pk.inner_text("#lockMsg"))
+    pb_ = pk.evaluate("""async () => { const RealE = TextEncoder.prototype.encode; const seen = []; TextEncoder.prototype.encode = function (s) { const r = RealE.call(this, s); if (s === 'altes-passwort') seen.push(r); return r; };
+      const salt = new Uint8Array(16).fill(2); let k1, k2; try { k1 = await deriveKey('altes-passwort', salt, 1000); k2 = await deriveKey('altes-passwort', salt, 1000); } finally { TextEncoder.prototype.encode = RealE; }
+      const iv = new Uint8Array(12); const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k1, enc.encode('alt')); const pt = dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, k2, ct));
+      return [seen.length, seen.every(b => b.every(x => x === 0)), pt]; }""")
+    check("PBKDF2 (alte Tresore, 1.46.0): Passwort-Bytes werden nach dem Import überschrieben, die Ableitung bleibt gleich", pb_ == [2, True, "alt"], pb_)
     ck.close()
     # Liste baut sich nur bei Änderung neu auf
     ck, pk = kdf_ctx(); pk.goto(BASE)
@@ -5006,10 +5186,10 @@ with sync_playwright() as p:
     check("Worker: neuer Tresor wird im eigenen Thread abgeleitet", pk.evaluate("kdfVia") == "worker" and pk.evaluate("workerOk") is True, pk.evaluate("kdfVia"))
     check("Worker: Diagnoseprotokoll nennt den Weg", "(worker)" in pk.evaluate("diagText()"))
     tk = pk.evaluate("""async () => { let c = 0; const iv = setInterval(() => c++, 10);
-      const m = { v: 2, kdf: 'argon2id', m: 65536, t: 12, p: 1, salt: b64(new Uint8Array(16).map((_, i) => i)) };
+      const m = { v: 2, kdf: 'argon2id', m: 65536, t: 6, p: 1, salt: b64(new Uint8Array(16).map((_, i) => i)) };   // seit 1.46.0 nur noch die echten Profile
       const t0 = performance.now(); await keyFor('Zeitprobe', m); const ms = performance.now() - t0; clearInterval(iv); return [c, Math.round(ms)]; }""")
     check("Worker: Oberfläche läuft während der Rechnung weiter", tk[0] >= max(3, tk[1] // 40), tk)
-    same = pk.evaluate("""async () => { const m = { v: 2, kdf: 'argon2id', m: 8192, t: 2, p: 1, salt: b64(new Uint8Array(16).map((_, i) => 7 * i)) };
+    same = pk.evaluate("""async () => { const m = { v: 2, kdf: 'argon2id', m: 65536, t: 3, p: 1, salt: b64(new Uint8Array(16).map((_, i) => 7 * i)) };
       const k1 = await keyFor('gleich', m); const w = workerOk; workerOk = false; const k2 = await keyFor('gleich', m); const via = kdfVia; workerOk = w;
       const sealed = await seal(k1, [{ id: 'x', text: 'Vergleich' }], m); const back = await unseal(k2, sealed); return [back[0].text, via]; }""")
     check("Worker: Schlüssel aus Thread und Hauptseite sind gleich", same == ["Vergleich", "main"], same)
@@ -5028,7 +5208,7 @@ with sync_playwright() as p:
         ck.close()
     # Zeitüberschreitung im Thread (1.45.83): nicht noch einmal auf der Seite rechnen, sondern mit Meldung abbrechen
     ck, pk = kdf_ctx(WK); pk.goto(BASE)
-    to_ = pk.evaluate("""async () => { await argonReady(); workerOk = null; await keyFor('probe', { v: 2, kdf: 'argon2id', m: 8192, t: 1, p: 1, salt: b64(new Uint8Array(16)) });
+    to_ = pk.evaluate("""async () => { await argonReady(); workerOk = null; await keyFor('probe', { v: 2, kdf: 'argon2id', m: 65536, t: 3, p: 1, salt: b64(new Uint8Array(16)) });
       const RealW = window.Worker; window.Worker = class { constructor() {} postMessage() {} terminate() {} }; argonWorkerMs = 300;
       const m = { v: 2, kdf: 'argon2id', m: 65536, t: 6, p: 1, salt: b64(new Uint8Array(16).map((_, i) => i)) };
       let msg = ''; kdfVia = ''; try { await keyFor('Zeitprobe', m); } catch (e) { msg = e.message; }
@@ -5039,6 +5219,66 @@ with sync_playwright() as p:
     ck, pk = kdf_ctx(WK); pk.goto(BASE)
     r_ = pk.evaluate("""async (v) => { const o = JSON.parse(v); const k = await keyFor("correct horse battery staple", o); const d = await unseal(k, o); return [d[0].text, kdfVia]; }""", '{"v":2,"kdf":"argon2id","m":65536,"t":3,"p":1,"salt":"AAECAwQFBgcICQoLDA0ODw==","iv":"oKGio6Slpqeoqaqr","ct":"0Q36TRknoGQWv0axYZahDhJCwLeCXER9nNx2NEel0Tz4sKhGU/VZFM8LhK0OlYRNciRoFLCI+G3Ab/ZU9NA5QCNyO+44WtxseS2Q7l8g1VFTzhuhQZftYeGFl80lWl4NrUm0GA=="}')
     check("Worker: Python-Testvektor wird über den Thread entschlüsselt", r_ == ["Hallo Chiffre", "worker"], r_)
+    # ---- 1.46.0: Argon2 härter abgesichert (Speicher löschen auch bei Fehlern, nur echte Profile, lange Passwörter) ----
+    hx_ = "a => Array.from(a, x => x.toString(16).padStart(2, '0')).join('')"
+    pr_ = pk.evaluate("""async (hx) => { hx = eval(hx); await argonReady(); const pw = enc.encode('Profilprobe'), salt = new Uint8Array(16).map((_, i) => 3 * i + 1); const out = [];
+      for (const [m, t, p] of [[65536, 6, 1], [65536, 3, 1]]) { const a = argonRun(argonMod, pw, salt, m, t, p); const b = await argonViaWorker(argonMod, pw, salt, m, t, p); out.push([hx(a) === hx(b), a.length]); }
+      const k = argonRun(argonMod, enc.encode('password'), enc.encode('somesalt'), 8, 1, 1), kw = await argonViaWorker(argonMod, enc.encode('password'), enc.encode('somesalt'), 8, 1, 1);
+      out.push([hx(k) === ARGON_KAT, hx(kw) === ARGON_KAT]); return out; }""", hx_)
+    check("Argon2 (1.46.0): beide Profile (t=6 und t=3) liefern auf Hauptseite und im Thread dasselbe, 32 Bytes", pr_[:2] == [[True, 32], [True, 32]], pr_)
+    check("Argon2: Known-Answer-Test stimmt auf Hauptseite und im Thread", pr_[2] == [True, True], pr_)
+    bad_ = pk.evaluate("""async () => { await argonReady(); const RealI = WebAssembly.Instance; let made = 0; WebAssembly.Instance = function (m, i) { made++; return new RealI(m, i); };
+      const res = []; const pw = enc.encode('x'), salt = new Uint8Array(16);
+      for (const [m, t, p] of [[65536, 2, 1], [65536, 6, 2], [131072, 6, 1], [1024, 1, 1], [8, 2, 1], [65536.5, 6, 1], [65536, 12, 1]]) {
+        let e = ''; try { argonRun(argonMod, pw, salt, m, t, p); } catch (x) { e = x.message; }
+        let w = ''; try { await argonViaWorker(argonMod, pw, salt, m, t, p); w = 'angenommen'; } catch (x) { w = x.message; }
+        res.push([e, w]); }
+      WebAssembly.Instance = RealI; return [res, made]; }""")
+    check("Argon2: andere Werte werden auf Hauptseite und im Thread abgelehnt", all(e == "argon2-parameter" and w == "worker" for e, w in bad_[0]), bad_[0])
+    check("Argon2: abgelehnt, bevor Speicher angefordert wird (keine WebAssembly-Instanz auf der Hauptseite)", bad_[1] == 0, bad_[1])
+    wp_ = pk.evaluate("""async () => { await argonReady(); const RealI = WebAssembly.Instance; let ex = null, mode = '';
+      WebAssembly.Instance = function (m, i) { const inst = new RealI(m, i); ex = inst.exports; const wrap = Object.create(null);
+        for (const k of Object.keys(ex)) wrap[k] = ex[k];
+        wrap.argon2id = (...a) => { if (mode === 'wirft') throw new Error('abbruch-mitten-drin'); if (mode === 'fehlercode') return 2; return ex.argon2id(...a); };
+        return { exports: wrap }; };
+      const pw = enc.encode('Geheim-Passwort-123'), salt = new Uint8Array(16).fill(9); const res = [];
+      const io = () => { const u = new Uint8Array(ex.memory.buffer), o = ex.io_ptr(); return u.subarray(o, o + 4352).every(b => b === 0); };
+      for (mode of ['wirft', 'fehlercode']) { let e = ''; try { argonRun(argonMod, pw, salt, 65536, 3, 1); } catch (x) { e = x.message; } res.push([e, io()]); }
+      mode = ''; const out = argonRun(argonMod, enc.encode('password'), enc.encode('somesalt'), 8, 1, 1);
+      const u = new Uint8Array(ex.memory.buffer), base = ex.mem_base(); const blocks = u.subarray(base, base + 8 * 1024).every(b => b === 0);
+      res.push([out.length, io(), blocks]);
+      WebAssembly.Instance = RealI; return res; }""")
+    check("Argon2: bricht die Rechnung mit Ausnahme ab, sind Passwort und Salz im Speicher trotzdem überschrieben", wp_[0] == ["abbruch-mitten-drin", True], wp_)
+    check("Argon2: meldet die Rechnung einen Fehler, ebenso", wp_[1] == ["argon2", True], wp_)
+    check("Argon2: nach Erfolg ist das Ergebnis eine Kopie (32 Bytes), Eingabebereich und Arbeitsspeicher sind leer", wp_[2] == [32, True, True], wp_)
+    big_ = pk.evaluate("""async () => { await argonReady(); const RealI = WebAssembly.Instance; let ex = null, mode = '';
+      WebAssembly.Instance = function (m, i) { const inst = new RealI(m, i); ex = inst.exports; const wrap = Object.create(null);
+        for (const k of Object.keys(ex)) wrap[k] = ex[k];
+        wrap.argon2id = (...a) => {
+          if (mode === 'abbruch') { const u = new Uint8Array(ex.memory.buffer); u.fill(0xAB, ex.mem_base(), ex.mem_base() + 65536 * 1024); throw new Error('abbruch-mitten-drin'); }   // halb gerechneter Arbeitsspeicher
+          if (mode === 'fehler-nach-anlegen') { const u = new Uint8Array(ex.memory.buffer); u.fill(0xCD, ex.mem_base(), ex.mem_base() + 65536 * 1024); return 2; }
+          return ex.argon2id(...a); };
+        return { exports: wrap }; };
+      // ganzen Arbeitsspeicher prüfen (64 MiB), 8 Bytes je Schritt
+      const leer = () => { const base = ex.mem_base(); const v = new BigUint64Array(ex.memory.buffer, base, 65536 * 1024 / 8); for (let i = 0; i < v.length; i++) if (v[i] !== 0n) return [false, i * 8]; const u = new Uint8Array(ex.memory.buffer), o = ex.io_ptr(); return [u.subarray(o, o + 4352).every(b => b === 0), ex.memory.buffer.byteLength - base >= 65536 * 1024]; };
+      const pw = enc.encode('Echtes-Profil-64MiB'), salt = new Uint8Array(16).fill(7); const res = [];
+      for (const [mm, t] of [['', 6], ['', 3]]) { mode = mm; const out = argonRun(argonMod, pw, salt, 65536, t, 1); res.push(['erfolg t=' + t, out.length].concat(leer())); }
+      for (mode of ['abbruch', 'fehler-nach-anlegen']) { let e = ''; try { argonRun(argonMod, pw, salt, 65536, 6, 1); } catch (x) { e = x.message; } res.push([mode, e].concat(leer())); }
+      WebAssembly.Instance = RealI; return res; }""")
+    check("Argon2 (64 MiB, t=6 und t=3): nach Erfolg sind der ganze Arbeitsspeicher und der Eingabebereich leer", big_[0] == ["erfolg t=6", 32, True, True] and big_[1] == ["erfolg t=3", 32, True, True], big_)
+    check("Argon2 (64 MiB): Abbruch mitten in der Rechnung: ganzer Arbeitsspeicher und Eingabebereich leer", big_[2] == ["abbruch", "abbruch-mitten-drin", True, True], big_)
+    check("Argon2 (64 MiB): Fehler nach dem Anlegen des Speichers: ganzer Arbeitsspeicher und Eingabebereich leer", big_[3] == ["fehler-nach-anlegen", "argon2", True, True], big_)
+    lp_ = pk.evaluate("""async () => { await argonReady(); const RealE = TextEncoder.prototype.encode; const seen = [];
+      TextEncoder.prototype.encode = function (s) { const r = RealE.call(this, s); if (s && s.length > 4096) seen.push(r); return r; };
+      const pw = 'L'.repeat(5000) + 'ängenprobe'; const m = { v: 2, kdf: 'argon2id', m: 65536, t: 3, p: 1, salt: b64(new Uint8Array(16).fill(5)) };
+      let k1, k2; try { k1 = await keyFor(pw, m); k2 = await keyFor(pw, m); } finally { TextEncoder.prototype.encode = RealE; }
+      const sealed = await seal(k1, [{ id: 'l', text: 'lang' }], m); const back = await unseal(k2, sealed);
+      const old = new Uint8Array(await crypto.subtle.digest('SHA-512', enc.encode(pw)));   // bisheriger Weg, selbst nachgerechnet
+      const kOld = await crypto.subtle.importKey('raw', argonRun(argonMod, old, ub64(m.salt), 65536, 3, 1), 'AES-GCM', false, ['encrypt', 'decrypt']);
+      const back2 = await unseal(kOld, sealed);
+      return [seen.length >= 2, seen.every(b => b.every(x => x === 0)), back[0].text, back2[0].text]; }""")
+    check("Argon2: sehr lange Passwörter: die vollen Bytes werden nach dem Kürzen überschrieben", lp_[0] is True and lp_[1] is True, lp_)
+    check("Argon2: sehr lange Passwörter: Schlüssel unverändert (SHA-512 wie bisher, alter Weg öffnet denselben Tresor)", lp_[2:] == ["lang", "lang"], lp_)
     ck.close()
 
     # ---- Sperren während des Entsperrens, Fingerabdruck bei technischem Fehler, Gerät-zu-Gerät (1.45.42) ----
@@ -5357,6 +5597,25 @@ with sync_playwright() as p:
     check("Zurück: geöffnetes Menü meldet sich an", pk.evaluate("window.__back")[-1:] == [True], pk.evaluate("window.__back"))
     pk.evaluate("chiffreBackStart(0); chiffreBackProgress(0.4); chiffreBackCommit()"); pk.wait_for_timeout(600)
     check("Zurück: Menü schließt per Zurückwischen", pk.evaluate("document.getElementById('menuSheet').hidden"))
+    # ---- 1.46.0: auch Fenster von unten folgen dem Finger
+    pk.evaluate("openActions('Test', [{ icon: 'check', label: 'Eins', run() {} }, { icon: 'check', label: 'Zwei', run() {} }])"); pk.wait_for_timeout(450)
+    pk.evaluate("chiffreBackStart(0); chiffreBackProgress(0.5)")
+    sh_ = pk.evaluate("[document.querySelector('.act:not(.closing) .act-panel').style.transform, parseFloat(getComputedStyle(document.querySelector('.act:not(.closing) .act-scrim')).opacity)]")
+    check("Zurück (1.46.0): Auswahlfenster folgt dem Finger nach unten und wird kleiner, der Schleier lichter", "translateY" in sh_[0] and "scale(0.9" in sh_[0] and sh_[1] < 1, sh_)
+    pk.evaluate("chiffreBackCancel()"); pk.wait_for_timeout(350)
+    check("Zurück: Abbrechen stellt das Auswahlfenster wieder her", pk.evaluate("[!!actEl, actEl && actEl.querySelector('.act-panel').style.transform, actEl && actEl.querySelector('.act-scrim').style.opacity]") == [True, "", ""])
+    ga_ = pk.evaluate("""() => { const mm = window.matchMedia; window.matchMedia = q => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+      const p = actEl.querySelector('.act-panel'); const oa = p.animate.bind(p); let kf = null; p.animate = (k, o) => { kf = k; return oa(k, o); };
+      chiffreBackStart(0); chiffreBackProgress(0.6); const at = p.style.transform; chiffreBackCommit(); window.matchMedia = mm;
+      return [!!actEl, kf && kf[0].transform === at, kf && kf[1].transform.startsWith(at) && kf[1].transform.includes('translateY')]; }""")
+    check("Zurück: Loslassen schließt das Fenster und es gleitet aus der Wischlage weiter hinaus (kein Zurückspringen)", ga_ == [False, True, True], ga_)
+    pk.wait_for_timeout(500)
+    pk.evaluate("colorDialog('#3366aa', () => {})"); pk.wait_for_timeout(450)
+    pk.evaluate("chiffreBackStart(0); chiffreBackProgress(0.5)")
+    cd_ = pk.evaluate("colorDlg && colorDlg.panel.style.transform")
+    check("Zurück (1.46.0): Farbwahl folgt dem Finger ebenso", bool(cd_) and "translateY" in cd_, cd_)
+    pk.evaluate("chiffreBackCommit()"); pk.wait_for_timeout(450)
+    check("Zurück: Loslassen schließt die Farbwahl", pk.evaluate("colorDlg") is None)
     ck.close()
     cm = browser.new_context(viewport={"width": 360, "height": 800}, locale="de-DE", reduced_motion="no-preference"); cm.add_init_script(SKEW); cm.set_default_timeout(8000)
     pm = cm.new_page(); pm.goto(BASE)
@@ -5490,10 +5749,13 @@ with sync_playwright() as p:
     check("Symbole: nach Sperren und Entsperren wieder da", pf.evaluate("tagSyms.arzt") == "alarm" and pf.locator("li[data-id='fz1'] .syms svg").count() == 1)
     pf.evaluate("openMenu(); document.getElementById('listPanel').open = true"); pf.wait_for_timeout(300)
     check("Symbole: in den Einstellungen nur eine Zeile mit Zähler", pf.locator("#symRow .sym-item").count() == 1 and pf.inner_text("#symCount").startswith("2 von 3"), pf.inner_text("#symCount"))
-    pf.click("#symOpen"); pf.wait_for_timeout(500)
+    check("Symbole (1.45.99): Zeile „Symbole für Etiketten“ zeigt den Zähler in der Pille", pf.is_visible("#symRowBtn") and pf.inner_text("#symRowBtn .set-val").strip().startswith("2 von 3"), pf.inner_text("#symRowBtn"))
+    pf.click("#symRowBtn"); pf.wait_for_timeout(500)
     check("Symbole: das Fenster listet die Etiketten mit Symbol", pf.locator(".act-panel .sym-list .sym-item").count() == 3)
+    sy_ = pf.evaluate("[Object.keys(SYMS).length, ['mic','search','quote','hidden','idea','event','place','camera'].every(k => SYMS[k]), Object.keys(SYMS).every(k => tr(SYMS[k][0]) !== SYMS[k][0] || LANG !== 'en')]")
+    check("Symbole (1.45.98): 24 zur Wahl (sechs volle Reihen), darunter Mikrofon, Recherche, Zitat, Vertraulich, Idee, Termin, Ort, Foto", sy_[0] == 24 and sy_[1] is True, sy_)
     pf.locator(".act-panel .sym-item", has_text="#ruhe").click(); pf.wait_for_timeout(500)
-    check("Symbole: 16 zur Auswahl, darunter Arzt, Auto, Handy und Bleistift", pf.locator(".act-panel .sym-grid button").count() == 16 and all(pf.locator(".act-panel .sym-grid button[aria-label='%s']" % x).count() == 1 for x in ["Arzt", "Auto", "Handy", "Bleistift"]))
+    check("Symbole: 24 zur Auswahl (seit 1.45.98), darunter Arzt, Auto, Handy und Bleistift", pf.locator(".act-panel .sym-grid button").count() == 24 and all(pf.locator(".act-panel .sym-grid button[aria-label='%s']" % x).count() == 1 for x in ["Arzt", "Auto", "Handy", "Bleistift"]))
     pf.locator(".act-panel .sym-grid button[aria-label='Herz']").click(); pf.wait_for_timeout(400)
     check("Symbole: aus der Auswahl gesetzt und gespeichert", pf.evaluate("tagSyms.ruhe") == "heart")
     check("Symbole: nach der Wahl zurück zur Liste im selben Fenster, Zähler aktuell", pf.locator(".act-panel .sym-list .sym-item").count() == 3 and pf.inner_text("#symCount").startswith("3 von 3"))
@@ -5532,7 +5794,12 @@ with sync_playwright() as p:
     pf.evaluate("setStart('write'); setPalette('paper')"); pf.wait_for_timeout(200)
     bg_ = pf.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()")
     check("Papier: Farbschema setzt den warmen Papierton", bg_.lower() == "#f6f1e7", bg_)
-    check("Papier: im Browser gibt es 'Chiffre-Grün' und 'Papier', 'Hintergrundbild' nur in der App", pf.evaluate("[...document.querySelectorAll('#paletteChips .chip')].filter(b => !b.hidden).map(b => b.dataset.pal).join(',')") == "green,paper")
+    pal0_ = pf.evaluate("localStorage.getItem('chiffre.palette') || 'dynamic'")
+    pf.evaluate("setPalette('graphite')"); pf.wait_for_timeout(100)
+    gr_ = pf.evaluate("[localStorage.getItem('chiffre.palette'), document.getElementById('dynColors').textContent.includes('#1b1e21'), document.querySelector('#paletteChips [data-pal=graphite]').getAttribute('aria-pressed')]")
+    check("Graphit: wird gemerkt, setzt neutrales Anthrazit und ist markiert", gr_ == ["graphite", True, "true"], gr_)
+    pf.evaluate("m => setPalette(m)", pal0_); pf.wait_for_timeout(100)
+    check("Papier: im Browser gibt es 'Chiffre-Grün', 'Papier' und 'Graphit', 'Hintergrundbild' nur in der App", pf.evaluate("[...document.querySelectorAll('#paletteChips .chip')].filter(b => !b.hidden).map(b => b.dataset.pal).join(',')") == "green,paper,graphite")
     pf.evaluate("setPalette('green')"); pf.wait_for_timeout(200)
     check("Papier: zurück auf Chiffre-Grün", pf.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()").lower() == "#eef3ef")
     cf_.close()
@@ -6900,12 +7167,13 @@ with sync_playwright() as p:
     csb.close()
     # Einstellungen gleiten flüssig auf und zu (Maske und Verschiebung statt Höhe Bild für Bild)
     cgl = browser.new_context(viewport={"width": 412, "height": 915}, locale="de-DE", reduced_motion="no-preference")
-    cgl.add_init_script("window.ChiffreNative = { setBars() {} };")
+    cgl.add_init_script("window.ChiffreNative = { setBars() {} }; try { localStorage.setItem('chiffre.mode', 'advanced'); } catch (e) {}")
     pgl = cgl.new_page(); pgl.goto(BASE)
     pgl.fill("#pw", PW); pgl.fill("#pw2", PW); pgl.click("#lockSubmit"); pgl.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000)
     pgl.evaluate("openMenu()"); pgl.wait_for_timeout(800)
+    pgl.evaluate("openSub(document.getElementById('secPanel'))"); pgl.wait_for_timeout(500)   # seit 1.45.98 ist Sicherheit eine eigene Seite; darin klappen die Gruppen weiter auf und zu
     gl_ = pgl.evaluate("""async () => {
-      const w = ms => new Promise(r => setTimeout(r, ms)), d = document.getElementById('listPanel'), s = d.querySelector('summary'), nx = document.getElementById('secPanel');
+      const w = ms => new Promise(r => setTimeout(r, ms)), d = document.getElementById('pwMore'), s = d.querySelector('summary'), nx = document.getElementById('advHead');
       const t0 = nx.getBoundingClientRect().top, kinds = new Set();
       const oa = Element.prototype.animate; Element.prototype.animate = function (k, o) { (k || []).forEach(f => Object.keys(f).forEach(x => kinds.add(x))); return oa.call(this, k, o); };
       s.click(); await w(120); const mid = [d.open, getComputedStyle(d).clipPath.startsWith('inset'), nx.getAnimations().length > 0]; await w(450);

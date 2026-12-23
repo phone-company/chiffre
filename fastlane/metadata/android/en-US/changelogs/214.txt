@@ -1,0 +1,1 @@
+Settings redesigned: each area as its own page, settings as cards with their current value, choices from a bottom sheet, switches for fingerprint and code, “?” explains the page. New colour scheme Graphite. Coloured notes: only the writing area carries the colour, bars follow the theme. Eight new tag symbols (incl. microphone, research, quote, confidential).

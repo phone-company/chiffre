@@ -98,9 +98,9 @@
     --c-violet-ink: #ffffff;
     --c-red-bg: #a8323a;
     --c-red-ac: #ff8a80;
-    --c-orange-bg: #f08a1c;
+    --c-orange-bg: #d97b1e;
     --c-orange-ac: #ffa940;
-    --c-yellow-bg: #f2c318;
+    --c-yellow-bg: #d9ae1e;
     --c-yellow-ac: #ffd54a;
     --c-green-bg: #2e7d3a;
     --c-green-ac: #7bd88a;
@@ -143,9 +143,9 @@
     --c-violet-ink: #ffffff;
     --c-red-bg: #a8323a;
     --c-red-ac: #ff8a80;
-    --c-orange-bg: #f08a1c;
+    --c-orange-bg: #d97b1e;
     --c-orange-ac: #ffa940;
-    --c-yellow-bg: #f2c318;
+    --c-yellow-bg: #d9ae1e;
     --c-yellow-ac: #ffd54a;
     --c-green-bg: #2e7d3a;
     --c-green-ac: #7bd88a;
@@ -173,7 +173,7 @@ body {
 .wrap { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
 .wrap > .wrap, .page, .filterbar { width: 100%; min-width: 0; }
 .tagrow { max-width: 100%; }
-h1, h2 { font-family: var(--font-display); margin: 0; text-wrap: balance; font-weight: 500; }
+h1, h2 { font-family: var(--font-display); margin: 0; font-weight: 500; }
 p { margin: 0; }
 [hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -297,7 +297,7 @@ body.nav .toast { bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
 #addBtn.btn.primary:disabled { opacity: 1; background: var(--sc-high); border-color: var(--outline-variant); color: var(--on-surface-variant); }
 /* Dasselbe für den Speichern-Knopf in der Kopfleiste (Editor und Notiz): leer = flache Fläche, Schrift gut lesbar */
 .w-head .btn.primary:disabled, .note-head .btn.primary:disabled { opacity: 1; background: color-mix(in srgb, var(--on-surface) 12%, transparent); color: var(--on-surface); border-color: transparent; box-shadow: none; }
-#pageWrite[data-c] .w-head .btn.primary:disabled, .note[data-c] .note-head .btn.primary:disabled { background: color-mix(in srgb, var(--ni, var(--on-surface)) 9%, transparent); color: var(--ni, var(--on-surface)); }
+/* 1.45.98: die Leisten farbiger Notizen sind im Theme, also auch „Speichern“ (noch nichts geändert) wie ohne Farbe */
 .btn.danger { color: var(--error); border-color: var(--outline); }
 .btn.danger.armed { background: var(--error); border-color: var(--error); color: var(--on-error); }
 .note .btn.danger.armed { box-shadow: 0 0 0 2px var(--surface); }
@@ -554,8 +554,8 @@ details.panel[open] > :not(summary) { margin-top: 16px; }
 
 /* Notizen */
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 4px 4px 10px; }
-.section-head h2 { font-size: calc(14px*var(--fs)); font-weight: 500; color: var(--primary); letter-spacing: 0.01em; }
-.section-head p { font-size: calc(13px*var(--fs)); color: var(--on-surface-variant); text-align: right; text-wrap: balance; }
+
+.section-head p { text-align: right; text-wrap: balance; }
 .section-head h2 { white-space: nowrap; }   /* "LÄUFT BALD AB" bleibt eine Zeile, auch bei großer Schrift */
 .notes { display: flex; flex-direction: column; gap: 10px; list-style: none; margin: 0; padding: 0; }
 .note { background: var(--sc); border: 0; border-radius: 20px; overflow: hidden; }
@@ -571,15 +571,14 @@ details.panel[open] > :not(summary) { margin-top: 16px; }
 .fin::before { content: ""; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 50%; opacity: 0.5; transition: opacity 0.2s; }
 .fin svg { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; fill: currentColor; opacity: 0; transform: scale(0.6); transition: opacity 0.2s, transform 0.2s; }
 .fin:active::before { background: var(--state); }
-.note-read-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 /* Offene Notiz = ganze Seite. Die Karte in der Liste bleibt als unsichtbarer Platzhalter stehen, die Liste dahinter verschiebt sich nie. */
 .note.open { position: fixed; inset: 0; align-self: stretch; justify-self: stretch; z-index: 9; margin: 0; border-radius: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; background: var(--cbg); padding-bottom: 0; display: flex; flex-direction: column; box-shadow: none; }
 .note.open > * { flex: none; }
-.note-bar { position: sticky; bottom: 0; z-index: 2; margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--cbg); padding: 8px max(12px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
-.note-bar-l, .note-bar-m, .note-bar-r { display: flex; align-items: center; gap: 4px; }
+.note-bar { position: sticky; bottom: 0; z-index: 2; margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px max(12px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
+.note-bar-l, .note-bar-m, .note-bar-r { display: flex; align-items: center; }
 .note-bar .btn.icon { color: inherit; }
 .note-bar .btn.icon svg { fill: currentColor; }
-.note-bar .btn.icon:disabled { opacity: 0.35; }
+
 /* Schreiben als Vollseite (wie die offene Notiz): Kopfleiste, Titel, Textfeld, untere Leiste */
 .w-new { display: none; }
 body.tidy .w-new { display: flex; }
@@ -601,14 +600,14 @@ body.tidy #pageWrite[data-c] { --wbg: var(--nb); color: var(--ni); }
 body.tidy #pageWrite[data-c] textarea#composer, body.tidy #pageWrite[data-c] input[type="text"].title-in, body.tidy #pageWrite[data-c] .w-meta, body.tidy #pageWrite[data-c] .w-head .btn.icon, body.tidy #pageWrite[data-c] .w-head .w-notes, body.tidy #pageWrite[data-c] .w-bar .btn.icon { color: var(--ni); }
 body.tidy #pageWrite[data-c] textarea#composer::placeholder, body.tidy #pageWrite[data-c] input.title-in::placeholder { color: var(--ni); opacity: 0.6; }
 body.tidy #pageWrite[data-c] input[type="text"].title-in { border-bottom-color: color-mix(in srgb, var(--ni) 30%, transparent); }
-.w-head { position: sticky; top: 0; z-index: 2; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px; box-sizing: content-box; background: var(--wbg, var(--sc)); padding: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px)); }
-.w-head-r { display: flex; align-items: center; gap: 4px; }
+.w-head { position: sticky; top: 0; z-index: 2; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px; box-sizing: content-box; padding: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px)); }
+.w-head-r { display: flex; align-items: center; }
 .w-head .btn.icon, .w-bar .btn.icon { color: inherit; }
 .w-head .btn.icon svg, .w-bar .btn.icon svg { fill: currentColor; }
-.w-head .btn.icon[aria-pressed="false"] svg { opacity: 0.55; }
-.w-bar { position: sticky; bottom: 0; z-index: 2; justify-content: space-between; align-items: center; gap: 8px; background: var(--wbg, var(--sc)); padding: 8px max(12px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
-.w-bar-l, .w-bar-m, .w-bar-r { display: flex; align-items: center; gap: 4px; }
-.w-bar .btn.icon:disabled { opacity: 0.35; }
+
+.w-bar { position: sticky; bottom: 0; z-index: 2; justify-content: space-between; align-items: center; gap: 8px; padding: 8px max(12px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
+.w-bar-l, .w-bar-m, .w-bar-r { display: flex; align-items: center; }
+
 .w-meta { align-self: flex-start; border: 0; background: transparent; color: var(--on-surface-variant); font: inherit; font-size: calc(13px*var(--fs)); padding: 2px 0 6px; text-align: left; }
 body.tidy .w-meta { display: flex; flex-wrap: wrap; gap: 2px 18px; }
 .w-meta-part { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: inherit; font: inherit; padding: 6px 0; cursor: pointer; min-height: 32px; }
@@ -616,10 +615,10 @@ body.tidy .w-meta { display: flex; flex-wrap: wrap; gap: 2px 18px; }
 .w-meta-part[aria-pressed="true"] { color: var(--primary); font-weight: 500; }   /* gesetzte Erinnerung: in der App-Farbe, damit man sie sofort sieht */
 body.tidy #pageWrite[data-c] .w-meta-part[aria-pressed="true"] { color: var(--ni); }
 .note.open .pin { display: none; }
-.note-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px; box-sizing: content-box; background: var(--cbg); padding: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px)); }
-.note-head-r { display: flex; align-items: center; gap: 4px; }
+.note-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px; box-sizing: content-box; padding: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px)); }
+.note-head-r { display: flex; align-items: center; }
 /* oben links: Pfeil mit Aufschrift, gleiche Form und Größe wie "Notizen" beim Schreiben (seit 1.45.94) */
-.note-head .head-back { width: auto; min-height: 40px; height: 40px; padding: 0 14px 0 10px; gap: 6px; border-radius: 20px; white-space: nowrap; color: inherit; }
+.note-head .head-back { width: auto; gap: 6px; white-space: nowrap; color: inherit; }
 .note-head .head-back svg { width: 22px; height: 22px; flex: none; }
 .note-head .btn.icon { color: inherit; }
 .note-head .btn.icon svg { fill: currentColor; }
@@ -634,7 +633,7 @@ body.tidy #pageWrite[data-c] .w-meta-part[aria-pressed="true"] { color: var(--ni
 .note.editing .title-wrap .pen { display: none; }
 .note.editing input[type="text"].title-in { padding-right: 0; border-bottom-color: var(--outline-variant); }
 .note.editing details.more { display: none; }   /* Erinnerung, Ablauf, Farbe, Sperre und Co. liegen im Menü (⋮), in der Glocke und im Pin */   /* der Text steht im Editor, die Vorschau wäre doppelt */
-.note-head .btn.icon[aria-pressed="false"] svg { opacity: 0.55; }
+
 .act-scrim { position: fixed; inset: 0; z-index: 11; background: rgba(0, 0, 0, 0.45); }
 .act.closing { pointer-events: none; }
 .act-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 11; max-height: 82vh; overflow-y: auto; overscroll-behavior: contain; background: var(--sc); color: var(--on-surface); border-radius: 28px 28px 0 0; padding: 20px 0 calc(16px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.25); }
@@ -652,7 +651,6 @@ li.ghost { visibility: hidden; pointer-events: none; flex: none; }
 .lk { width: 14px; height: 14px; fill: currentColor; vertical-align: -2px; margin-right: 4px; opacity: 0.85; }
 .note-links { padding: 12px 18px 10px; display: flex; flex-wrap: wrap; gap: 8px; }
 .note-xlinks { padding: 4px 18px 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.link-box .note-xlinks { padding: 6px 0; }
 .note-xlinks.back { padding-top: 0; }
 .xlink { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border-radius: 16px; border: 0; background: var(--secondary-container); color: var(--on-secondary-container); font: inherit; font-size: 0.9em; cursor: pointer; max-width: 100%; }
 .xlink span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -662,7 +660,6 @@ li.ghost { visibility: hidden; pointer-events: none; flex: none; }
 .note[data-c]:not(.expired) .xlink.inl:not(.gone), .note[data-c]:not(.expired) .note-xlinks.back .xlink { color: var(--ni); border-color: var(--ni); }   /* auf farbigen Notizen in der Schriftfarbe der Notiz, sonst verschwindet das Grün z. B. auf Gelb */
 .xlink.gone, .xlink.inl.gone { background: transparent; color: var(--on-surface-variant); border: 1px dashed var(--outline-variant); }
 
-.xlink-x { border: 0; background: none; color: inherit; font-size: 1.15em; line-height: 1; padding: 0 0 0 4px; cursor: pointer; }
 .lk-n { display: inline-flex; align-items: center; gap: 2px; color: var(--on-surface-variant); font-size: 0.85em; margin-left: 6px; }
 .lk-n svg { width: 14px; height: 14px; fill: currentColor; }
 .link-search { margin: 0 0 8px; }
@@ -699,7 +696,8 @@ li.ghost { visibility: hidden; pointer-events: none; flex: none; }
 .note[data-c="violet"] { --nb: var(--c-violet-bg); --na: var(--c-violet-ac); --ni: var(--c-violet-ink); }
 .swatches { display: flex; flex-wrap: nowrap; gap: 6px; padding: 6px; overflow-x: auto; scrollbar-width: none; }
 .swatches::-webkit-scrollbar { display: none; }
-.sw { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; background: var(--swc, transparent); position: relative; cursor: pointer; padding: 0; color: rgba(0, 0, 0, 0.75); font: 700 16px/1 var(--font-body); display: grid; place-items: center; }
+.sw { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 2px solid transparent; background: var(--swc, transparent); position: relative; cursor: pointer; padding: 0; color: rgba(0, 0, 0, 0.75); font: 700 16px/1 var(--font-body); display: grid; place-items: center; }
+@media (max-width: 380px) { .sw { width: 36px; height: 36px; } }   /* seit 1.45.97: 40 px, auf sehr schmalen Geräten 36 px, damit alle Farben in eine Reihe passen */
 .sw.none { border-color: var(--outline); color: var(--on-surface-variant); }
 .sw.none::before { content: ""; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; background: var(--outline); transform: rotate(-45deg); }
 .sw[aria-pressed="true"] { outline: 3px solid var(--primary); outline-offset: 2px; }
@@ -842,6 +840,9 @@ body:not(.nolock) #grpNoLock { display: none; }
 
 .sub h3 { margin: 0; font-size: calc(15px*var(--fs)); font-weight: 600; color: var(--on-surface); }
 .meter { display: flex; gap: 4px; margin: 2px 0 6px; }
+.meter[data-l=""] { display: none; }   /* seit 1.45.97: leeres Feld, kein Messer (sonst sahen drei graue Striche wie eine Trennlinie aus) */
+.meterwrap .sublabel:empty { display: none; }   /* ebenso die leere Bewertungszeile: keine Lücke unter dem Feld */
+.meterwrap:has(.meter[data-l=""]):not(:has(.sublabel:not(:empty))) { display: none; }   /* nichts darin zu sehen: auch der Abstand fällt weg */
 .meter i { flex: 1; height: 6px; border-radius: 3px; background: var(--outline-variant); }
 .meter[data-l="0"] i:nth-child(-n+1), .meter[data-l="1"] i:nth-child(-n+1) { background: var(--error); }
 .meter[data-l="2"] i:nth-child(-n+2) { background: var(--warn); }
@@ -861,6 +862,7 @@ body:not(.nolock) #grpNoLock { display: none; }
 .about-logo .logo { width: 72px; height: 72px; }
 .about-logo .wm { font-size: calc(24px*var(--fs)); margin: 0; }
 .empty { color: var(--on-surface-variant); text-align: center; padding: 28px 12px; background: var(--sc-low); border-radius: 20px; font-size: calc(15px*var(--fs)); }
+.empty .empty-reset { display: flex; margin: 14px auto 0; }
 
 /* Schalter (Material) */
 .check { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 16px; min-height: 48px; font-size: calc(16px*var(--fs)); color: var(--on-surface); cursor: pointer; }
@@ -872,7 +874,7 @@ body:not(.nolock) #grpNoLock { display: none; }
 
 /* Hinweis unten (Snackbar) */
 .search { position: relative; margin: 0 0 10px; }
-.search input { width: 100%; min-height: 48px; padding: 0 44px 0 16px; border: 1px solid var(--outline); border-radius: 24px; background: var(--surface-container, var(--sc-low)); color: var(--on-surface); font: inherit; font-size: calc(16px*var(--fs)); }
+.search input { width: 100%; padding: 0 44px 0 16px; border: 1px solid var(--outline); border-radius: 24px; color: var(--on-surface); font: inherit; font-size: calc(16px*var(--fs)); }
 .search input:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .search .clear { position: absolute; right: 4px; top: 4px; width: 40px; height: 40px; border: 0; border-radius: 20px; background: none; color: var(--on-surface-variant); font-size: calc(20px*var(--fs)); cursor: pointer; }
 .ck-list { display: block !important; -webkit-line-clamp: unset !important; white-space: normal !important; }
@@ -889,16 +891,16 @@ body:not(.nolock) #grpNoLock { display: none; }
 .note-body input[type=text].title-in { min-height: 0; padding: 6px 34px 8px 0; border: 0; border-bottom: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: 0; font-size: calc(20px*var(--fs)); font-weight: 600; }
 .note-body input[type=text].title-in:focus-visible { border-bottom: 2px solid var(--primary); padding-bottom: 7px; }
 .ckh, .nh { display: block; font-weight: 600; font-size: 1.06em; padding: 2px 0 5px; }
-.ck-tools { display: none; position: sticky; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); z-index: 2; margin-top: auto; justify-content: center; gap: 4px; padding: 2px 12px; background: var(--cbg); }
+.ck-tools { display: none; position: sticky; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); z-index: 2; margin-top: auto; }
 .ck-tools.on { display: flex; }
 .ck-tools.on + .note-bar { margin-top: 0; }
 /* Vorschlag "Erinnern: morgen, 10:00" über der unteren Leiste (und über den Listenpfeilen) */
-.time-hint { display: none; position: sticky; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); z-index: 2; margin-top: auto; justify-content: center; align-items: center; gap: 2px; padding: 4px 12px; background: var(--cbg); }
+.time-hint { display: none; position: sticky; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); z-index: 2; margin-top: auto; justify-content: center; align-items: center; gap: 2px; padding: 4px 12px; }
 .time-hint.on, body.tidy .w-new.time-hint.on { display: flex; }
 body.tidy .w-new.time-hint { display: none; }
 .time-hint:has(~ .ck-tools.on) { bottom: calc(108px + env(safe-area-inset-bottom, 0px)); }
 .time-hint.on ~ .ck-tools, .time-hint.on ~ .note-bar, .time-hint.on ~ .w-bar { margin-top: 0; }
-body.tidy #pageWrite .time-hint { background: var(--wbg, var(--sc)); }
+
 .th-go { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; max-width: 100%; padding: 0 14px; border: 0; border-radius: 18px; background: color-mix(in srgb, var(--primary) 16%, transparent); color: inherit; font: inherit; font-size: calc(14px*var(--fs)); font-weight: 500; cursor: pointer; }
 .th-go svg { width: 18px; height: 18px; flex: none; fill: currentColor; }
 .th-tags { display: none; flex-wrap: wrap; justify-content: center; gap: 6px; }
@@ -924,9 +926,9 @@ mark.fh { background: color-mix(in srgb, var(--primary) 28%, transparent); color
 mark.fh.cur { background: var(--primary); color: var(--on-primary, #fff); }
 body.tidy .w-new.ck-tools { display: none; }
 body.tidy .w-new.ck-tools.on { display: flex; }
-.ck-tools .btn.icon { width: 48px; min-height: 40px; color: inherit; }
+.ck-tools .btn.icon { color: inherit; }
 .ck-tools .btn.icon svg { fill: currentColor; }
-body.tidy #pageWrite .ck-tools { background: var(--wbg, var(--sc)); }
+
 body.tidy #pageWrite[data-c] .ck-tools .btn.icon { color: var(--ni); }
 .ck-more { display: block; padding-top: 2px; font-size: calc(13px*var(--fs)); opacity: 0.7; }
 .ckp { display: block; white-space: pre-wrap; padding: 3px 0; }
@@ -936,7 +938,7 @@ body.tidy #pageWrite[data-c] .ck-tools .btn.icon { color: var(--ni); }
 /* Ein Listenpunkt hat in der Vorschau höchstens zwei Zeilen, sonst wird eine schmale Kachel bei langen Punkten bildschirmhoch */
 .note:not(.open):not(.reading) .ck .ckt { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #nlWipeBtn { justify-self: start; }
-.filterbar { position: sticky; top: max(0px, env(safe-area-inset-top, 0px)); z-index: 4; background: var(--surface); padding: 6px 0 4px; margin: -6px 0 0; transition: transform 0.2s ease, visibility 0s; }
+.filterbar { position: sticky; top: max(0px, env(safe-area-inset-top, 0px)); z-index: 4; padding: 6px 0 4px; margin: -6px 0 0; transition: transform 0.2s ease, visibility 0s; }
 .filterbar.away { transform: translateY(-130%); visibility: hidden; transition: transform 0.2s ease, visibility 0s 0.2s; }
 @media (prefers-reduced-motion: reduce) { .filterbar, .filterbar.away { transition: none; } }
 .tagrow { margin: 0 0 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 4px; }
@@ -956,7 +958,7 @@ body.selecting .note.sel:not(.open)::after { content: "✓"; right: 13px; bottom
 .selbar .sel-count { flex: 1; min-width: 0; padding: 0 8px; font-weight: 600; font-size: calc(15px*var(--fs)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .selbar .btn.icon { width: 44px; min-height: 44px; flex: none; }
 .selbar .btn.icon.armed { background: var(--error); color: var(--on-error, #fff); }
-@media (max-width: 380px) { .selbar .btn.icon { width: 40px; } }
+/* seit 1.45.97: auch auf schmalen Geräten 44 px, Fingerbreite statt Zierde */
 .toast { pointer-events: none; width: max-content; }
 .toast .toast-btn { pointer-events: auto; margin-left: 14px; min-height: 32px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--inverse-surface); color: var(--inverse-on-surface); padding: 14px 18px; border-radius: 12px; font-size: calc(14px*var(--fs)); max-width: calc(100% - 32px); z-index: 20; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25); }
@@ -988,7 +990,7 @@ body.selecting .note.sel:not(.open)::after { content: "✓"; right: 13px; bottom
 }
 /* Querformat mit Tastatur: wenig Höhe. Die untere Leiste klebt dann nicht mehr fest (sie würde das Textfeld ganz verdecken), die Kopfleiste ist flacher. */
 @media (orientation: landscape) and (max-height: 480px) {
-  .w-head, .note-head { min-height: 44px; }
+  
   .w-bar, .note-bar, .ck-tools { position: static; }
   body.tidy #pageWrite textarea#composer { min-height: 120px; }
   body.tidy #pageWrite > .panel { padding-top: 2px; gap: 6px; }
@@ -1034,12 +1036,10 @@ html.simple .ico > summary > svg { display: none; }
 .back-warm-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; background: color-mix(in srgb, var(--cbg, var(--sc)) var(--bar-glass), transparent); -webkit-backdrop-filter: var(--bar-fx); backdrop-filter: var(--bar-fx); }
 /* Schreiben als Vollseite (tidyNav in app.js, seit 1.45.93): über der Notizliste steht in der Leiste nur noch "Schreiben",
    als Knopf mit gefülltem Grund statt als blasser Reiter */
-body.tidy #tabWrite { color: var(--on-surface); }
-body.tidy #tabWrite .pill { background: var(--secondary-container); color: var(--on-secondary-container); }
+
 body.tidy #tabWrite:active .pill { box-shadow: inset 0 0 0 999px var(--state); }
 body.gliding .w-head, body.gliding .w-bar, body.gliding .filterbar { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* Offene Notiz, während sie hereingleitet (slideInSheet in app.js): ihre Leisten einfarbig in der Farbe, die das Glas zeigt */
-li.note.open .glide-solid { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glide-bg); }
 body.gliding .w-head, body.gliding .w-bar { background: var(--glide-bg, var(--wbg, var(--sc))); }
 body.gliding .filterbar { background: var(--glide-bg, var(--surface)); }
 /* „Animationen entfernen“ in Android: Was sich sonst noch bewegt (drehende Pfeile, der Schalter-Knopf, das Häkchen, der
@@ -1082,21 +1082,18 @@ html.oled .note.open:not([data-c]) .note-head, html.oled .note.open:not([data-c]
 /* Listenpfeile und Zeitvorschlag liegen auf dem Blatt: keine Leiste dahinter, die Pfeile links über den Schreibwerkzeugen,
    jeder in einer festen Fläche; der Vorschlag mittig als feste, runde Fläche */
 .ck-tools, body.tidy #pageWrite .ck-tools { background: none; justify-content: flex-start; gap: 6px; padding: 2px max(12px, env(safe-area-inset-left, 0px)) 6px; pointer-events: none; }
-.ck-tools .btn.icon { pointer-events: auto; background: color-mix(in srgb, var(--cbg, var(--wbg, var(--sc))) 86%, var(--ni, var(--on-surface))); border-radius: 18px; min-height: 44px; width: 48px; }
-.time-hint, body.tidy #pageWrite .time-hint { background: var(--solid); align-self: center; width: auto; border-radius: 22px; margin-bottom: 6px; }
+.ck-tools .btn.icon { pointer-events: auto; background: color-mix(in srgb, var(--cbg, var(--wbg, var(--sc))) 86%, var(--ni, var(--on-surface))); }
+.time-hint, body.tidy #pageWrite .time-hint { background: var(--solid); align-self: center; width: auto; margin-bottom: 6px; }
 /* Liste: Kopf und Suche ohne Glas auf dem Grund der Seite; unten nur der feste Knopf "Schreiben" rechts */
 .wrap > .top { background: transparent; }
 /* Suche und Schlagwörter (1.45.96): feste Fläche wie die Leisten, die Karten laufen sauber darunter statt sichtbar hindurch. Ohne Schatten. */
 .filterbar { background: var(--surface); }
 body.tidy .tabs, html.oled body.tidy .tabs { background: none; border-top: 0; justify-content: flex-end; pointer-events: none; padding: 0 max(24px, env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) 0; }
-body.tidy #tabWrite { pointer-events: auto; flex: none; max-width: none; flex-direction: row; gap: 10px; height: 56px; padding: 0 22px 0 18px; border-radius: 28px; background: var(--primary-container); color: var(--on-primary-container); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); font: 600 calc(14px*min(var(--fs),1.15))/calc(20px*min(var(--fs),1.15)) var(--font-body); letter-spacing: 0.1px; }
+body.tidy #tabWrite { pointer-events: auto; flex: none; max-width: none; flex-direction: row; gap: 10px; background: var(--primary-container); color: var(--on-primary-container); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); font: 600 calc(14px*min(var(--fs),1.15))/calc(20px*min(var(--fs),1.15)) var(--font-body); letter-spacing: 0.1px; }
 body.tidy #tabWrite .pill { width: auto; height: auto; background: none; color: inherit; box-shadow: none; }
 body.tidy #tabWrite:active { box-shadow: inset 0 0 0 999px var(--state), 0 1px 2px rgba(0, 0, 0, 0.12); }
 /* Querformat mit Tastatur: wenig Höhe, dort ohne Blattkante (sie kostete Platz fürs Textfeld) */
-@media (orientation: landscape) and (max-height: 480px) {
-  .note-head, .w-head { margin-bottom: 0; }
-  .note-head::before, .w-head::before { display: none; }
-}
+
 /* Wenige Größen (1.45.94): jede Fläche ist 48 px hoch und ganz rund. Symbole sind Kreise, Knöpfe mit Text Pillen. Das gilt
    oben, unten, für die Listenpfeile, den Zeitvorschlag und "Schreiben". */
 .note-head .btn.icon:not(.head-back), .note-bar .btn.icon, .w-head .btn.icon, .w-bar .btn.icon, .ck-tools .btn.icon { width: 48px; min-height: 48px; height: 48px; border-radius: 24px; }
@@ -1119,6 +1116,237 @@ body.tidy #tabWrite { height: 48px; border-radius: 24px; padding: 0 20px 0 16px;
 /* Farbige Notizen im Dunkeln (1.45.94): Leiste nur 28 % dunkler als die Notiz, damit die Farbe erkennbar bleibt (Gelb kippte bei 38 % ins Braune). Ohne Farbe bleibt es bei 38 %. */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .note.open[data-c], :root:not([data-theme="light"]) #pageWrite[data-c] { --shade: 28%; } }
 :root[data-theme="dark"] .note.open[data-c], :root[data-theme="dark"] #pageWrite[data-c] { --shade: 28%; }
+/* Passphrase-Vorschlag beim Einrichten (1.45.97): die Wörter stehen als Text, nie in einem sichtbaren Eingabefeld (Tastatur-Wörterbuch) */
+.gen { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 6px; }
+.gen-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; }
+.gen-btn .i, .gen-row .i { width: 20px; height: 20px; }
+.gen-card { border-radius: 20px; background: color-mix(in srgb, var(--on-surface) 6%, transparent); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.gen-words { margin: 0; font-size: 20px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; color: var(--on-surface); user-select: none; -webkit-user-select: none; }
+.gen-note { margin: 0; font-size: 13px; line-height: 1.4; opacity: 0.75; }
+.gen-ok { margin: 0; font-size: 13px; font-weight: 500; color: var(--primary); }
+.gen-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.gen-row .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 0; min-width: 0; padding-left: 10px; padding-right: 10px; white-space: nowrap; }
+.gen-ok:not([hidden]) ~ .gen-row .btn { flex: 0 0 auto; padding-left: 16px; padding-right: 16px; }   /* übernommen: nur noch „Neu würfeln“, in normaler Breite */
+/* Einstellungen (1.45.98): Gruppen mit kleinen Überschriften; jeder Bereich öffnet sich als eigene Seite mit „← Einstellungen“
+   statt aufzuklappen. Pfeil nach rechts statt nach unten. */
+#menuSheet .set-sec-title { font-weight: 600; text-transform: uppercase; color: var(--on-surface-variant); }
+#menuSheet .set-group { margin-bottom: 0; }
+#menuSheet .setcard > details.panel:not(.sub-open) > summary::after { transform: rotate(-45deg); margin-top: 0; }
+html.oled #menuSheet .setcard > details.panel + details.panel { border-top-color: #2a3b33; }   /* Trennlinien auf echtem Schwarz eine Spur heller */
+#menuSheet .wrap { width: 100%; box-sizing: border-box; }   /* sonst schrumpft die Seite auf die Breite ihres Inhalts */
+#menuSheet.in-sub .modecard, #menuSheet.in-sub .set-sec-title, #menuSheet.in-sub .setcard > details.panel:not(.sub-open) { display: none; }
+#menuSheet.in-sub .set-group:not(.sub-host) { display: none; }
+#menuSheet.in-sub .setcard.set-group { background: transparent; overflow: visible; }
+#menuSheet.in-sub details.panel.sub-open { padding: 0 4px 24px; align-items: stretch; width: 100%; box-sizing: border-box; }
+#menuSheet.in-sub details.panel.sub-open > * { align-self: stretch; max-width: none; }
+#menuSheet.in-sub details.panel.sub-open > summary { display: none; }
+.sub-head { display: none; }
+#menuSheet.in-sub .sub-head { display: block; flex: 1; min-width: 0; margin: 0; font-family: var(--font-display); color: var(--on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#menuClose .menu-back-l { display: none; }
+#menuSheet.in-sub #menuClose { padding: 0; border-radius: 50%; flex: none; }
+#menuSheet.in-sub .sheet-top { gap: 14px; }
+#menuSheet.in-sub #menuClose .menu-back-l { display: none; }
+#menuSheet.in-sub #menuTitle { display: none; }
+/* Einstellungen: Zeilen, Pillen, Abschnittstitel */
+#menuSheet .rowed { display: none !important; }
+#menuSheet .set-sec-head { display: flex; align-items: center; gap: 12px; }
+#menuSheet .set-sec-head span { font-weight: 600; text-transform: uppercase; color: var(--on-surface-variant); white-space: nowrap; }
+#menuSheet .set-sec-head::after { content: ""; flex: 1; height: 1px; background: var(--outline-variant); }
+#menuSheet .set-pick { display: flex; align-items: center; justify-content: space-between; width: 100%; border: 0; border-radius: 0; background: transparent; color: var(--on-surface); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#menuSheet .set-pick:active { background: color-mix(in srgb, var(--on-surface) 6%, transparent); }
+#menuSheet .set-pick:not([hidden]) ~ .set-pick:not([hidden]) { border-top: 1px solid var(--outline-variant); }
+html.oled #menuSheet .set-pick:not([hidden]) ~ .set-pick:not([hidden]), html.oled #menuSheet .set-sec-head::after { border-top-color: #2a3b33; }
+html.oled #menuSheet .set-sec-head::after { background: #2a3b33; }
+#menuSheet .set-pick .set-row-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#menuSheet .set-pick strong { color: var(--on-surface); }
+#menuSheet .set-pick small { color: var(--on-surface-variant); }
+#menuSheet .set-pill { display: inline-flex; align-items: center; gap: 4px; flex: none; border: 1px solid var(--outline); color: var(--on-surface); white-space: nowrap; }
+#menuSheet .set-pill svg { fill: currentColor; }
+.act-item.pick svg { order: 2; margin-left: auto; fill: var(--primary); }
+.act-item.pick.on { background: color-mix(in srgb, var(--primary) 16%, transparent); font-weight: 500; }
+.act-note { margin: 10px max(24px, env(safe-area-inset-left, 0px)) 4px; line-height: 1.45; }
+/* Einstellungen: Statuszeile, feste Abschnitte in „Sicherheit“, Karten mit Ausklappbereich */
+#menuSheet .set-status { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; color: var(--on-surface); }
+#menuSheet .set-status svg { fill: var(--primary); flex: none; }
+body.nolock #menuSheet .set-status svg { fill: var(--on-surface-variant); }
+#secPanel details.grp > summary { display: flex; align-items: center; gap: 12px; min-height: 0; padding: 0; cursor: default; pointer-events: none; background: none; }
+#secPanel details.grp > summary::after, #secPanel details.grp > summary::-webkit-details-marker { display: none; }
+#secPanel details.grp > summary > svg, #secPanel details.grp > summary > .sublabel { display: none; }
+#secPanel details.grp > summary > span:first-of-type { font-weight: 600; text-transform: uppercase; color: var(--on-surface-variant); white-space: nowrap; }
+#secPanel details.grp > summary::before { content: ""; order: 2; flex: 1; height: 1px; background: var(--outline-variant); }
+html.oled #secPanel details.grp > summary::before { background: #2a3b33; }
+#secPanel details.grp { border: 0 !important; background: none !important; margin: 0; padding: 0; }
+#secPanel details.grp > .more-body { padding: 0; margin: 0; border: 0; }
+#menuSheet .set-page .set-card-sec { padding: 0; margin: 0; border: 0; }
+#grpNoLock .more-body.set-card-sec { padding: 6px 16px 16px; }
+#menuSheet .set-page .set-card-sec > section.sub { margin: 0; padding: 0; border: 0; }
+#menuSheet .set-page .set-card-sec > *:not([hidden]):not(.rowed) ~ *:not([hidden]):not(.rowed):not(.set-fold-body) { border-top: 1px solid var(--outline-variant); }
+html.oled #menuSheet .set-page .set-card-sec > *:not([hidden]) ~ *:not([hidden]) { border-top-color: #2a3b33; }
+#menuSheet .set-line { cursor: default; }
+#menuSheet .set-pick.set-line:active { background: transparent; }
+#menuSheet .set-page .set-fold-body { padding: 0 16px 16px; }
+#menuSheet .set-page .set-fold-body:not(.fold-open) { display: none !important; }
+#menuSheet .set-page .set-fold-body > h3, #bioStart, #bioOff, #codeOff { display: none !important; }
+#bioPanel:not(.fold-open) .lead { display: none; }
+#codePanel:not(.code-open) #codeForm { display: none; }
+#menuSheet .set-page .set-inner { margin: 4px 0 8px; }
+/* Schalter */
+.set-sw { flex: none; position: relative; border: 2px solid var(--outline); background: var(--sc-high); padding: 0; cursor: pointer; transition: background 0.15s, border-color 0.15s; -webkit-tap-highlight-color: transparent; }
+.set-sw::before { content: ""; position: absolute; inset: -8px -4px; }
+.set-sw-k { position: absolute; top: 50%; border-radius: 50%; background: var(--outline); transform: translateY(-50%); transition: left 0.15s, width 0.15s, height 0.15s, background 0.15s; }
+.set-sw[aria-checked="true"] { background: var(--primary); border-color: var(--primary); }
+.set-sw:disabled { opacity: 0.38; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .set-sw, .set-sw-k, #menuSheet .set-page .set-fold > summary .set-chev { transition: none; } }
+/* Klappzeilen (Passwort ändern, Ohne Passwort öffnen, Notfall) */
+#menuSheet .set-page details.set-fold { border: 0; margin: 0; padding: 0; background: none; border-radius: 0; }
+#menuSheet .set-page details.set-fold > summary { list-style: none; display: flex; align-items: center; cursor: pointer; color: var(--on-surface); }
+#menuSheet .set-page details.set-fold > summary::-webkit-details-marker { display: none; }
+#menuSheet .set-page details.set-fold > summary::after { display: none; }
+#menuSheet .set-page details.set-fold > summary .set-row-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#menuSheet .set-page details.set-fold > summary small, #menuSheet .set-page details.set-fold > summary .sublabel { color: var(--on-surface-variant); margin: 0; }
+#menuSheet .set-page .set-fold > summary .set-chev { width: 20px; height: 20px; fill: var(--on-surface-variant); flex: none; transition: transform 0.15s; }
+#menuSheet .set-page details.set-fold[open] > summary .set-chev { transform: rotate(90deg); }
+#menuSheet .set-page section.sub#pwPanel, #menuSheet .set-page section.sub#nlOnPanel { padding: 0; margin: 0; }
+#advPanel.set-card-sec { margin-top: 0; }
+#menuSheet .set-page details.set-fold > summary { background: transparent !important; border-radius: 0; }
+#menuSheet .set-page .set-card-sec > section.sub.set-fold-body { display: flex; flex-direction: column; gap: 12px; }
+#menuSheet .set-page .set-card-sec > section.sub.set-fold-body .lead { margin: 0; }
+/* Einstellungen: Übersicht */
+#menuSheet .setcard { background: var(--sc); border-radius: 16px; }
+#menuSheet.in-sub .setcard { background: transparent; }
+#menuSheet .setcard > details.panel:not(.sub-open) > summary .st { font-family: inherit; }
+#menuSheet .setcard > details.panel:not(.sub-open) > summary .si { width: 36px; height: 36px; }
+#menuSheet .set-sec-title { display: flex; align-items: center; gap: 12px; }
+#menuSheet .set-sec-title::after { content: ""; flex: 1; height: 1px; background: var(--outline-variant); }
+html.oled #menuSheet .set-sec-title::after { background: #2a3b33; }
+#menuSheet .setcard.modecard { background: var(--sc); padding: 14px 16px; }
+#menuSheet #menuClose { padding: 0; border-radius: 50%; flex: none; }
+#menuSheet .sheet-top { gap: 14px; }
+/* Einstellungen: Abstände */
+#menuSheet .setcard > details.panel:not(.sub-open) { padding: 0 18px; }
+#menuSheet .setcard > details.panel:not(.sub-open) > summary { margin: 0 -18px; }
+#menuSheet .set-page .set-card-sec > section.sub.set-fold-body, #menuSheet .set-page details.set-fold > .more-body { padding: 0 18px 18px; }
+#menuSheet .set-sec-head, #menuSheet .set-sec-title, #secPanel details.grp > summary { margin-top: 24px; }
+#menuSheet #advHead { margin-top: 24px; }
+/* Einstellungen: jede Einstellung eine eigene Karte */
+#menuSheet .set-rows, #menuSheet .set-page .set-card-sec, #menuSheet .setcard:not(.modecard) { background: transparent !important; display: flex; flex-direction: column; }
+#menuSheet .set-rows > *, #menuSheet .set-page .set-card-sec > *, #menuSheet .setcard:not(.modecard) > details.panel { background: var(--sc); border-top: 0 !important; }
+#menuSheet .set-rows > .rowed, #menuSheet .set-page .set-card-sec > .rowed { display: none !important; }
+#menuSheet.in-sub .setcard:not(.modecard) { border-radius: 0; overflow: visible; }
+#menuSheet.in-sub .setcard:not(.modecard) > details.panel { background: transparent; }
+#grpNoLock .more-body.set-card-sec { background: var(--sc) !important; border-radius: 20px; }
+#menuSheet .set-page .set-inner { background: transparent !important; border-radius: 14px; }
+#menuSheet .set-page .set-inner > * { background: var(--sc-high); }
+/* Klappzeilen: Dreieck links */
+#menuSheet .set-page details.set-fold > summary .set-tri { width: 24px !important; height: 24px !important; flex: none; fill: var(--on-surface-variant); margin-left: -4px; transition: transform 0.15s; }
+#menuSheet .set-page details.set-fold[open] > summary .set-tri { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { #menuSheet .set-page details.set-fold > summary .set-tri { transition: none; } }
+/* Statuszeile */
+#menuSheet .set-status .ok { fill: var(--primary); }
+#menuSheet .set-status .nl { fill: var(--on-surface-variant); }
+body.nolock #menuSheet .set-status .ok, body:not(.nolock) #menuSheet .set-status .nl { display: none; }
+/* Hilfe rechts im Kopf */
+#subHelp { display: none; }
+#menuSheet.in-sub #subHelp:not([hidden]) { display: grid; place-items: center; margin-left: auto; flex: none; border-radius: 50%; background: transparent; color: var(--on-surface); }
+#subHelp svg { fill: currentColor; }
+.act-help { white-space: pre-line; margin: 4px max(24px, env(safe-area-inset-left, 0px)) 8px; line-height: 1.5; font-size: calc(15px*var(--fs)); color: var(--on-surface); }
+/* Einstellungen: Kopf, Statuszeile, Schatten */
+#menuSheet .sheet-top { padding-top: 8px; padding-bottom: 8px; }
+#menuSheet #menuClose, #menuSheet.in-sub #menuClose { background: var(--sc-high); }
+#menuSheet.in-sub .sub-head, #menuSheet #menuTitle { letter-spacing: -0.01em; }
+#menuSheet .set-status { min-height: 32px; background: var(--sc); }
+#menuSheet .set-rows, #menuSheet .set-page .set-card-sec, #menuSheet .setcard:not(.modecard) { border-radius: 0; overflow: visible; }
+#menuSheet .set-rows > *, #menuSheet .set-page .set-card-sec > *, #menuSheet .setcard:not(.modecard) > details.panel { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18); }
+#menuSheet .set-page .set-card-sec > .fold-open { box-shadow: none; }
+#menuSheet.in-sub .setcard:not(.modecard) > details.panel { box-shadow: none; border-radius: 0; }
+.set-sw[aria-checked="true"] .set-sw-k { background: var(--on-primary); }
+/* Einstellungen: Maße nach der Vorlage */
+#menuSheet .sheet-top { min-height: 64px; }
+#menuSheet #menuClose, #menuSheet.in-sub #menuClose { width: 44px; height: 44px; min-height: 44px; }
+#menuSheet #menuClose svg { width: 24px; height: 24px; }
+#menuSheet.in-sub .sub-head, #menuSheet #menuTitle { font-size: calc(21px*var(--fs)); font-weight: 700; }
+#menuSheet.in-sub #subHelp:not([hidden]) { width: 44px; height: 44px; }
+#subHelp svg { width: 26px; height: 26px; }
+#menuSheet .set-status { padding: 7px 16px 7px 10px; font-size: calc(13px*var(--fs)); }
+#menuSheet .set-status svg { width: 20px; height: 20px; }
+#menuSheet .set-pick, #menuSheet .set-page details.set-fold > summary, #menuSheet .setcard > details.panel:not(.sub-open) > summary { padding: 16px 18px; gap: 16px; }
+#menuSheet .set-pick .set-row-tx, #menuSheet .set-page details.set-fold > summary .set-row-tx { gap: 2px; }
+#menuSheet .set-pick strong, #menuSheet .set-page details.set-fold > summary strong, #menuSheet .setcard > details.panel:not(.sub-open) > summary .st { font-size: calc(15.5px*var(--fs)); font-weight: 600; }
+#menuSheet .set-pick small, #menuSheet .set-page details.set-fold > summary small, #menuSheet .set-page details.set-fold > summary .sublabel, #menuSheet .setcard > details.panel:not(.sub-open) > summary .ss { font-size: calc(12.5px*var(--fs)); line-height: 1.35; }
+#menuSheet .set-sec-head, #menuSheet .set-sec-title, #secPanel details.grp > summary, #menuSheet #advHead { margin: 24px 0 10px; }
+#menuSheet .set-sec-head:first-of-type { margin-top: 8px; }
+#menuSheet .set-sec-head span, #menuSheet .set-sec-title, #secPanel details.grp > summary > span:first-of-type { font-size: calc(12px*var(--fs)); letter-spacing: 0.05em; }
+#menuSheet .set-sec-head::after, #menuSheet .set-sec-title::after, #secPanel details.grp > summary::before { opacity: 0.7; }
+#menuSheet .set-rows > *, #menuSheet .set-page .set-card-sec > *, #menuSheet .setcard:not(.modecard) > details.panel { border-radius: 16px; }
+#menuSheet .set-page .set-card-sec > .fold-open { border-radius: 0 0 16px 16px; }
+#menuSheet .set-page .set-card-sec > .set-pick:has(+ .fold-open) { border-radius: 16px 16px 0 0; }
+#menuSheet .setcard.modecard { border-radius: 16px; }
+#menuSheet .set-pill { min-height: 40px; padding: 0 12px 0 16px; border-radius: 999px; font-size: calc(13.5px*var(--fs)); font-weight: 600; border-width: 1px; }
+#menuSheet .set-pill svg { width: 20px; height: 20px; }
+.set-sw { width: 48px; height: 28px; border-radius: 14px; }
+.set-sw-k { left: 5px; width: 14px; height: 14px; }
+.set-sw[aria-checked="true"] .set-sw-k { left: 22px; width: 20px; height: 20px; }
+/* Einstellungen: enge Abstände wie in der Vorlage */
+#menuSheet .set-pick, #menuSheet .set-page details.set-fold > summary, #menuSheet .setcard > details.panel:not(.sub-open) > summary { min-height: 64px; padding-top: 12px; padding-bottom: 12px; }
+#menuSheet .set-rows, #menuSheet .set-page .set-card-sec, #menuSheet .setcard:not(.modecard) { gap: 2px; }
+#menuSheet .set-page .set-card-sec > .fold-open { margin-top: -2px; }
+#menuSheet .set-status { margin: 12px 0 2px; }
+#menuSheet:not(.in-sub) .setcard.modecard { margin-bottom: 0; }
+#menuSheet:not(.in-sub) .set-sec-title { margin: 8px 0 -6px; }
+/* Rückgängig/Wiederholen auf farbigen Notizen (1.45.98): der Kreis bleibt sichtbar, auch wenn der Knopf gerade nicht geht;
+   gedämpft wird nur das Zeichen. Auf farbigen Notizen kommt der Kreis aus der Notiztinte statt aus dem Grundton. */
+.note-bar .btn.icon:disabled, .w-bar .btn.icon:disabled, .note-head .btn.icon:disabled, .w-head .btn.icon:disabled { opacity: 1; }
+.note-bar .btn.icon:disabled svg, .w-bar .btn.icon:disabled svg, .note-head .btn.icon:disabled svg, .w-head .btn.icon:disabled svg { opacity: 0.35; }
+.note[data-c], body.tidy #pageWrite[data-c] { --btn-fill: color-mix(in srgb, var(--ni, var(--on-surface)) 12%, transparent); }
+/* Nur die Schreibfläche trägt die Notizfarbe (1.45.98): Kopf- und Fußleiste bleiben im Theme, wie bei einer Notiz ohne Farbe.
+   So sind Knöpfe und Zeichen auf jeder Notizfarbe gleich gut zu sehen, auch bei eigenen Farben. */
+.note.open[data-c] .note-head, .note.open[data-c] .note-bar, #pageWrite[data-c] .w-head, #pageWrite[data-c] .w-bar {
+  --cbg: var(--sc); --wbg: var(--sc); --shade: 7%;
+  --btn-fill: color-mix(in srgb, var(--on-surface) 8%, transparent);
+  color: var(--on-surface);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .note.open[data-c] :is(.note-head, .note-bar), :root:not([data-theme="light"]) #pageWrite[data-c] :is(.w-head, .w-bar) { --shade: 38%; } }
+:root[data-theme="dark"] .note.open[data-c] :is(.note-head, .note-bar), :root[data-theme="dark"] #pageWrite[data-c] :is(.w-head, .w-bar) { --shade: 38%; }
+html.oled .note.open[data-c] :is(.note-head, .note-bar), html.oled #pageWrite[data-c] :is(.w-head, .w-bar) { --tone: #000000; }
+body.tidy #pageWrite[data-c] .w-head .btn.icon, body.tidy #pageWrite[data-c] .w-head .w-notes, body.tidy #pageWrite[data-c] .w-bar .btn.icon, body.tidy #pageWrite[data-c] #wBack,
+.note.open[data-c] .note-head .btn.icon, .note.open[data-c] .note-bar .btn.icon, .note.open[data-c] .note-head .head-back { color: var(--on-surface); }
+/* Einstellungen: Schalter aus Kontrollkästchen, Knöpfe als Zeilen, kurze Einleitung */
+#menuSheet .set-page .set-intro, #menuSheet .set-page #remindWebNote { font-size: calc(13px*var(--fs)); line-height: 1.45; color: var(--on-surface-variant); margin: 2px 4px 4px; }
+#menuSheet label.set-check { display: flex; align-items: center; gap: 16px; cursor: pointer; }
+#menuSheet label.set-check .set-row-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#menuSheet .set-row-tx .sublabel:not(:empty) ~ .set-hint, #menuSheet .set-hint:empty { display: none; }
+#menuSheet .set-row-tx .sublabel { margin: 0; font-size: calc(12.5px*var(--fs)); line-height: 1.35; color: var(--on-surface-variant); }
+input.set-sw-in { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 48px; height: 28px; margin: 0; border-radius: 14px; border: 2px solid var(--outline); background: var(--sc-high); cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+input.set-sw-in::after { content: ""; position: absolute; top: 50%; left: 5px; width: 14px; height: 14px; border-radius: 50%; background: var(--outline); transform: translateY(-50%); transition: left 0.15s, width 0.15s, height 0.15s, background 0.15s; }
+input.set-sw-in:checked { background: var(--primary); border-color: var(--primary); }
+input.set-sw-in:checked::after { left: 22px; width: 20px; height: 20px; background: var(--on-primary); }
+input.set-sw-in:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+input.set-sw-in:disabled { opacity: 0.38; }
+@media (prefers-reduced-motion: reduce) { input.set-sw-in, input.set-sw-in::after { transition: none; } }
+#menuSheet button.set-act { color: var(--on-surface); }
+#menuSheet button.set-act .set-chev, #menuSheet .set-pill .set-chev, #menuSheet #symRowBtn .set-pill svg { width: 20px; height: 20px; fill: var(--on-surface-variant); flex: none; }
+#menuSheet .set-page .set-card-sec > div:not(.set-fold-body):not([hidden]) { padding: 0; }
+#menuSheet .set-page .set-card-sec > div.stack { gap: 0; }
+#menuSheet .set-page .set-boxcard { background: var(--sc); border-radius: 16px; padding: 16px 18px; margin-bottom: 2px; }
+#menuSheet .set-page #morningOpts { padding: 0 18px 16px; }
+#menuSheet .set-page .set-card-sec > .stack, #menuSheet .set-page .set-card-sec > div { margin: 0; }
+#remindNative.stack { gap: 0; }
+#menuSheet label.set-check { flex-direction: row; justify-content: space-between; min-height: 64px; }
+#menuSheet label.set-check input.set-sw-in { order: 2; }
+#menuSheet .set-page .set-card-sec > details.set-fold { background: var(--sc) !important; }
+#menuSheet .set-page .set-card-sec > details.set-fold > summary { background: transparent !important; }
+#menuSheet .set-page #morningOpts label.field { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; font-size: calc(15.5px*var(--fs)); font-weight: 600; }
+#menuSheet .set-page #morningOpts input[type="time"] { width: auto; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--outline); background: transparent; font-weight: 600; font-size: calc(13.5px*var(--fs)); }
+#menuSheet .set-page #morningOpts { display: flex; flex-direction: column; gap: 10px; }
+#menuSheet .set-status svg.i:not(.ok) { fill: var(--on-surface-variant); }
+#menuSheet .set-page > .set-sec-head { margin-top: 24px; }
+/* Fällige Erinnerung auf farbigen Notizen im Dunkeln (1.45.99): auf Notizen mit heller Schrift lag weiße Schrift auf einem hellen Gelb (Kontrast 3,2–3,7).
+   Der Hinweis bekommt dort einen dunkleren Grund; Gelb und Orange haben dunkle Schrift und bleiben wie bisher. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .note[data-c]:not([data-c="yellow"]):not([data-c="orange"]) .note-row .remind-line[data-u="today"] { background: color-mix(in srgb, #e9b85c 32%, rgba(0, 0, 0, 0.5)); } :root:not([data-theme="light"]) .note[data-c]:not([data-c="yellow"]):not([data-c="orange"]) .note-row .remind-line[data-u="week"] { background: color-mix(in srgb, #7fa6cc 32%, rgba(0, 0, 0, 0.5)); } }
+:root[data-theme="dark"] .note[data-c]:not([data-c="yellow"]):not([data-c="orange"]) .note-row .remind-line[data-u="today"] { background: color-mix(in srgb, #e9b85c 32%, rgba(0, 0, 0, 0.5)); }
+:root[data-theme="dark"] .note[data-c]:not([data-c="yellow"]):not([data-c="orange"]) .note-row .remind-line[data-u="week"] { background: color-mix(in srgb, #7fa6cc 32%, rgba(0, 0, 0, 0.5)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .note[data-c]:not([data-c="yellow"]):not([data-c="orange"]) .note-actions .btn:not(.primary) { background: rgba(0, 0, 0, 0.16); } }
+:root[data-theme="dark"] .note[data-c]:not([data-c="yellow"]):not([data-c="orange"]) .note-actions .btn:not(.primary) { background: rgba(0, 0, 0, 0.16); }
 </style>
 <style id="dynColors"></style>
 </head>
@@ -1144,7 +1372,19 @@ body.tidy #tabWrite { height: 48px; border-radius: 24px; padding: 0 20px 0 16px;
       <div class="meterwrap" id="pwMeterWrap" hidden>
         <div class="meter" id="pwMeter" data-l="" aria-hidden="true"><i></i><i></i><i></i></div>
         <p class="sublabel" id="pwMeterText" aria-live="polite"></p>
-        <p class="sublabel">Tipp: Am besten 5 bis 6 zufällige Wörter, mit Bindestrich verbunden. Das merkt man sich leicht und es ist sehr schwer zu erraten.</p>
+        <p class="sublabel">Eigene Passphrase: am besten 5 bis 6 zufällige Wörter mit Bindestrich.</p>
+      </div>
+      <div id="genWrap" class="gen" hidden>
+        <button class="btn gen-btn" type="button" id="genBtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM7.5 18a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm0-9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4.5 4.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4.5 4.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm0-9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg><span>Passphrase vorschlagen</span></button>
+        <div class="gen-card" id="genCard" hidden>
+          <p class="gen-words" id="genWords"></p>
+          <p class="gen-note" id="genNote">Fünf zufällige Wörter, auf diesem Gerät erzeugt. Schreib sie auf Papier oder merk sie dir. Chiffre kann sie nicht wiederherstellen.</p>
+          <p class="gen-ok" id="genOk" hidden>Übernommen. Tippe sie jetzt unten einmal selbst ab.</p>
+          <div class="gen-row">
+            <button class="btn" type="button" id="genAgain"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM7.5 18a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm0-9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4.5 4.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4.5 4.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm0-9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg><span>Neu würfeln</span></button>
+            <button class="btn primary" type="button" id="genTake"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg><span>Übernehmen</span></button>
+          </div>
+        </div>
       </div>
       <label class="field" id="pw2Wrap" for="pw2" hidden>Passwort wiederholen
         <input type="password" id="pw2" autocomplete="off">
@@ -1333,8 +1573,9 @@ body.tidy #tabWrite { height: 48px; border-radius: 24px; padding: 0 20px 0 16px;
 <div class="sheet" id="menuSheet" role="dialog" aria-modal="true" aria-labelledby="menuTitle" hidden>
   <div class="wrap">
     <header class="top sheet-top">
-      <button class="btn icon" id="menuClose" type="button" aria-label="Schließen"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg><span class="sr">Schließen</span></button>
+      <button class="btn icon" id="menuClose" type="button" aria-label="Schließen"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg><span class="sr">Schließen</span><span class="menu-back-l">Einstellungen</span></button>
       <h2 id="menuTitle">Einstellungen</h2>
+      <h2 class="sub-head" id="subHead" aria-live="polite"></h2>
     </header>
         <div class="setcard modecard">
           <p class="sublabel mode-label">Funktionsumfang</p>
@@ -1345,7 +1586,8 @@ body.tidy #tabWrite { height: 48px; border-radius: 24px; padding: 0 20px 0 16px;
           <input type="checkbox" id="advToggle" hidden aria-hidden="true" tabindex="-1">
           <p class="sublabel" id="advNote">Zeigt zusätzliche Funktionen, etwa die Suche in einer Notiz, Verweise und das Sperren einzelner Notizen.</p>
         </div>
-        <div class="setcard">
+        <p class="set-sec-title" id="secLook">Anzeige</p>
+        <div class="setcard set-group">
         <details class="panel" id="themePanel">
           <summary><span class="si" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.3-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.3c3 0 5.4-2.4 5.4-5.4C22.7 6.4 18 3 12 3zM6.5 12a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg></span><span class="stx"><span class="st">Aussehen</span><span class="sublabel ss" id="sumTheme"></span></span></summary>
           <div>
@@ -1370,6 +1612,7 @@ body.tidy #tabWrite { height: 48px; border-radius: 24px; padding: 0 20px 0 16px;
               <button class="chip" type="button" data-pal="dynamic" aria-pressed="true" hidden>Hintergrundbild</button>
               <button class="chip" type="button" data-pal="green" aria-pressed="false">Chiffre-Grün</button>
               <button class="chip" type="button" data-pal="paper" aria-pressed="false">Papier</button>
+              <button class="chip" type="button" data-pal="graphite" aria-pressed="false">Graphit</button>
             </div>
             <p class="sublabel" style="margin-top:8px">Papier: warmer Papierton im Hellen, weiches Anthrazit im Dunkeln, gedämpfte Farben. Ruhiger für die Augen.</p>
           </div>
@@ -1438,6 +1681,9 @@ body.tidy #tabWrite { height: 48px; border-radius: 24px; padding: 0 20px 0 16px;
             </div>
           </div>
         </details>
+        </div>
+        <p class="set-sec-title" id="secProt">Schutz</p>
+        <div class="setcard set-group">
         <details class="panel" id="secPanel">
           <summary><span class="si" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg></span><span class="stx"><span class="st">Sicherheit</span><span class="sublabel ss" id="sumSec"></span></span></summary>
           <p class="warnbox simple-only" id="advActive" hidden></p>
@@ -1455,6 +1701,18 @@ body.tidy #tabWrite { height: 48px; border-radius: 24px; padding: 0 20px 0 16px;
                 <label class="field" for="nlNew">Neues Passwort
                   <input type="password" id="nlNew" autocomplete="new-password">
                 </label>
+                <div id="genNlWrap" class="gen">
+                  <button class="btn gen-btn" type="button" id="genNlBtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM7.5 18a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm0-9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4.5 4.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4.5 4.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm0-9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg><span>Passphrase vorschlagen</span></button>
+                  <div class="gen-card" id="genNlCard" hidden>
+                    <p class="gen-words" id="genNlWords"></p>
+                    <p class="gen-note" id="genNlNote">Fünf zufällige Wörter, auf diesem Gerät erzeugt. Schreib sie auf Papier oder merk sie dir. Chiffre kann sie nicht wiederherstellen.</p>
+                    <p class="gen-ok" id="genNlOk" hidden>Übernommen. Tippe sie jetzt unten einmal selbst ab.</p>
+                    <div class="gen-row">
+                      <button class="btn" type="button" id="genNlAgain"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM7.5 18a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm0-9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4.5 4.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4.5 4.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm0-9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg><span>Neu würfeln</span></button>
+                      <button class="btn primary" type="button" id="genNlTake"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg><span>Übernehmen</span></button>
+                    </div>
+                  </div>
+                </div>
                 <label class="field" for="nlNew2">Neues Passwort wiederholen
                   <input type="password" id="nlNew2" autocomplete="new-password">
                 </label>
@@ -1555,6 +1813,18 @@ body.tidy #tabWrite { height: 48px; border-radius: 24px; padding: 0 20px 0 16px;
               <div class="meter" id="pwNewMeter" data-l="" aria-hidden="true"><i></i><i></i><i></i></div>
               <p class="sublabel" id="pwNewMeterText" aria-live="polite"></p>
             </div>
+            <div id="genChWrap" class="gen">
+              <button class="btn gen-btn" type="button" id="genChBtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM7.5 18a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm0-9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4.5 4.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4.5 4.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm0-9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg><span>Passphrase vorschlagen</span></button>
+              <div class="gen-card" id="genChCard" hidden>
+                <p class="gen-words" id="genChWords"></p>
+                <p class="gen-note" id="genChNote">Fünf zufällige Wörter, auf diesem Gerät erzeugt. Schreib sie auf Papier oder merk sie dir. Chiffre kann sie nicht wiederherstellen.</p>
+                <p class="gen-ok" id="genChOk" hidden>Übernommen. Tippe sie jetzt unten einmal selbst ab.</p>
+                <div class="gen-row">
+                  <button class="btn" type="button" id="genChAgain"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM7.5 18a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm0-9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4.5 4.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4.5 4.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm0-9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg><span>Neu würfeln</span></button>
+                  <button class="btn primary" type="button" id="genChTake"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg><span>Übernehmen</span></button>
+                </div>
+              </div>
+            </div>
             <label class="field" for="pwNew2">Neues Passwort wiederholen
               <input type="password" id="pwNew2" autocomplete="off">
             </label>
@@ -1630,43 +1900,6 @@ body.tidy #tabWrite { height: 48px; border-radius: 24px; padding: 0 20px 0 16px;
             </div>
           </details>
         </section>
-        </details>
-
-        <details class="panel" id="remindPanel">
-          <summary><span class="si" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg></span><span class="stx"><span class="st">Benachrichtigungen</span><span class="sublabel ss" id="sumRemind"></span></span></summary>
-          <p class="lead" id="remindWebNote">Benachrichtigungen bei Erinnerung und Ablauf gibt es nur in der Android-App. Hier erscheinen betroffene Notizen oben, sobald du Chiffre öffnest.</p>
-          <div class="stack" id="remindNative" hidden>
-          <label class="check" for="remindToggle"><input type="checkbox" id="remindToggle"> Benachrichtigungen bei Erinnerung und Ablauf</label>
-          <div id="alarmWrap" hidden>
-            <label class="check" for="alarmToggle"><input type="checkbox" id="alarmToggle"> Erinnerungen wie ein Wecker</label>
-            <p class="sublabel adv-only" style="margin-top:6px">Klingelt auch im Vibrationsmodus und wiederholt sich, bis du reagierst. „Nicht stören“ gilt weiter, außer du erlaubst dort Wecker.</p>
-          </div>
-          <button class="btn small adv-only" type="button" id="remindSound" hidden>Ton und Vibration ändern</button>
-          <div id="morningWrap" class="stack" hidden>
-            <label class="check" for="morningToggle"><input type="checkbox" id="morningToggle"> Morgen-Überblick</label>
-            <div id="morningOpts" class="stack" hidden>
-              <label class="field" for="morningTime">Uhrzeit
-                <input type="time" id="morningTime" value="07:30" step="300">
-              </label>
-              <p class="sublabel adv-only" id="morningNext"></p>
-              <div class="chips adv-only" id="morningDays" role="group" aria-label="Wochentage">
-                <button class="chip" type="button" data-d="0">Mo</button><button class="chip" type="button" data-d="1">Di</button><button class="chip" type="button" data-d="2">Mi</button><button class="chip" type="button" data-d="3">Do</button><button class="chip" type="button" data-d="4">Fr</button><button class="chip" type="button" data-d="5">Sa</button><button class="chip" type="button" data-d="6">So</button>
-              </div>
-            </div>
-            <p class="sublabel adv-only" style="margin-top:6px">Eine kurze Benachrichtigung, was heute ansteht, etwa „Heute: 2 Erinnerungen · 1 Notiz läuft ab“. Ohne Inhalt, und nur wenn etwas ansteht.</p>
-          </div>
-          <label class="field adv-only" for="warnSel">Vorwarnung vor dem automatischen Löschen
-            <select id="warnSel">
-              <option value="1">1 Stunde vorher</option>
-              <option value="6">6 Stunden vorher</option>
-              <option value="12">12 Stunden vorher</option>
-              <option value="24">1 Tag vorher</option>
-            </select>
-          </label>
-          <p class="lead adv-only">Die Benachrichtigungen sind neutral: „Eine Notiz ist abgelaufen“ und, bei Notizen mit automatischem Löschen, „Eine Notiz wird bald gelöscht“. Der Text der Notiz steht nie darin.</p>
-          <p class="lead adv-only" id="remindNext" aria-live="polite"></p>
-          <button class="btn quiet small adv-only" type="button" id="remindTest" hidden>Benachrichtigung testen</button>
-          </div>
         </details>
 
         <details class="panel" id="backup">
@@ -1755,6 +1988,49 @@ body.tidy #tabWrite { height: 48px; border-radius: 24px; padding: 0 20px 0 16px;
           </details>
         </details>
 
+        </div>
+        <p class="set-sec-title" id="secHint">Hinweise</p>
+        <div class="setcard set-group">
+        <details class="panel" id="remindPanel">
+          <summary><span class="si" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg></span><span class="stx"><span class="st">Benachrichtigungen</span><span class="sublabel ss" id="sumRemind"></span></span></summary>
+          <p class="lead" id="remindWebNote">Benachrichtigungen bei Erinnerung und Ablauf gibt es nur in der Android-App. Hier erscheinen betroffene Notizen oben, sobald du Chiffre öffnest.</p>
+          <div class="stack" id="remindNative" hidden>
+          <label class="check" for="remindToggle"><input type="checkbox" id="remindToggle"> Benachrichtigungen bei Erinnerung und Ablauf</label>
+          <div id="alarmWrap" hidden>
+            <label class="check" for="alarmToggle"><input type="checkbox" id="alarmToggle"> Erinnerungen wie ein Wecker</label>
+            <p class="sublabel adv-only" style="margin-top:6px">Klingelt auch im Vibrationsmodus und wiederholt sich, bis du reagierst. „Nicht stören“ gilt weiter, außer du erlaubst dort Wecker.</p>
+          </div>
+          <button class="btn small adv-only" type="button" id="remindSound" hidden>Ton und Vibration ändern</button>
+          <div id="morningWrap" class="stack" hidden>
+            <label class="check" for="morningToggle"><input type="checkbox" id="morningToggle"> Morgen-Überblick</label>
+            <div id="morningOpts" class="stack" hidden>
+              <label class="field" for="morningTime">Uhrzeit
+                <input type="time" id="morningTime" value="07:30" step="300">
+              </label>
+              <p class="sublabel adv-only" id="morningNext"></p>
+              <div class="chips adv-only" id="morningDays" role="group" aria-label="Wochentage">
+                <button class="chip" type="button" data-d="0">Mo</button><button class="chip" type="button" data-d="1">Di</button><button class="chip" type="button" data-d="2">Mi</button><button class="chip" type="button" data-d="3">Do</button><button class="chip" type="button" data-d="4">Fr</button><button class="chip" type="button" data-d="5">Sa</button><button class="chip" type="button" data-d="6">So</button>
+              </div>
+            </div>
+            <p class="sublabel adv-only" style="margin-top:6px">Eine kurze Benachrichtigung, was heute ansteht, etwa „Heute: 2 Erinnerungen · 1 Notiz läuft ab“. Ohne Inhalt, und nur wenn etwas ansteht.</p>
+          </div>
+          <label class="field adv-only" for="warnSel">Vorwarnung vor dem automatischen Löschen
+            <select id="warnSel">
+              <option value="1">1 Stunde vorher</option>
+              <option value="6">6 Stunden vorher</option>
+              <option value="12">12 Stunden vorher</option>
+              <option value="24">1 Tag vorher</option>
+            </select>
+          </label>
+          <p class="lead adv-only">Die Benachrichtigungen sind neutral: „Eine Notiz ist abgelaufen“ und, bei Notizen mit automatischem Löschen, „Eine Notiz wird bald gelöscht“. Der Text der Notiz steht nie darin.</p>
+          <p class="lead adv-only" id="remindNext" aria-live="polite"></p>
+          <button class="btn quiet small adv-only" type="button" id="remindTest" hidden>Benachrichtigung testen</button>
+          </div>
+        </details>
+
+        </div>
+        <p class="set-sec-title" id="secInfo">Info</p>
+        <div class="setcard set-group">
         <details class="panel" id="aboutPanel">
           <summary><span class="si" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg></span><span class="stx"><span class="st">Über Chiffre</span><span class="sublabel ss" id="sumAbout"></span></span></summary>
           <div class="about-logo" id="aboutLogo" aria-hidden="true"></div>
@@ -1788,6 +2064,10 @@ body.tidy #tabWrite { height: 48px; border-radius: 24px; padding: 0 20px 0 16px;
             <p class="sublabel" style="margin-bottom:4px">Quellcode</p>
             <p id="aboutRepo" class="sel"></p>
             <button class="btn small" type="button" id="aboutRepoCopy" style="margin-top:8px">Kopieren</button>
+          </div>
+          <div>
+            <p class="sublabel" style="margin-bottom:4px">Wortlisten für Passphrasen</p>
+            <p>Deutsch: dys2p/wordlists-de (CC0). Englisch: BIP39 (MIT).</p>
           </div>
           <p class="lead">Alles bleibt auf diesem Gerät. Chiffre sendet nichts ins Internet.</p>
         </details>
