@@ -1,0 +1,1 @@
+Going back now looks the same everywhere: notes, settings and their sub-pages shrink and slide out to the side at the same speed, whether swiped, via the arrow or the back button. The full page is already behind: the overview behind a sub-page, the list with the note's card behind a note. The list is rebuilt only after letting go.

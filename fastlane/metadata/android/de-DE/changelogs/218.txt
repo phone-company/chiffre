@@ -1,0 +1,1 @@
+Die untere Leiste im Editor und auf der Schreiben-Seite zeichnet jetzt Android selbst. Ab Android 15 fährt sie mit der Tastatur hoch und runter, statt vorauszuspringen. Wächst die Tastatur nachträglich (Vorschlagsleiste), steht die Leiste schon richtig, sobald Chiffre die volle Höhe einmal gesehen hat. Enthält 1.46.1: Zurück sieht überall gleich aus.

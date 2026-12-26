@@ -1,0 +1,1 @@
+Zurück sieht jetzt überall gleich aus: Notiz, Einstellungen und ihre Unterseiten werden kleiner und gleiten zur Seite hinaus, gleich schnell, ob gewischt, per Pfeil oder mit der Zurück-Taste. Dahinter steht schon die vollständige Seite: die Übersicht hinter einer Unterseite, die Liste samt Karte hinter einer Notiz. Die Liste baut sich erst nach dem Loslassen neu auf.

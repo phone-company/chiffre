@@ -3,8 +3,6 @@
     <string name="app_name">Chiffre</string>
     <string name="backup_saved">Backup saved</string>
     <string name="backup_failed">Backup could not be saved</string>
-    <string name="export_saved">Export saved</string>
-    <string name="export_failed">Export could not be saved</string>
     <string name="save_interrupted">Saving was interrupted, nothing was saved. Please try again.</string>
     <string name="notif_channel">Note expiry</string>
     <string name="notif_channel_remind">Note reminders</string>
@@ -23,7 +21,6 @@
     <string name="morning_remind_many">Today: %1$d reminders</string>
     <string name="morning_exp_one">1 note expires</string>
     <string name="morning_exp_many">%1$d notes expire</string>
-    <string name="notif_test">Test: reminders work</string>
     <string name="bio_title_unlock">Unlock Chiffre</string>
     <string name="bio_title_enable">Confirm fingerprint</string>
     <string name="bio_cancel">Cancel</string>

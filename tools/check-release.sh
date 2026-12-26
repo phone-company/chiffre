@@ -22,8 +22,10 @@ ver = find(r'versionName\s*=\s*"([^"]+)"', gradle); code = find(r'versionCode\s*
 check("build.gradle.kts: Version und Code gefunden", ver and code, (ver, code))
 page = read("app/src/main/assets/index.html")
 app_js = read("app/src/main/assets/app.js")
-html = page + "\n<script>" + app_js + "</script>\n"   # der Programmcode steht seit 1.45.75 in app.js; geprüft wird beides zusammen
-check("index.html: kein eingebettetes Skript, nur app.js (die CSP verbietet Inline-Skripte)", re.findall(r'<script\b[^>]*>', page) == ['<script src="app.js">'] and re.search(r"script-src 'self' 'wasm-unsafe-eval';", page) is not None and "script-src 'unsafe-inline'" not in page, re.findall(r'<script\b[^>]*>', page))
+cf1_js = read("app/src/main/assets/cf1.js")   # CF1-Format seit 1.47.0, eine eigene Datei ohne Abhängigkeiten
+qr_js = read("app/src/main/assets/qr.js")     # QR-Erzeuger seit 1.47.0, ebenso
+html = page + "\n<script>" + qr_js + "</script>\n<script>" + cf1_js + "</script>\n<script>" + app_js + "</script>\n"   # der Programmcode steht seit 1.45.75 in eigenen Dateien; geprüft wird alles zusammen
+check("index.html: kein eingebettetes Skript, nur qr.js, cf1.js und app.js (die CSP verbietet Inline-Skripte)", re.findall(r'<script\b[^>]*>', page) == ['<script src="qr.js">', '<script src="cf1.js">', '<script src="app.js">'] and re.search(r"script-src 'self' 'wasm-unsafe-eval';", page) is not None and "script-src 'unsafe-inline'" not in page, re.findall(r'<script\b[^>]*>', page))
 check("app.js: ABOUT.version = " + str(ver), find(r'ABOUT = \{ version: "([^"]+)"', html) == ver, find(r'ABOUT = \{ version: "([^"]+)"', html))
 fd = read("fdroid/app.chiffre.notes.yml")
 check("fdroid: versionName, commit und CurrentVersion = " + str(ver), find(r'versionName:\s*(\S+)', fd) == ver and find(r'commit:\s*v(\S+)', fd) == ver and find(r'CurrentVersion:\s*(\S+)', fd) == ver)
@@ -43,6 +45,10 @@ _miss = [f for f in sorted(os.listdir("app/src/main/assets")) if f != "sw.js" an
 check("Service Worker: alle Dateien der Web-App stehen in FILES (offline nutzbar)", not _miss, _miss)
 check("Service Worker: Cache-Name ist chiffre-v" + str(code) + " (gleich versionCode, damit ein Update alte Dateien sicher ersetzt)", find(r'CACHE = "([^"]+)"', sw) == "chiffre-v" + str(code), find(r'CACHE = "([^"]+)"', sw))
 
+# Android-Leiste (seit 1.46.2): ihre Symbole sind aus denselben Pfaden erzeugt wie die der Seite
+_gb = subprocess.run([sys.executable, "tools/gen-bar-icons.py", "--check"], capture_output=True, text=True)
+check("Android-Leiste: Symbole passen zu app.js (tools/gen-bar-icons.py --check)", _gb.returncode == 0, _gb.stdout.strip())
+
 # Argon2-Modul: das eingebettete ist das aus tools/argon2/
 b64 = find(r'const ARGON_B64 = "([^"]+)"', html)
 wasm = open("tools/argon2/argon2id.wasm", "rb").read()
@@ -59,7 +65,7 @@ if shutil.which("node"):
     js = "\n;\n".join(re.findall(r'<script>([\s\S]*?)</script>', html))
     open("/tmp/_chiffre_check.js", "w", encoding="utf-8").write(js)
     r = subprocess.run(["node", "--check", "/tmp/_chiffre_check.js"], capture_output=True, text=True)
-    check("app.js: JavaScript ist syntaktisch gültig", r.returncode == 0, r.stderr.strip()[:200])
+    check("qr.js, cf1.js und app.js: JavaScript ist syntaktisch gültig", r.returncode == 0, r.stderr.strip()[:200])
 else: print("INFO    node fehlt, Syntaxprüfung übersprungen")
 
 # Versprechen: kein Internet
@@ -68,7 +74,7 @@ perms = sorted(re.findall(r'uses-permission android:name="android\.permission\.(
 check("Manifest: nur die erwarteten Berechtigungen, kein INTERNET", perms == ["POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "SCHEDULE_EXACT_ALARM", "USE_BIOMETRIC", "USE_EXACT_ALARM"], perms)
 check("Manifest: allowBackup=false, kein Klartext-Verkehr", 'allowBackup="false"' in mf and 'usesCleartextTraffic="false"' in mf)
 net = re.findall(r'\b(fetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|navigator\.serviceWorker\.register)', re.sub(r'/\*[\s\S]*?\*/|//[^\n]*', '', html))
-check("index.html und app.js: keine Netzwerk-Aufrufe (nur eigener Service Worker erlaubt)", set(net) <= {"navigator.serviceWorker.register"}, sorted(set(net)))
+check("index.html, qr.js, cf1.js und app.js: keine Netzwerk-Aufrufe (nur eigener Service Worker erlaubt)", set(net) <= {"navigator.serviceWorker.register"}, sorted(set(net)))
 ext = re.findall(r'<(?:script|link|img|iframe)[^>]+(?:src|href)="(https?://[^"]+)"', html)
 check("index.html: keine fremden Skripte, Stile, Bilder oder Rahmen", not ext, ext[:3])
 check("MainActivity: kein Internet-Zugriff im Java-Code", not re.search(r'HttpURLConnection|java\.net\.URL\b|OkHttp|Socket\(', read("app/src/main/java/app/chiffre/MainActivity.java")))

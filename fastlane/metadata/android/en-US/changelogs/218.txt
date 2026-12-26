@@ -1,0 +1,1 @@
+The bottom bar in the editor and on the write page is now drawn by Android itself. From Android 15 it moves up and down with the keyboard instead of jumping ahead. If the keyboard grows afterwards (suggestion strip), the bar is already in place once Chiffre has seen its full height. Includes 1.46.1: going back looks the same everywhere.

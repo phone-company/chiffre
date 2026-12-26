@@ -42,7 +42,9 @@ import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.ViewGroup;
+import android.view.Gravity;
 import android.view.WindowInsets;
+import android.view.WindowInsetsAnimation;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.view.animation.PathInterpolator;
@@ -117,6 +119,8 @@ public class MainActivity extends Activity {
     private static final String PREFS_LOCK = "chiffre_lock";
 
     private WebView web;
+    /** Untere Leiste im Editor als Android-Element (seit 1.46.2), siehe NoteBar. */
+    private NoteBar noteBar;
     /** Zurückwischen ab Android 13: der Rückruf ist nur angemeldet, solange in der Web-App etwas zu schließen ist (sonst übernimmt das System). */
     private Object backCallback;
     private boolean backActive = false;
@@ -124,10 +128,19 @@ public class MainActivity extends Activity {
     private Uri captureUri;
     private String captureName;
     private String pendingSave;
-    private boolean pendingExport;
     private long stoppedAt = 0L;
     /** Gilt nur für einen Rückweg: Dateiauswahl oder Speichern des Systems soll nicht sperren. */
     private boolean skipLockOnce = false;
+    /*
+     * Abdeckung (seit 1.47.0): Beim Verlassen legt sich eine deckende Fläche in der Farbe der Seite über den Inhalt. Android zeigt
+     * beim Zurückkehren sonst zuerst das letzte Bild von vorher (eine offene Notiz, einen QR-Code), bis die Seite neu gezeichnet
+     * ist, also auch dann, wenn Chiffre gleich sperrt. Die Fläche geht erst weg, wenn das Bild nach dem Zurückkehren (und nach
+     * einem fälligen Sperren) wirklich gezeichnet ist; spätestens nach 1,5 Sekunden, damit sie nie hängen bleibt.
+     */
+    private View shade;
+    private long shadeSeq = 0L;
+    private boolean shadeFromPause = false;   // nur pausiert, nicht verlassen: beim Weitermachen gleich wieder weg
+    private final Handler shadeHandler = new Handler(Looper.getMainLooper());
 
     /** Kopierte Notiztexte werden nach dieser Zeit wieder aus der Zwischenablage entfernt. */
     private static final long CLIP_CLEAR_MS = 30_000L;
@@ -182,6 +195,17 @@ public class MainActivity extends Activity {
         web.setBackgroundColor(Color.TRANSPARENT);
         root.addView(web, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        noteBar = new NoteBar(this, i -> web.evaluateJavascript("window.chiffreNbarTap && window.chiffreNbarTap(" + i + ")", null));
+        root.addView(noteBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1, Gravity.BOTTOM));
+        shade = new View(this);
+        shade.setVisibility(View.GONE);
+        shade.setClickable(true);   // solange sie liegt, geht kein Tipp an die Seite darunter
+        shade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        root.addView(shade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // Die Leiste fährt beim Aufgehen der Tastatur durch den unteren Rand (dort, wo die Tastatur gleich sein wird): dort nicht
+        // abschneiden, sonst ist sie während der Bewegung unsichtbar und erscheint erst oben
+        root.setClipToPadding(false);
+        root.setClipChildren(false);
         setContentView(root);
         holdSplashUntilReady(root);
         // Letzte Hintergrundfarbe der Seite sofort malen, damit beim Start nichts aufblitzt
@@ -813,7 +837,115 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Tastatur (seit 1.46.2, Android 15+): die Seite nimmt wie bisher sofort ihre Endhöhe an. Die untere Leiste ist ein
+    // Android-Element (NoteBar) und wird im selben Bild wie die Tastatur verschoben.
+    // Vorgriff (lift): Manche Tastaturen kommen erst niedriger und wachsen einen Augenblick später ohne Bewegung um ihre
+    // Vorschlagsleiste. Android meldet diesen Sprung ein, zwei Bilder zu spät, die Leiste sprang dann hinterher. Deshalb merkt
+    // sich Chiffre die volle Höhe der Tastatur (je Fenstergröße) und stellt die Leiste gleich dorthin; den Raum darunter füllt sie
+    // in ihrer Farbe. Kommt die Vorschlagsleiste, schiebt sie sich darunter, ohne dass die Knöpfe sich bewegen. Bleibt sie dreimal
+    // hintereinander aus, gilt die niedrigere Höhe.
+    private boolean imeMoving = false;
+    private int imeFull = 0, imeFullKey = 0, imeMiss = 0, lift = 0;
+
+    private void applyLift(View root) {
+        if (noteBar == null) return;
+        noteBar.setRide(-lift, lift);
+        if (web != null) {
+            float d = getResources().getDisplayMetrics().density;
+            web.evaluateJavascript("window.chiffreNbarLift && window.chiffreNbarLift(" + Math.round(lift / d) + ")", null);
+        }
+    }
+
+    private void updateLift(View v, WindowInsets insets, int bottom) {
+        int key = v.getWidth() * 100003 + v.getHeight();   // je Fenstergröße (Drehen, geteilter Bildschirm)
+        if (key != imeFullKey) {   // gemerkte Höhe für diese Fenstergröße (überdauert den Neustart; nur eine Zahl in Pixeln)
+            imeFullKey = key; imeMiss = 0;
+            imeFull = getSharedPreferences("chiffre_ui", MODE_PRIVATE).getInt("ime_full_" + key, 0);
+        }
+        int fullWas = imeFull;
+        int was = lift;
+        if (insets.isVisible(WindowInsets.Type.ime())) {
+            int ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
+            if (ime >= imeFull) { imeFull = ime; imeMiss = 0; }
+            int gap = imeFull - ime, limit = Math.round(160 * getResources().getDisplayMetrics().density);
+            lift = gap > 0 && gap <= limit ? gap : 0;
+            if (gap > limit) imeFull = ime;
+        } else {
+            lift = 0;
+        }
+        if (imeFull != fullWas) saveImeFull();
+        if (!imeMoving && (lift != was || noteBar != null && noteBar.getTranslationY() != -lift)) applyLift(v);
+    }
+
+    private void saveImeFull() {
+        if (imeFullKey != 0) getSharedPreferences("chiffre_ui", MODE_PRIVATE).edit().putInt("ime_full_" + imeFullKey, imeFull).apply();
+    }
+
+    /** Nach dem Aufgehen der Tastatur: kam die Vorschlagsleiste wieder nicht, zählt das; nach drei Malen gilt die niedrigere Höhe. */
+    private void settleLift(View root) {
+        WindowInsets w = root.getRootWindowInsets();
+        if (w == null || !w.isVisible(WindowInsets.Type.ime())) return;
+        int ime = w.getInsets(WindowInsets.Type.ime()).bottom;
+        if (ime < imeFull) {
+            if (++imeMiss >= 3) { imeFull = ime; imeMiss = 0; lift = 0; saveImeFull(); applyLift(root); }
+        } else {
+            imeMiss = 0;
+        }
+    }
+
     private void applyInsets(View root) {
+        if (Build.VERSION.SDK_INT >= 35) {
+            root.setWindowInsetsAnimationCallback(new WindowInsetsAnimation.Callback(WindowInsetsAnimation.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+                private int startBottom = -1, endBottom = 0;
+                private float liftStart = 0, liftEnd = 0;
+
+                private int bottomOf(WindowInsets w) {
+                    return w.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime()).bottom;
+                }
+
+                private void ride(int now) {
+                    if (noteBar == null || startBottom < 0) return;
+                    float f = endBottom == startBottom ? 1f : Math.max(0f, Math.min(1f, (now - startBottom) / (float) (endBottom - startBottom)));
+                    float l = liftStart + (liftEnd - liftStart) * f;   // der Vorgriff wächst bzw. schwindet mit der Bewegung
+                    noteBar.setRide(endBottom - now - l, l);
+                }
+
+                @Override
+                public void onPrepare(WindowInsetsAnimation animation) {
+                    if ((animation.getTypeMask() & WindowInsets.Type.ime()) == 0) return;
+                    imeMoving = true;
+                    startBottom = -1;
+                    liftStart = lift;
+                    WindowInsets w = root.getRootWindowInsets();
+                    if (w != null) startBottom = bottomOf(w);
+                }
+
+                @Override
+                public WindowInsetsAnimation.Bounds onStart(WindowInsetsAnimation animation, WindowInsetsAnimation.Bounds bounds) {
+                    if ((animation.getTypeMask() & WindowInsets.Type.ime()) == 0) return bounds;
+                    endBottom = root.getPaddingBottom();   // die Seite hat schon ihre Endhöhe
+                    liftEnd = lift;
+                    ride(startBottom);
+                    return bounds;
+                }
+
+                @Override
+                public WindowInsets onProgress(WindowInsets insets, List<WindowInsetsAnimation> running) {
+                    for (WindowInsetsAnimation a : running) {
+                        if ((a.getTypeMask() & WindowInsets.Type.ime()) != 0) { ride(bottomOf(insets)); break; }
+                    }
+                    return insets;
+                }
+
+                @Override
+                public void onEnd(WindowInsetsAnimation animation) {
+                    if ((animation.getTypeMask() & WindowInsets.Type.ime()) == 0) return;
+                    imeMoving = false;
+                    applyLift(root);
+                    if (endBottom > startBottom) root.postDelayed(() -> settleLift(root), 1500);   // wächst sie noch nach, ist das bis dahin passiert
+                }
+            });
+        }
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             int left;
             int top;
@@ -830,6 +962,7 @@ public class MainActivity extends Activity {
                 right = i.right;
                 bottom = i.bottom;
                 v.setPadding(left, top, right, bottom);
+                if (Build.VERSION.SDK_INT >= 35) updateLift(v, insets, bottom);
                 return WindowInsets.CONSUMED;
             }
             left = insets.getSystemWindowInsetLeft();
@@ -973,6 +1106,32 @@ public class MainActivity extends Activity {
 
     /** Brücke für die Web-App. Nur Dateien der App selbst laufen im WebView. */
     private final class Bridge {
+        /**
+         * Untere Leiste als Android-Element (seit 1.46.2). Die Seite beschreibt sie als JSON (siehe NoteBar). Rückgabe false:
+         * nicht darstellbar (etwa ein unbekanntes Symbol), dann behält die Seite ihre eigene Leiste. Ist sie sichtbar, meldet
+         * die Hülle das mit window.chiffreNbarShown(seq); erst dann blendet die Seite ihre eigene Leiste aus.
+         */
+        @JavascriptInterface
+        public boolean setNoteBar(String json) {
+            if (json == null || json.length() > 20000) return false;
+            final org.json.JSONObject spec;
+            try {
+                spec = new org.json.JSONObject(json);
+            } catch (org.json.JSONException e) {
+                return false;
+            }
+            final boolean ok = NoteBar.usable(spec);
+            final boolean on = ok && spec.optBoolean("on");
+            final long seq = spec.optLong("seq", 0);
+            runOnUiThread(() -> {
+                if (noteBar == null) return;
+                if (!on) { noteBar.setVisibility(View.GONE); return; }
+                noteBar.apply(spec);
+                noteBar.post(() -> web.evaluateJavascript("window.chiffreNbarShown && window.chiffreNbarShown(" + seq + ")", null));
+            });
+            return ok;
+        }
+
         @JavascriptInterface
         public void saveFile(String name, String text) {
             if (name == null || text == null || text.length() > MAX_SAVE_CHARS) {
@@ -980,18 +1139,7 @@ public class MainActivity extends Activity {
             }
             final String safeName = name.replaceAll("[^A-Za-z0-9._-]", "_");
             final String content = text;
-            runOnUiThread(() -> startSave(safeName, content, false));
-        }
-
-        /** Klartext-Export als Markdown-Datei. Zählt nicht als Sicherung. */
-        @JavascriptInterface
-        public void saveTextFile(String name, String text) {
-            if (name == null || text == null || text.length() > MAX_SAVE_CHARS) {
-                return;
-            }
-            final String safeName = name.replaceAll("[^A-Za-z0-9._-]", "_");
-            final String content = text;
-            runOnUiThread(() -> startSave(safeName, content, true));
+            runOnUiThread(() -> startSave(safeName, content));
         }
 
         /** Wie lange die App im Hintergrund bleiben darf, bevor sie sich sperrt: 0, 60 oder 300 Sekunden. */
@@ -999,11 +1147,6 @@ public class MainActivity extends Activity {
         public void setLockDelay(int seconds) {
             int s = seconds <= 0 ? 0 : (seconds <= 60 ? 60 : 300);
             getSharedPreferences(PREFS_LOCK, MODE_PRIVATE).edit().putInt("seconds", s).apply();
-        }
-
-        @JavascriptInterface
-        public int getLockDelay() {
-            return lockDelaySeconds();
         }
 
         /** Freier Speicher im internen Speicher der App in MB, oder -1, wenn er sich nicht ermitteln lässt. */
@@ -1073,6 +1216,8 @@ public class MainActivity extends Activity {
                 if ("confirm".equals(k)) c = Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY;
                 else if ("reject".equals(k)) c = Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.REJECT : HapticFeedbackConstants.LONG_PRESS;
                 else if ("long".equals(k)) c = HapticFeedbackConstants.LONG_PRESS;
+                // Tastenanschlag (seit 1.47.0, Code-Tastenfeld): deutlich spürbarer als der Uhr-Tick, gleich für jede Taste
+                else if ("key".equals(k)) c = Build.VERSION.SDK_INT >= 27 ? HapticFeedbackConstants.KEYBOARD_TAP : HapticFeedbackConstants.VIRTUAL_KEY;
                 else c = HapticFeedbackConstants.CLOCK_TICK;
                 web.performHapticFeedback(c);
             });
@@ -1389,16 +1534,16 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** Abdeckung beim Zurückkehren (seit 1.47.0): die Seite hat ihren Stand gezeichnet. Nur die Nummer des laufenden Vorgangs zählt. */
+        @JavascriptInterface
+        public void shadeReady(long seq) {
+            runOnUiThread(() -> shadeReadyUi(seq));
+        }
+
         /** "an;nächster;anzahl;erlaubt;genau", nur Zeitpunkte und Zahlen, nie Text von Notizen. */
         @JavascriptInterface
         public String reminderStatus() {
             return Reminders.status(MainActivity.this);
-        }
-
-        /** Test-Benachrichtigung in einer Minute. 0 = geplant, 1 = Meldungen nicht erlaubt. */
-        @JavascriptInterface
-        public int testReminder() {
-            return Reminders.scheduleTest(MainActivity.this) ? 0 : 1;
         }
 
         /** 0 = nicht möglich, 1 = kein Fingerabdruck eingerichtet, 2 = bereit. */
@@ -2030,12 +2175,11 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void startSave(String name, String text, boolean export) {
+    private void startSave(String name, String text) {
         pendingSave = text;
-        pendingExport = export;
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType(export ? "text/markdown" : "application/json");
+        intent.setType("application/json");
         intent.putExtra(Intent.EXTRA_TITLE, name);
         try {
             skipLockOnce = true;
@@ -2043,7 +2187,7 @@ public class MainActivity extends Activity {
         } catch (ActivityNotFoundException e) {
             skipLockOnce = false;
             pendingSave = null;
-            Toast.makeText(this, Lang.of(this).getString(export ? R.string.export_failed : R.string.backup_failed), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Lang.of(this).getString(R.string.backup_failed), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -2052,12 +2196,10 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_SAVE) {
             String text = pendingSave;
-            boolean export = pendingExport;
             pendingSave = null;
-            pendingExport = false;
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 if (text != null) {
-                    writeText(data.getData(), text, export);
+                    writeText(data.getData(), text);
                 } else {
                     // Android hat Chiffre neu aufgebaut, während der Speichern-Dialog offen war (etwa beim Wechsel auf dunkel
                     // oder bei knappem Speicher): Der Inhalt ist weg, die Datei hat Android aber schon angelegt. Eine leere
@@ -2401,7 +2543,7 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private void writeText(final Uri uri, final String text, final boolean export) {
+    private void writeText(final Uri uri, final String text) {
         new Thread(() -> {
             boolean ok = false;
             try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
@@ -2415,11 +2557,9 @@ public class MainActivity extends Activity {
             }
             final boolean done = ok;
             runOnUiThread(() -> {
-                Toast.makeText(this, Lang.of(this).getString(
-                        export ? (done ? R.string.export_saved : R.string.export_failed)
-                                : (done ? R.string.backup_saved : R.string.backup_failed)),
+                Toast.makeText(this, Lang.of(this).getString(done ? R.string.backup_saved : R.string.backup_failed),
                         Toast.LENGTH_SHORT).show();
-                if (done && !export && web != null) {
+                if (done && web != null) {
                     web.evaluateJavascript("window.chiffreSaved && window.chiffreSaved();", null);
                 }
             });
@@ -2547,6 +2687,10 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        if (shadeFromPause) {   // nur kurz pausiert (etwas lag darüber), Chiffre war nie weg: Abdeckung gleich wieder weg
+            shadeFromPause = false;
+            liftShade();
+        }
         if (bioAutoPending && hasWindowFocus()) {
             scheduleBioAuto();
         }
@@ -2555,6 +2699,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         resumed = false;
+        // Abdeckung schon hier, solange Chiffre noch sichtbar ist (seit 1.47.0): Nur so wird sie noch gezeichnet und ist das letzte
+        // Bild, das Android aufhebt. Erst in onStop war das Fenster schon unsichtbar; beim Zurückkehren über das App-Symbol zeigte
+        // die Öffnen-Animation dann gelegentlich das alte Bild (die offene Notiz), bevor der Sperrbildschirm kam.
+        showShade();
+        shadeFromPause = true;
         super.onPause();
     }
 
@@ -2571,16 +2720,22 @@ public class MainActivity extends Activity {
     protected void onStop() {
         super.onStop();
         stoppedAt = SystemClock.elapsedRealtime();
+        showShade();
+        shadeFromPause = false;   // wirklich verlassen: onStart entscheidet (sperren, dann Abdeckung weg)
         // Chiffre ist nicht mehr zu sehen: eine offene Fingerabdruck-Abfrage beenden und nichts als "läuft" stehen
         // lassen. Eine geplante automatische Abfrage wartet auf die Rückkehr.
         if (bioAutoScheduled) {
             bioHandler.removeCallbacks(bioAutoRun);
             bioAutoScheduled = false;
-            bioAutoPending = true;
         }
         if (bioGate.busy()) {
             bioLog("app verlassen: abfrage beendet");
         }
+        // Seit 1.47.0: Beim Zurückkehren fragt Chiffre von selbst nach dem Fingerabdruck, auch wenn die Abfrage beim Verlassen
+        // schon offen war (Android beendet sie dann, oft schon vor onStop, als hättest du sie selbst abgebrochen; bis 1.46
+        // musste man danach auf „Fingerabdruck“ tippen). Ob wirklich gefragt wird, entscheidet die Seite (chiffreBioWanted:
+        // noch gesperrt, Fingerabdruck an, kein Code offen); ist Chiffre entsperrt, passiert nichts.
+        bioAutoPending = true;
         Biometrics.cancelActive();
         bioGate.reset();
     }
@@ -2590,10 +2745,63 @@ public class MainActivity extends Activity {
         super.onStart();
         if (stoppedAt != 0L && web != null && !skipLockOnce
                 && SystemClock.elapsedRealtime() - stoppedAt >= lockDelaySeconds() * 1000L) {
-            web.evaluateJavascript("window.chiffreLock && window.chiffreLock();", null);
+            web.evaluateJavascript("window.chiffreLock && window.chiffreLock();", v -> liftShade());
+        } else {
+            liftShade();
         }
         skipLockOnce = false;
         stoppedAt = 0L;
+    }
+
+    private void showShade() {
+        if (shade == null) {
+            return;
+        }
+        shadeSeq++;
+        shadeHandler.removeCallbacksAndMessages(null);
+        int c = nightNow() ? 0xFF121514 : 0xFFF6F8F7;
+        android.graphics.drawable.Drawable bg = getWindow().getDecorView().getBackground();
+        if (bg instanceof ColorDrawable) {
+            c = ((ColorDrawable) bg).getColor() | 0xFF000000;   // die Farbe der Seite, immer deckend
+        }
+        shade.setBackgroundColor(c);
+        shade.setVisibility(View.VISIBLE);
+    }
+
+    /**
+     * Nimmt die Abdeckung weg, sobald die Seite ihren jetzigen Stand (nach einem fälligen Sperren) wirklich gezeichnet hat.
+     * Seit 1.47.0 meldet sich die Seite dafür selbst: nach zwei gezeichneten Bildern ruft sie shadeReady. Erst dann, und nach
+     * einem weiteren Bild der Hülle (VisualStateCallback), geht die Fläche weg. Nur "bereit zum Zeichnen" reichte nicht: Für
+     * einen Augenblick war noch das alte Bild (die offene Notiz) zu sehen. Spätestens nach 1,5 Sekunden geht sie trotzdem weg.
+     */
+    private void liftShade() {
+        if (shade == null || shade.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        final long seq = ++shadeSeq;
+        shadeHandler.removeCallbacksAndMessages(null);
+        shadeHandler.postDelayed(() -> shadeOff(seq), 1500);
+        web.evaluateJavascript("requestAnimationFrame(() => requestAnimationFrame(() => { try { window.ChiffreNative.shadeReady(" + seq
+                + "); } catch (e) {} }));", null);
+    }
+
+    private void shadeOff(long seq) {
+        if (seq == shadeSeq && shade != null) {
+            shade.setVisibility(View.GONE);
+        }
+    }
+
+    /** Die Seite hat zweimal gezeichnet: noch ein Bild der Hülle abwarten, dann die Abdeckung wegnehmen. */
+    private void shadeReadyUi(long seq) {
+        if (seq != shadeSeq || shade == null || shade.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        web.postVisualStateCallback(seq, new WebView.VisualStateCallback() {
+            @Override
+            public void onComplete(long requestId) {
+                shadeHandler.post(() -> shadeOff(requestId));
+            }
+        });
     }
 
     @Override

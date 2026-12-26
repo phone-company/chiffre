@@ -10,9 +10,10 @@ Encrypted notes with an expiry date. Every note gets an expiry date when you cre
 - Optional neutral notifications ("A note has expired", and before automatic deletion "A note will be deleted soon", warning time adjustable from 1 hour to 1 day) without note text, can be switched off at any time
 - Reminders for single notes (date and time): the app notifies you without any content, the note sits at the top when you open the app and can be moved on with "Done" or "+1 h". If you want, it repeats daily, weekly, monthly, yearly or at a custom interval ("Done" then jumps to the next date, and the note does not expire while the series is running). The notification stays until you react and has the buttons "In 15 min", "Tomorrow morning" and "Done". It vibrates strongly (three long pulses). If you want, it rings like an alarm clock, even in vibrate mode, until you respond
 - Focus view: at most four cards with what matters most (due reminders, expired notes, reminders and expiry in the next 24 hours, pinned notes); a switch at the top shows all notes. Reminders show a calm time label: amber for today, blue for this week, grey for later
-- "Paper" colour scheme (warm paper tone, soft charcoal in the dark) and symbols for labels that appear on every card
+- "Paper" colour scheme (warm paper tone, soft charcoal in the dark)
 - Sharing from other apps: articles, links or text, images and PDFs from the share menu land in the Write screen after unlocking
-- Label suggestions while typing #
+- Note as a QR code (Advanced): the title and text of a note are encrypted with five random words and shown as a QR code, with no network and no Bluetooth. On the other device the camera reads the code and Chiffre opens it with the words. Images are not included. Format: [docs/CF1.md](docs/CF1.md)
+- Label suggestions while typing #; in Advanced a label can be renamed or removed in all notes at once
 - Unfinished notes are not lost: unsaved text in the Write screen is kept as an encrypted draft across locking and restarts
 - Earlier versions: up to 5 older states per note, encrypted, restorable
 - Note links (Advanced mode): the link sits in the text as "→ Title", the target note shows "Linked from"
@@ -21,12 +22,13 @@ Encrypted notes with an expiry date. Every note gets an expiry date when you cre
 - Screenshots and the preview in the app switcher are blocked
 - Locks itself in the background: immediately, after 1 or after 5 minutes (adjustable, default 1 minute)
 - Optional: unlock with your fingerprint, in addition to the password. In the "Advanced" feature set you can add a code (4 to 8 digits) as a second step after the fingerprint
+- The code after the fingerprint is typed on Chiffre's own number keys, not through a keyboard app. Optionally scrambled: the digits are in a different place every time it opens and after every wrong code, so the movement of your fingers does not give the code away
 - Optional panic code (Advanced): a second code (4 to 8 digits) that deletes the vault immediately and without asking, if someone forces you to open the app
 - Encrypted backup as a file, to restore or to move to another device, with an adjustable backup reminder. In the "Advanced" feature set the app can also write it to a folder of your choice when it locks (one file, no internet)
-- Plain-text export (Advanced): all notes as one Markdown file for any text editor or other notes apps. It is not encrypted, so the app asks for your password and a confirmation first. Images, drawings and read-and-gone notes are left out
+- Leaving Chiffre without the app: `tools/chiffre-export.py` opens a backup file on a computer with the password and puts notes (Markdown), images, drawings and attached PDFs into a folder. Since 1.47.0 the app itself has no unencrypted export
 - Notes that delete themselves after reading (after closing or after one hour, "Advanced")
 - Optional, Advanced: wipe the vault after 5, 10 or 20 wrong passwords (off by default)
-- Checklists with boxes, also mixed with normal text in the same note: finished items move down (can be switched off) and return to their old place when unchecked, "Uncheck all" restores the original list, sub-items by indenting, items can be moved with arrow buttons in "Advanced", delete all finished items at once. Every note has its own title, tags with #keyword
+- Checklists with boxes, also mixed with normal text in the same note: finished items move down and return to their old place when unchecked, "Uncheck all" restores the original list, sub-items by indenting, items can be moved with arrow buttons in "Advanced", delete all finished items at once. Every note has its own title, tags with #keyword
 - Search across notes (only in the unlocked vault, the search text is not stored) and, in "Advanced", also inside a note; "Undo" after deleting, sorting by expiry or latest edit
 - Note list as list, tiles or compact (two lines per note)
 - Note colours: six fixed colours, plus up to 12 custom ones in Advanced mode (colour wheel, brightness, hex code)
@@ -54,7 +56,7 @@ Requires Android 8.0 (API 26) or newer.
 30:62:23:26:8B:B1:1A:DF:8F:1C:16:6B:C1:CD:DB:27:3B:54:4E:F8:75:18:8A:BC:DA:EB:30:9D:ED:7A:FC:F9
 ```
 
-You can check it with `apksigner verify --print-certs chiffre-1.46.0.apk`. It shows the same value in lowercase and without colons:
+You can check it with `apksigner verify --print-certs chiffre-1.47.0.apk`. It shows the same value in lowercase and without colons:
 
 ```
 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9
@@ -79,7 +81,7 @@ Chiffre protects stored notes when someone has access to the device or its stora
 - The password cannot be reset. If you forget it, you cannot get to the notes any more. So make backups.
 - Security depends on the password. Argon2id makes guessing expensive, but it does not save a weak password. Use a long passphrase, for example five random words. New passwords need at least 12 characters, and an indicator estimates the strength. Under Settings > Change password you can set a new one later; older backup files then stay readable with the old password. Vaults created with an earlier version are upgraded to Argon2id automatically the next time you unlock.
 - Chiffre does not protect against malware on the unlocked device, against someone watching your screen, or against keyloggers.
-- Images are scaled down (longest side 1280 pixels) and stored individually, encrypted with the same key, in the app's storage, not inside the vault text. The original in your gallery stays unchanged and unencrypted until you delete it yourself. A backup file contains the images, "Copy text" does not. Up to 12 images per note, 60 in total.
+- Images are scaled down (longest side 1280 pixels) and stored individually, encrypted with the same key, in the app's storage, not inside the vault text. The original in your gallery stays unchanged and unencrypted until you delete it yourself. A backup file contains the images. Up to 12 images per note, 60 in total.
 - The expiry date is for tidiness. It is not forensically secure deletion.
 - Automatic deletion only happens the next time you unlock the app, because only then can Chiffre read the notes. Until then the note stays on the device, encrypted. An automatically deleted note cannot be brought back, except from an older backup.
 - For the reminders the app remembers the points in time of your notes (expiry, warning and reminder of a note; for repeating reminders also the next dates; only times, never text) unencrypted in the app's private storage. If you tap "In 15 min", "Tomorrow morning" or "Done" in the notification, Android only keeps "date → new time" until the app is opened next; the app then applies it to the note. Without reminders this storage stays empty. The alarm is exact as far as Android allows it.

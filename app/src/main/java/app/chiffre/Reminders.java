@@ -59,7 +59,7 @@ final class Reminders {
     private static final long[] VIBRATE = {0L, 700L, 300L, 700L, 300L, 700L};
     private static final int ID_EXPIRED = 1;
     private static final int ID_WARNING = 2;
-    private static final int ID_TEST = 3;
+    // 3 war die Test-Benachrichtigung (bis 1.46), frei lassen
     private static final int ID_REMIND = 4;
     private static final int ID_MORNING = 5;
 
@@ -74,7 +74,6 @@ final class Reminders {
     static final int MORNING_ALL_DAYS = 0x7F;
     static final String EXTRA_OPEN = "app.chiffre.notes.OPEN";
     private static final String KEY_MORNING_DONE = "morning_done";   // Tag (JJJJMMTT), an dem der Überblick zuletzt dran war
-    private static final long TEST_DELAY_MS = 60_000L;
     private static final int MAX_ENTRIES = 500;
 
     private Reminders() {}
@@ -548,28 +547,6 @@ final class Reminders {
                 + (next == null ? "" : String.valueOf(next.kind) + next.time) + ";"
                 + future + ";" + (canNotify(c) ? "1" : "0") + ";"
                 + (am != null && canExact(am) ? "1" : "0");
-    }
-
-    private static PendingIntent testIntent(Context c) {
-        Intent i = new Intent(c, ReminderReceiver.class).setAction(ReminderReceiver.ACTION_TEST);
-        return PendingIntent.getBroadcast(c, 1, i,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-    }
-
-    /**
-     * Prüft den ganzen Weg: In einer Minute löst derselbe Alarmtyp wie bei den echten Terminen
-     * eine neutrale Test-Benachrichtigung aus. Gibt false zurück, wenn Meldungen nicht erlaubt sind.
-     */
-    static synchronized boolean scheduleTest(Context c) {
-        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-        if (am == null || !canNotify(c)) return false;
-        setAlarm(am, System.currentTimeMillis() + TEST_DELAY_MS, testIntent(c));
-        return true;
-    }
-
-    /** Wird vom Test-Alarm aufgerufen. */
-    static void onTest(Context c) {
-        if (canNotify(c)) notifyText(c, ID_TEST, false, R.string.notif_test);
     }
 
     /** Stellt den Alarm auf den nächsten künftigen Zeitpunkt, oder löscht ihn. */

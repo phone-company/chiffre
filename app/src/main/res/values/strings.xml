@@ -3,8 +3,6 @@
     <string name="app_name">Chiffre</string>
     <string name="backup_saved">Sicherung gespeichert</string>
     <string name="backup_failed">Sicherung konnte nicht gespeichert werden</string>
-    <string name="export_saved">Export gespeichert</string>
-    <string name="export_failed">Export konnte nicht gespeichert werden</string>
     <string name="save_interrupted">Speichern unterbrochen, es wurde nichts gesichert. Bitte noch einmal versuchen.</string>
     <string name="notif_channel">Ablauf von Notizen</string>
     <string name="notif_channel_remind">Erinnerungen an Notizen</string>
@@ -23,7 +21,6 @@
     <string name="morning_remind_many">Heute: %1$d Erinnerungen</string>
     <string name="morning_exp_one">1 Notiz läuft ab</string>
     <string name="morning_exp_many">%1$d Notizen laufen ab</string>
-    <string name="notif_test">Test: Erinnerungen funktionieren</string>
     <string name="bio_title_unlock">Chiffre entsperren</string>
     <string name="bio_title_enable">Fingerabdruck bestätigen</string>
     <string name="bio_cancel">Abbrechen</string>

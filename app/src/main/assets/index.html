@@ -341,8 +341,6 @@ body.nav .toast { bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
 .note[data-c] .note-row .remind-line { background: color-mix(in srgb, currentColor 13%, transparent); color: inherit; }
 .note[data-c] .note-row .remind-line[data-u="today"] { background: color-mix(in srgb, #e9b85c 45%, transparent); }
 .note[data-c] .note-row .remind-line[data-u="week"] { background: color-mix(in srgb, #7fa6cc 40%, transparent); }
-.syms { display: inline-flex; gap: 6px; margin-left: auto; flex: none; }
-.syms svg { width: 17px; height: 17px; fill: currentColor; opacity: 0.75; }
 .notes.compact .note-row { display: none; }
 /* Fokus: höchstens vier Karten für heute, darunter "Alle Notizen zeigen" */
 /* Umschalter "Heute im Fokus / Alle Notizen": ein schmales Segment in der Größe der Etiketten-Chips */
@@ -356,20 +354,20 @@ body.nav .toast { bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
 @media (prefers-reduced-motion: reduce) { .focus-thumb, .focus-bar .chip { transition: none; } }
 .focus-bar .chip[aria-pressed="true"]::before { display: none; }
 .focus-empty { list-style: none; padding: 18px 8px 6px; text-align: center; color: var(--on-surface-variant); font-size: calc(15px*var(--fs)); }
-.sym-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.sym-grid button { height: 52px; border: 1px solid var(--outline-variant); border-radius: 14px; background: transparent; color: inherit; display: grid; place-items: center; cursor: pointer; }
-.sym-grid button[aria-pressed="true"] { background: var(--secondary-container); border-color: var(--primary); }
-.sym-grid svg { width: 24px; height: 24px; fill: currentColor; }
-.sym-list { display: grid; gap: 4px; }
-.sym-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 4px 0 12px; border: 0; border-radius: 14px; background: var(--sc-low); color: inherit; font: inherit; cursor: pointer; text-align: left; }
-.sym-item svg { width: 20px; height: 20px; fill: currentColor; }
+/* Etiketten verwalten (seit 1.47.0): Liste im Fenster, ein Tipp zeigt Umbenennen und Entfernen */
+.tag-list { display: grid; gap: 4px; }
+.tag-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 14px 0 12px; border: 0; border-radius: 14px; background: var(--sc-low); color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.tag-item .tag-name { min-width: 0; overflow-wrap: anywhere; }
+.tag-item .tag-n { flex: none; font-size: calc(13px*var(--fs)); color: var(--on-surface-variant); }
+.tag-sheet .tag-title { margin: 0 0 10px; }
+.tag-form { display: grid; gap: 10px; }
+.tag-form .msg:empty { display: none; }
+.tag-del { display: grid; gap: 6px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--outline-variant); justify-items: start; }
+.tag-del .sublabel { margin: 0; }
+.tag-form .tag-hint { margin: 0; }
 html.simple .adv-only { display: none !important; }
 html:not(.simple) .simple-only { display: none !important; }   /* nur im einfachen Modus */   /* nur mit erweiterten Funktionen */
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }   /* nur für Screenreader, z. B. der Sicherungsstand, der schon in der Zusammenfassung steht */
-.sym-open { width: 100%; }   /* eine Zeile in den Einstellungen, die Liste liegt im Fenster dahinter */
-.sym-sheet .sym-title { margin: 0 0 10px; }
-.sym-item .sym-none { font-size: calc(13px*var(--fs)); color: var(--on-surface-variant); padding-right: 8px; }
-.tagrow .chip svg { width: 15px; height: 15px; fill: currentColor; margin-right: 4px; vertical-align: -2px; }
 .remind-line svg { width: 15px; height: 15px; fill: currentColor; flex: none; }
 .note.due .remind-line { font-weight: 700; }
 .note[data-c] .remind-line { color: inherit; }
@@ -578,6 +576,19 @@ details.panel[open] > :not(summary) { margin-top: 16px; }
 .note-bar-l, .note-bar-m, .note-bar-r { display: flex; align-items: center; }
 .note-bar .btn.icon { color: inherit; }
 .note-bar .btn.icon svg { fill: currentColor; }
+/* Seit 1.46.2 zeichnet Android die untere Leiste (NoteBar); die der Seite bleibt an ihrem Platz, ist aber unsichtbar */
+.note-bar.nbar-on, .w-bar.nbar-on { opacity: 0 !important; }
+/* CF1: Notiz als QR-Code (seit 1.47.0) */
+.cf1-wbox { display: flex; flex-direction: column; gap: 8px; }
+.cf1-words { font-size: calc(20px*var(--fs)); line-height: 1.4; font-weight: 600; letter-spacing: .02em; color: var(--on-surface); background: var(--sc-low); border-radius: 12px; padding: 12px 14px; word-spacing: .3em; user-select: text; }
+.cf1-qr { background: #fff; border-radius: 12px; padding: 0; width: 100%; max-width: 340px; align-self: center; line-height: 0; }
+.cf1-qr svg { width: 100%; height: auto; display: block; border-radius: 12px; }
+.cf1-code { word-break: break-all; }
+.cf1-sug:empty { display: none; }
+/* Beim Teilen verdeckt das Fenster die Notiz ganz: ein Foto des Bildschirms soll nur den Code zeigen, nicht den lesbaren Text dahinter */
+.act-scrim { transition: background-color .2s; }
+.act:has(.cf1-share) .act-scrim { background: var(--sc); }
+.ck-tools.on, .time-hint.on { translate: 0 calc(-1 * var(--nbar-lift, 0px)); }   /* über der angehobenen Android-Leiste bleiben */
 
 /* Schreiben als Vollseite (wie die offene Notiz): Kopfleiste, Titel, Textfeld, untere Leiste */
 .w-new { display: none; }
@@ -648,6 +659,8 @@ body.tidy #pageWrite[data-c] .w-meta-part[aria-pressed="true"] { color: var(--ni
 body.kb .act-panel { padding-bottom: 12px; }   /* mit Tastatur: kein Abstand für die Gestenleiste, die liegt unter der Tastatur */
 body.kb .act-done { padding-top: 12px; box-shadow: 0 12px 0 var(--sc); }   /* oben und unten gleich viel Luft: "Fertig" steht mittig zwischen Liste und Tastatur */
 li.ghost { visibility: hidden; pointer-events: none; flex: none; }
+li.ghost.peek { visibility: visible; }   /* beim Zurück: die Karte steht hinter der Notiz schon an ihrem Platz */
+li.ghost.peek > li.slot-card { margin: 0; height: 100%; box-sizing: border-box; }
 .lk { width: 14px; height: 14px; fill: currentColor; vertical-align: -2px; margin-right: 4px; opacity: 0.85; }
 .note-links { padding: 12px 18px 10px; display: flex; flex-wrap: wrap; gap: 8px; }
 .note-xlinks { padding: 4px 18px 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -832,6 +845,38 @@ body:not(.nolock) #grpNoLock { display: none; }
 .sub > h3 + *, #dzWrap > h3 + * { margin-top: -6px; }
 .field + .sublabel { margin-top: -10px; }
 #codeBox[hidden] + #codeCancel { display: none; }   /* gehört zur Codeeingabe; gleicher Platz wie "Mit Fingerabdruck entsperren" */
+/* Gemischtes Code-Tastenfeld (seit 1.47.0): keine Hervorhebung beim Antippen, damit nichts nachleuchtet, das die Ziffer verrät.
+   Rückmeldung gibt allein der Punkt im Codefeld. */
+.code-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+.code-pad button { min-height: 56px; border: 0; border-radius: 16px; background: var(--sc-high); color: var(--on-surface); font: inherit; font-size: calc(24px*var(--fs)); font-weight: 500; -webkit-tap-highlight-color: transparent; transition: none; touch-action: manipulation; }
+.code-pad button:active, .code-pad button:hover, .code-pad button:focus:not(:focus-visible) { background: var(--sc-high); outline: none; box-shadow: none; }
+.code-pad button.del { font-size: calc(15px*var(--fs)); color: var(--on-surface-variant); }
+.code-pad button.ok { background: var(--primary); color: var(--on-primary); font-size: calc(18px*var(--fs)); }
+.code-pad button.ok:active, .code-pad button.ok:hover, .code-pad button.ok:focus:not(:focus-visible) { background: var(--primary); }
+/* Mit eigenem Tastenfeld: Logo weg, kein Platzhalter über dem Hinweis, „Entsperren“ ist das OK im Feld. So passt alles ohne Verschieben. */
+#lockView.pad-on .lock-icon, #lockView.pad-on #codeOk { display: none; }
+/* „Tresor löschen“ auf dem Sperrbildschirm (seit 1.47.0) als Fenster von unten über dem Sperrbildschirm: vorher stand der Dialog
+   unten im Fluss der Seite, sie wurde länger, rollte zum Feld und mit der Tastatur noch einmal. Jetzt bleibt der Sperrbildschirm stehen. */
+.wipe-scrim { display: none; position: fixed; inset: 0; z-index: 11; background: rgba(0, 0, 0, 0.45); }
+#lockView:has(#wipeBox:not([hidden])) .wipe-scrim { display: block; }
+#lockView #wipeBox { position: fixed; left: 0; right: 0; bottom: 0; z-index: 12; max-height: 82vh; overflow-y: auto; overscroll-behavior: contain; margin: 0;
+  background: var(--sc); color: var(--on-surface); border-radius: 28px 28px 0 0; padding: 24px max(24px, env(safe-area-inset-left, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.25); }
+body.kb #lockView #wipeBox { padding-bottom: 16px; }
+@media (prefers-reduced-motion: no-preference) {
+  #lockView #wipeBox:not([hidden]) { animation: wipein .32s cubic-bezier(.2, 0, 0, 1); }
+  #lockView:has(#wipeBox:not([hidden])) .wipe-scrim { animation: wipefade .2s linear; }
+}
+@keyframes wipein { from { transform: translateY(100%); } }
+@keyframes wipefade { from { opacity: 0; } }
+#lockView.pad-on .code-pad button { min-height: 52px; }
+/* Die Meldung steht im Hinweis oben (app.js schreibt sie dorthin): gleicher Platz, nichts rückt. Das Meldungsfeld bleibt für Vorlesehilfen da, aber unsichtbar. */
+#lockView.pad-on #codeMsg { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; padding: 0; min-height: 0; }
+#lockView.pad-on #lockLead { min-height: 2lh !important; }   /* zwei Zeilen: Hinweis und Meldungen passen hinein, ohne dass etwas rückt */
+#lockView.pad-on #lockLead.err { color: var(--error); }
+@media (max-height: 760px) { #lockView.pad-on .code-pad { gap: 8px; } #lockView.pad-on .code-pad button { min-height: 46px; } }
+/* Sperrbildschirm knapp zu hoch (seit 1.47.0, Klasse lock-fit aus fitLock): Abstände etwas enger, damit er passt und nicht wackelt */
+html.lock-fit body:has(#lockView:not([hidden])) .wrap { gap: 10px; }
+html.lock-fit .panel.lock { padding-top: 16px; padding-bottom: 16px; gap: 12px; }
 .sub.first { margin-top: 0; padding-top: 0; border-top: 0; }
 .sub > * { min-width: 0; }
 #pwPanel, #advPanel, #nlOnPanel { margin-top: 0; padding-top: 0; border-top: 0; }
@@ -858,9 +903,8 @@ body:not(.nolock) #grpNoLock { display: none; }
 .empty.first strong { font-family: var(--font-display); font-weight: 500; font-size: calc(18px*var(--fs)); color: var(--on-surface); }
 .empty.first span { max-width: 28ch; }
 .empty.first .btn { margin-top: 10px; }
-.about-logo { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0 12px; }
-.about-logo .logo { width: 72px; height: 72px; }
-.about-logo .wm { font-size: calc(24px*var(--fs)); margin: 0; }
+.about-logo { display: flex; flex-direction: row; align-items: center; gap: 16px; padding: 16px 20px; background: var(--sc); border-radius: 24px; }   /* seit 1.47.0: Logo groß links, daneben der Hinweis, in einer Karte */
+.about-logo .logo { width: 76px; height: 76px; flex: none; order: 1; }
 .empty { color: var(--on-surface-variant); text-align: center; padding: 28px 12px; background: var(--sc-low); border-radius: 20px; font-size: calc(15px*var(--fs)); }
 .empty .empty-reset { display: flex; margin: 14px auto 0; }
 
@@ -1209,6 +1253,7 @@ html.oled #menuSheet .set-page .set-card-sec > *:not([hidden]) ~ *:not([hidden])
 #menuSheet .set-page section.sub#pwPanel, #menuSheet .set-page section.sub#nlOnPanel { padding: 0; margin: 0; }
 #advPanel.set-card-sec { margin-top: 0; }
 #menuSheet .set-page details.set-fold > summary { background: transparent !important; border-radius: 0; }
+#menuSheet .set-page details.set-fold { border-radius: 16px; overflow: hidden; }   /* aufklappbare Karten (Notfall, Sicherungsordner) */
 #menuSheet .set-page .set-card-sec > section.sub.set-fold-body { display: flex; flex-direction: column; gap: 12px; }
 #menuSheet .set-page .set-card-sec > section.sub.set-fold-body .lead { margin: 0; }
 /* Einstellungen: Übersicht */
@@ -1238,9 +1283,7 @@ html.oled #menuSheet .set-sec-title::after { background: #2a3b33; }
 #menuSheet .set-page .set-inner { background: transparent !important; border-radius: 14px; }
 #menuSheet .set-page .set-inner > * { background: var(--sc-high); }
 /* Klappzeilen: Dreieck links */
-#menuSheet .set-page details.set-fold > summary .set-tri { width: 24px !important; height: 24px !important; flex: none; fill: var(--on-surface-variant); margin-left: -4px; transition: transform 0.15s; }
-#menuSheet .set-page details.set-fold[open] > summary .set-tri { transform: rotate(90deg); }
-@media (prefers-reduced-motion: reduce) { #menuSheet .set-page details.set-fold > summary .set-tri { transition: none; } }
+#menuSheet .set-page details.set-fold > summary { gap: 16px; }   /* aufklappbar: Text links, Pfeil rechts wie bei den übrigen Zeilen; offen zeigt er nach unten */
 /* Statuszeile */
 #menuSheet .set-status .ok { fill: var(--primary); }
 #menuSheet .set-status .nl { fill: var(--on-surface-variant); }
@@ -1274,6 +1317,32 @@ body.nolock #menuSheet .set-status .ok, body:not(.nolock) #menuSheet .set-status
 #menuSheet .set-pick strong, #menuSheet .set-page details.set-fold > summary strong, #menuSheet .setcard > details.panel:not(.sub-open) > summary .st { font-size: calc(15.5px*var(--fs)); font-weight: 600; }
 #menuSheet .set-pick small, #menuSheet .set-page details.set-fold > summary small, #menuSheet .set-page details.set-fold > summary .sublabel, #menuSheet .setcard > details.panel:not(.sub-open) > summary .ss { font-size: calc(12.5px*var(--fs)); line-height: 1.35; }
 #menuSheet .set-sec-head, #menuSheet .set-sec-title, #secPanel details.grp > summary, #menuSheet #advHead { margin: 24px 0 10px; }
+/* Übersicht knapp zu hoch (seit 1.47.0, Klasse fit aus fitMenu): Abstände etwas enger, damit sie passt und nicht um einen Hauch wackelt */
+#menuSheet.fit:not(.in-sub) { padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
+#menuSheet.fit:not(.in-sub) .set-sec-title { margin-top: 2px; }
+#menuSheet.fit2:not(.in-sub) > .wrap { gap: 10px; }
+/* Über Chiffre (seit 1.47.0): Zeilen wie auf den anderen Seiten, Kopieren als Symbol rechts */
+#menuSheet .about-row { cursor: default; gap: 8px; }
+#menuSheet .about-row .about-val { overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+#menuSheet .about-copy { flex: none; width: 40px; height: 40px; min-height: 40px; padding: 0; display: grid; place-items: center; }
+#menuSheet .about-copy svg { width: 20px; height: 20px; fill: var(--on-surface-variant); }
+#menuSheet .about-lead { order: 2; margin: 0; text-align: left; font-size: calc(15px*var(--fs)); color: var(--on-surface); }
+#menuSheet #aboutLogo { margin-top: 8px; }
+/* Über Chiffre knapp zu hoch (sfit): Logo und Abstände oben etwas kleiner, damit die Seite feststeht */
+#menuSheet.sfit.in-sub #aboutLogo { margin-top: 0; padding: 12px 18px; }
+#menuSheet.sfit.in-sub #aboutLogo .logo { width: 68px; height: 68px; }   /* das Logo bleibt groß; gespart wird an den Zeilen darunter */
+#menuSheet.sfit.in-sub .about-row { min-height: 54px; padding-top: 8px; padding-bottom: 8px; }
+#menuSheet.sfit.in-sub #aboutPanel > .set-sec-head { margin-top: 14px; }
+#menuSheet .about-inline { gap: 12px; }
+#menuSheet .about-inline > strong { flex: none; }
+#menuSheet .about-inline > .about-val { text-align: right; min-width: 0; }
+/* „Diagnose kopieren“ (nach fünf Tipps auf die Versionsnummer) passt in die Zeile, ohne sie höher zu machen: sonst wird die Seite
+   ein paar Pixel zu lang und lässt sich wieder schieben */
+#menuSheet .about-row #diagCopy { margin: 0 0 0 auto !important; min-height: 32px; height: 32px; padding: 0 12px; flex: none; }
+#menuSheet.fit2:not(.in-sub) .set-sec-title { margin-top: 2px; margin-bottom: 0; }
+/* Unterseite knapp zu hoch (Klasse sfit): Abstände über den Zwischenüberschriften (außer der ersten) und unten etwas enger */
+#menuSheet.sfit.in-sub { padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
+#menuSheet.sfit.in-sub .set-sec-head ~ .set-sec-head, #menuSheet.sfit.in-sub #secPanel details.grp ~ details.grp > summary, #menuSheet.sfit.in-sub #advHead { margin-top: 12px; }
 #menuSheet .set-sec-head:first-of-type { margin-top: 8px; }
 #menuSheet .set-sec-head span, #menuSheet .set-sec-title, #secPanel details.grp > summary > span:first-of-type { font-size: calc(12px*var(--fs)); letter-spacing: 0.05em; }
 #menuSheet .set-sec-head::after, #menuSheet .set-sec-title::after, #secPanel details.grp > summary::before { opacity: 0.7; }
@@ -1324,8 +1393,8 @@ input.set-sw-in:focus-visible { outline: 2px solid var(--primary); outline-offse
 input.set-sw-in:disabled { opacity: 0.38; }
 @media (prefers-reduced-motion: reduce) { input.set-sw-in, input.set-sw-in::after { transition: none; } }
 #menuSheet button.set-act { color: var(--on-surface); }
-#menuSheet button.set-act .set-chev, #menuSheet .set-pill .set-chev, #menuSheet #symRowBtn .set-pill svg { width: 20px; height: 20px; fill: var(--on-surface-variant); flex: none; }
-#menuSheet .set-page .set-card-sec > div:not(.set-fold-body):not([hidden]) { padding: 0; }
+#menuSheet button.set-act .set-chev, #menuSheet .set-pill .set-chev { width: 20px; height: 20px; fill: var(--on-surface-variant); flex: none; }
+#menuSheet .set-page .set-card-sec > div:not(.set-fold-body):not(.set-pick):not([hidden]) { padding: 0; }   /* Zeilen (.set-pick) behalten ihren Innenabstand, sonst stehen Text und Schalter am Rand (bis 1.47.0 bei Fingerabdruck und Code) */
 #menuSheet .set-page .set-card-sec > div.stack { gap: 0; }
 #menuSheet .set-page .set-boxcard { background: var(--sc); border-radius: 16px; padding: 16px 18px; margin-bottom: 2px; }
 #menuSheet .set-page #morningOpts { padding: 0 18px 16px; }
@@ -1402,6 +1471,7 @@ input.set-sw-in:disabled { opacity: 0.38; }
       <label class="field" for="codeIn">Code
         <input type="password" inputmode="numeric" id="codeIn" maxlength="8" autocomplete="off">
       </label>
+      <div id="codePad" class="code-pad" role="group" aria-label="Zifferntasten" hidden></div>
       <p class="msg" id="codeMsg" role="alert"></p>
       <button class="btn primary" type="submit" id="codeOk">Entsperren</button>
     </form>
@@ -1411,6 +1481,7 @@ input.set-sw-in:disabled { opacity: 0.38; }
       <button class="btn quiet small" type="button" id="restoreToggle" hidden>Sicherung wiederherstellen</button>
       <button class="btn quiet small danger" type="button" id="resetBtn" hidden>Tresor löschen</button>
     </div>
+    <div class="wipe-scrim" id="wipeScrim" aria-hidden="true"></div>
     <form id="wipeBox" class="panel plain" autocomplete="off" hidden>
       <p class="warnbox">Damit werden alle Notizen unwiderruflich gelöscht. Zurückholen kannst du sie nur mit einer Sicherungsdatei. Sicherungen im Sicherungsordner, auf einem Stick oder als exportierte Datei werden nicht mitgelöscht, die musst du selbst entfernen. Tippe zur Bestätigung das Wort <strong>LÖSCHEN</strong> ein.</p>
       <label class="field" for="wipeWord">Bestätigung
@@ -1425,9 +1496,6 @@ input.set-sw-in:disabled { opacity: 0.38; }
       <p class="lead">Wähle die Sicherungsdatei oder füge ihren Text ein. Dann gib das Passwort ein, das beim Erstellen der Sicherung galt.</p>
       <label class="field" for="rFile">Sicherungsdatei
         <input type="file" id="rFile" accept=".json,application/json,text/plain">
-      </label>
-      <label class="field" for="rPaste">oder Text der Sicherung
-        <textarea class="mono" id="rPaste" spellcheck="false"></textarea>
       </label>
       <label class="field" for="rPw">Passwort der Sicherung
         <input type="password" id="rPw" autocomplete="off">
@@ -1647,22 +1715,11 @@ input.set-sw-in:disabled { opacity: 0.38; }
             </div>
             <p class="sublabel" style="margin-top:8px" id="viewNote" hidden>Fokus zeigt nur das Wichtigste: fällige Erinnerungen, Abgelaufenes, Erinnerungen und Ablauf in den nächsten 24 Stunden, und Angeheftetes. Höchstens vier Karten.</p>
           </div>
-          <div id="symRow" class="adv-only">
-            <button class="sym-item sym-open" type="button" id="symOpen"><span>Symbole für Etiketten</span><span class="sym-none" id="symCount"></span></button>
-            <p class="sublabel" style="margin-top:8px" id="symNote">Ein Symbol erscheint auf jeder Karte mit diesem Etikett. Die Zuordnung ist verschlüsselt und bleibt auf diesem Gerät.</p>
-          </div>
           <div class="adv-only">
             <p class="sublabel" style="margin-bottom:8px">Beim Antippen einer Notiz</p>
             <div class="chips" id="tapChips" role="group" aria-label="Beim Antippen einer Notiz">
               <button class="chip" type="button" data-tap="edit" aria-pressed="true">Bearbeiten</button>
               <button class="chip" type="button" data-tap="read" aria-pressed="false">Lesen</button>
-            </div>
-          </div>
-          <div class="adv-only">
-            <p class="sublabel" style="margin-bottom:8px">Erledigte Punkte in Checklisten</p>
-            <div class="chips" id="ckChips" role="group" aria-label="Erledigte Punkte in Checklisten">
-              <button class="chip" type="button" data-cks="bottom" aria-pressed="true">Unten sammeln</button>
-              <button class="chip" type="button" data-cks="keep" aria-pressed="false">Stehen lassen</button>
             </div>
           </div>
           <div id="sortRow" class="adv-only">
@@ -1780,6 +1837,12 @@ input.set-sw-in:disabled { opacity: 0.38; }
           </form>
           <button class="btn" type="button" id="codeOff" hidden>Code ausschalten</button>
           <p class="msg" id="codeSetMsg" role="alert"></p>
+          <div id="codeScrWrap" hidden>
+            <label class="check" for="codeScr"><input type="checkbox" id="codeScr"> Code-Tastenfeld mischen</label>
+            <p class="sublabel">Die Zifferntasten liegen dann bei jedem Öffnen und nach jedem falschen Code an anderer Stelle. So verrät die Bewegung deiner Finger den Code nicht, auch nicht einer Kamera, die nur die Hand sieht.</p>
+            <label class="check" for="codeVib"><input type="checkbox" id="codeVib" checked> Vibration beim Tippen</label>
+            <p class="sublabel">Jede Taste gibt den gleichen kurzen Tick, so lässt sich nicht erfühlen oder hören, welche Ziffer es war. Ist in Android „Vibration bei Berührung“ aus, vibriert es auch hier nicht.</p>
+          </div>
         </section>
             </div>
           </details>
@@ -1926,7 +1989,6 @@ input.set-sw-in:disabled { opacity: 0.38; }
           </div>
           <div class="row">
             <button class="btn small" type="button" id="expDownload">Als Datei sichern</button>
-            <button class="btn small adv-only" type="button" id="expCopy">Text kopieren</button>
           </div>
           <label class="check simple-only" for="bkRemind"><input type="checkbox" id="bkRemind"> <span id="bkRemindLbl">Ans Sichern erinnern · alle 4 Wochen</span></label>
           <label class="field adv-only" for="bkSel">Ans Sichern erinnern
@@ -1953,20 +2015,6 @@ input.set-sw-in:disabled { opacity: 0.38; }
             </div>
             </div>
           </details>
-          <details class="more ico adv-only" id="txtExpWrap" hidden>
-            <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg><span>Als Klartext exportieren</span></summary>
-            <div class="more-body">
-          <form id="txtExpForm" class="panel plain" autocomplete="off">
-            <p class="lead">Erstellt eine Markdown-Datei mit allen Notizen, lesbar mit jedem Texteditor und in andere Notiz-Apps übertragbar. Die Datei ist <strong>nicht verschlüsselt</strong>: Wer sie findet, kann alles lesen. Bilder, Zeichnungen und Lese-und-weg-Notizen sind nicht enthalten. Lösche die Datei, wenn du sie nicht mehr brauchst.</p>
-            <label class="field" for="txtExpPw">Passwort zur Bestätigung
-              <input type="password" id="txtExpPw" autocomplete="off">
-            </label>
-            <label class="check" for="txtExpAck"><input type="checkbox" id="txtExpAck"> Ich weiß, dass die Datei unverschlüsselt ist.</label>
-            <button class="btn small" type="submit" id="txtExpGo">Exportieren</button>
-            <p class="msg" id="txtExpMsg" role="alert"></p>
-          </form>
-            </div>
-          </details>
           <details class="more" id="impMore">
             <summary><span>Aus einer Sicherung hinzufügen</span></summary>
             <div class="more-body">
@@ -1974,9 +2022,6 @@ input.set-sw-in:disabled { opacity: 0.38; }
             <p class="sublabel">Vorhandene Notizen bleiben erhalten.</p>
             <label class="field" for="iFile">Sicherungsdatei
               <input type="file" id="iFile" accept=".json,application/json,text/plain">
-            </label>
-            <label class="field" for="iPaste">oder Text der Sicherung
-              <textarea class="mono" id="iPaste" spellcheck="false"></textarea>
             </label>
             <label class="field" for="iPw">Passwort der Sicherung
               <input type="password" id="iPw" autocomplete="off">
@@ -2024,7 +2069,6 @@ input.set-sw-in:disabled { opacity: 0.38; }
           </label>
           <p class="lead adv-only">Die Benachrichtigungen sind neutral: „Eine Notiz ist abgelaufen“ und, bei Notizen mit automatischem Löschen, „Eine Notiz wird bald gelöscht“. Der Text der Notiz steht nie darin.</p>
           <p class="lead adv-only" id="remindNext" aria-live="polite"></p>
-          <button class="btn quiet small adv-only" type="button" id="remindTest" hidden>Benachrichtigung testen</button>
           </div>
         </details>
 
@@ -2107,6 +2151,8 @@ input.set-sw-in:disabled { opacity: 0.38; }
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+<script src="qr.js"></script>
+<script src="cf1.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

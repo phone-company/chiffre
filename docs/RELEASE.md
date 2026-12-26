@@ -40,13 +40,13 @@ Im Terminal im Projektordner:
 ```
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew assembleRelease
-cp app/build/outputs/apk/release/app-release.apk chiffre-1.46.0.apk
+cp app/build/outputs/apk/release/app-release.apk chiffre-1.47.0.apk
 ```
 
 Prüfen, ob die APK signiert ist und mit welchem Zertifikat (der Pfad zu `apksigner` hängt von deiner Build-Tools-Version ab):
 
 ```
-~/Library/Android/sdk/build-tools/<VERSION>/apksigner verify --print-certs chiffre-1.46.0.apk
+~/Library/Android/sdk/build-tools/<VERSION>/apksigner verify --print-certs chiffre-1.47.0.apk
 ```
 
 Der angezeigte SHA-256-Wert muss zum Fingerabdruck aus Schritt 1 passen.
@@ -54,7 +54,7 @@ Der angezeigte SHA-256-Wert muss zum Fingerabdruck aus Schritt 1 passen.
 ## 4. Auf das GrapheneOS-Gerät installieren
 
 - Kopiere die APK per USB-Kabel auf das Handy (Modus „Dateiübertragung“) und öffne sie in der Dateien-App. GrapheneOS fragt, ob diese Quelle Apps installieren darf. Erlaube das nur für diesen Vorgang und nimm die Berechtigung danach unter **Einstellungen > Apps > Spezieller App-Zugriff > Unbekannte Apps installieren** wieder zurück.
-- Oder per adb, wenn du USB-Debugging an hast: `adb install -r chiffre-1.46.0.apk`
+- Oder per adb, wenn du USB-Debugging an hast: `adb install -r chiffre-1.47.0.apk`
 
 ## 5. Updates veröffentlichen
 
@@ -80,18 +80,18 @@ Der angezeigte SHA-256-Wert muss zum Fingerabdruck aus Schritt 1 passen.
    ```
    Prüfe die Liste. **Weder `keystore.properties` noch eine `.jks`-Datei dürfen darin auftauchen.** Die `.gitignore` schließt sie aus, aber kontrolliere es.
    ```
-   git commit -m "Chiffre 1.46.0"
+   git commit -m "Chiffre 1.47.0"
    git remote add origin https://github.com/BENUTZERNAME/chiffre.git
    git push -u origin main
-   git tag v1.46.0
-   git push origin v1.46.0
+   git tag v1.47.0
+   git push origin v1.47.0
    ```
-4. Auf GitHub unter **Releases > Draft a new release** den Tag `v1.46.0` wählen, `chiffre-1.46.0.apk` anhängen und den SHA-256-Fingerabdruck in die Beschreibung schreiben. Trage ihn auch in der `README.md` ein.
+4. Auf GitHub unter **Releases > Draft a new release** den Tag `v1.47.0` wählen, `chiffre-1.47.0.apk` anhängen und den SHA-256-Fingerabdruck in die Beschreibung schreiben. Trage ihn auch in der `README.md` ein.
 5. Eine Browser-Version wird nicht veröffentlicht, es gibt keinen Workflow dafür. Im Repo liegt nur `.github/workflows/ci.yml` („Prüfungen“, läuft bei jedem Push), nur mit Leserechten; `tools/check-release.sh` prüft, dass sie da ist und kein Workflow Schreibrechte hat.
 6. Nachbau prüfen (empfohlen): den Tag frisch klonen, ohne Schlüssel bauen und mit dem Release-APK vergleichen:
    ```
-   cd /tmp && rm -rf chiffre-check && git clone --depth 1 --branch v1.46.0 https://github.com/BENUTZERNAME/chiffre.git chiffre-check
-   cd chiffre-check && export ANDROID_HOME="$(grep '^sdk.dir' ~/Desktop/chiffre/local.properties | cut -d= -f2)" && export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" && ./gradlew assembleRelease && tools/compare-apks.sh app/build/outputs/apk/release/app-release-unsigned.apk ~/Desktop/chiffre-1.46.0.apk
+   cd /tmp && rm -rf chiffre-check && git clone --depth 1 --branch v1.47.0 https://github.com/BENUTZERNAME/chiffre.git chiffre-check
+   cd chiffre-check && export ANDROID_HOME="$(grep '^sdk.dir' ~/Desktop/chiffre/local.properties | cut -d= -f2)" && export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" && ./gradlew assembleRelease && tools/compare-apks.sh app/build/outputs/apk/release/app-release-unsigned.apk ~/Desktop/chiffre-1.47.0.apk
    ```
    Der frische Clone hat keine `local.properties`; `ANDROID_HOME` holt den SDK-Pfad aus dem eigenen Projekt. Steht dort „Inhalte gleich“, die Version in Abschnitt 8 von `docs/SECURITY-DESIGN.md` und `docs/SECURITY-DESIGN.de.md` als nachgebaut eintragen. Behauptet wird dort nur, was so geprüft wurde.
 

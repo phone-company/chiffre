@@ -10,9 +10,10 @@ Verschlüsselte Notizen mit Ablaufdatum. Jede Notiz bekommt beim Anlegen ein Abl
 - Optional: neutrale Benachrichtigungen („Eine Notiz ist abgelaufen“, bei automatischem Löschen vorher „Eine Notiz wird bald gelöscht“, Vorwarnzeit von 1 Stunde bis 1 Tag einstellbar), ohne Notiztext, jederzeit abschaltbar
 - Erinnerung an einzelne Notizen (Datum und Uhrzeit): Die App meldet sich ohne Inhalt, die Notiz steht beim Öffnen ganz oben und lässt sich mit „Erledigt“ oder „+1 Std.“ weiterschieben. Auf Wunsch wiederholt sie sich täglich, wöchentlich, monatlich, jährlich oder in einem eigenen Abstand („Erledigt“ springt dann zum nächsten Termin, und solange die Serie läuft, läuft die Notiz nicht ab). Die Meldung bleibt stehen, bis du reagierst, und hat die Knöpfe „In 15 Min.“, „Morgen früh“ und „Erledigt“. Sie vibriert kräftig (drei lange Stöße). Auf Wunsch klingelt sie wie ein Wecker, auch im Vibrationsmodus, bis du reagierst
 - Fokus-Ansicht: höchstens vier Karten mit dem Wichtigsten (fällige Erinnerungen, Abgelaufenes, Erinnerungen und Ablauf in den nächsten 24 Stunden, Angeheftetes); ein Umschalter oben zeigt bei Bedarf alle Notizen. Erinnerungen zeigen ein ruhiges Zeit-Etikett: Bernstein für heute, Blau für diese Woche, Grau für später
-- Farbschema „Papier“ (warmer Papierton, im Dunkeln weiches Anthrazit) und Symbole für Etiketten, die auf jeder Karte erscheinen
+- Farbschema „Papier“ (warmer Papierton, im Dunkeln weiches Anthrazit)
 - Teilen aus anderen Apps: Artikel, Links oder Text, Bilder und PDFs aus dem Teilen-Menü landen nach dem Entsperren im Schreiben-Bildschirm
-- Etiketten-Vorschläge beim Tippen von #
+- Notiz als QR-Code (Erweitert): Titel und Text einer Notiz werden mit fünf zufälligen Wörtern verschlüsselt und als QR-Code angezeigt, ohne Netz und ohne Bluetooth. Auf dem anderen Gerät liest die Kamera den Code, Chiffre öffnet ihn mit den Wörtern. Bilder kommen nicht mit. Format: [docs/CF1.de.md](docs/CF1.de.md)
+- Etiketten-Vorschläge beim Tippen von #; in Erweitert lässt sich ein Etikett in allen Notizen auf einmal umbenennen oder entfernen
 - Angefangene Notizen gehen nicht verloren: Ungespeicherter Text im Schreiben-Bildschirm bleibt über Sperren und Neustart als verschlüsselter Entwurf erhalten
 - Frühere Fassungen: bis zu 5 ältere Stände pro Notiz, verschlüsselt, wiederherstellbar
 - Notizen verlinken (Modus Erweitert): der Verweis steht als „→ Titel“ an der Textstelle, die Ziel-Notiz zeigt „Verlinkt von“
@@ -21,12 +22,13 @@ Verschlüsselte Notizen mit Ablaufdatum. Jede Notiz bekommt beim Anlegen ein Abl
 - Screenshots und die Vorschau in der App-Übersicht sind gesperrt
 - Sperrt sich im Hintergrund: sofort, nach 1 oder nach 5 Minuten (einstellbar, Standard 1 Minute)
 - Optional: Entsperren per Fingerabdruck, zusätzlich zum Passwort. Im Funktionsumfang „Erweitert“ lässt sich nach dem Fingerabdruck ein Code (4 bis 8 Ziffern) als zweiter Schritt verlangen
+- Der Code nach dem Fingerabdruck wird auf eigenen Zifferntasten getippt, nicht über eine Tastatur-App. Optional gemischt: Die Ziffern liegen bei jedem Öffnen und nach jedem falschen Code an anderer Stelle, damit die Bewegung der Finger den Code nicht verrät
 - Optional, „Erweitert“: Zerstörungscode, ein zweiter Code (4 bis 8 Ziffern), der den Tresor sofort und ohne Rückfrage löscht, falls dich jemand zwingt, die App zu öffnen
 - Verschlüsselte Sicherung als Datei, zum Wiederherstellen oder für den Umzug auf ein anderes Gerät, mit einstellbarer Erinnerung ans Sichern; im Modus Erweitert auf Wunsch automatisch in einen Ordner deiner Wahl (eine Datei, ohne Internet)
-- Klartext-Export (Erweitert): alle Notizen als eine Markdown-Datei für jeden Texteditor oder andere Notiz-Apps. Sie ist nicht verschlüsselt, deshalb fragt die App vorher nach Passwort und Bestätigung. Bilder, Zeichnungen und Lese-und-weg-Notizen bleiben draußen
+- Raus aus Chiffre, ohne die App: `tools/chiffre-export.py` öffnet eine Sicherungsdatei am Computer mit dem Passwort und legt Notizen (Markdown), Bilder, Zeichnungen und angehängte PDFs in einen Ordner. In der App selbst gibt es seit 1.47.0 keinen unverschlüsselten Export mehr
 - Notizen, die sich nach dem Lesen selbst löschen (nach dem Schließen oder nach einer Stunde, Modus Erweitert)
 - Optional, „Erweitert“: Tresor nach 5, 10 oder 20 falschen Passwörtern löschen (standardmäßig aus)
-- Checklisten mit Kästchen, auch gemischt mit normalem Text in einer Notiz: Erledigtes rutscht nach unten (abschaltbar) und kehrt beim Entfernen des Hakens an seinen alten Platz zurück, „Alle Haken entfernen“ stellt die Ursprungsliste wieder her, Unterpunkte durch Einrücken, Punkte lassen sich im Modus „Erweitert“ per Pfeiltasten verschieben, erledigte auf einmal löschen. Jede Notiz mit eigenem Titel, Etiketten per #Stichwort
+- Checklisten mit Kästchen, auch gemischt mit normalem Text in einer Notiz: Erledigtes rutscht nach unten und kehrt beim Entfernen des Hakens an seinen alten Platz zurück, „Alle Haken entfernen“ stellt die Ursprungsliste wieder her, Unterpunkte durch Einrücken, Punkte lassen sich im Modus „Erweitert“ per Pfeiltasten verschieben, erledigte auf einmal löschen. Jede Notiz mit eigenem Titel, Etiketten per #Stichwort
 - Suche in den Notizen (nur im entsperrten Tresor, der Suchtext wird nicht gespeichert) und, im Funktionsumfang „Erweitert“, auch innerhalb einer Notiz; „Rückgängig“ nach dem Löschen, Sortierung nach Ablauf, Neueste oder Farbe
 - Notizenliste als Liste, Kacheln oder kompakt (zwei Zeilen je Notiz)
 - Notizfarben: sechs feste Farben, im Modus „Erweitert“ dazu bis zu 12 eigene (Farbrad, Helligkeit, Hex-Code)
@@ -54,7 +56,7 @@ Voraussetzung: Android 8.0 (API 26) oder neuer.
 30:62:23:26:8B:B1:1A:DF:8F:1C:16:6B:C1:CD:DB:27:3B:54:4E:F8:75:18:8A:BC:DA:EB:30:9D:ED:7A:FC:F9
 ```
 
-Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.46.0.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
+Prüfen kannst du ihn mit `apksigner verify --print-certs chiffre-1.47.0.apk`. Dort steht derselbe Wert klein geschrieben und ohne Doppelpunkte:
 
 ```
 306223268bb11adf8f1c166bc1cddb273b544ef875188abcdaeb309ded7afcf9
@@ -79,7 +81,7 @@ Chiffre schützt gespeicherte Notizen, wenn jemand Zugriff auf das Gerät oder s
 - Das Passwort lässt sich nicht zurücksetzen. Wer es vergisst, kommt nicht mehr an die Notizen. Lege deshalb Sicherungen an.
 - Die Sicherheit hängt am Passwort. Argon2id macht Rateversuche teuer, ein schwaches Passwort rettet es aber nicht. Nimm eine lange Passphrase, zum Beispiel fünf zufällige Wörter. Neue Passwörter brauchen mindestens 12 Zeichen, eine Anzeige schätzt die Stärke. Unter Einstellungen > Passwort ändern vergibst du später ein neues; ältere Sicherungsdateien bleiben dann mit dem alten Passwort lesbar. Tresore aus früheren Versionen werden beim nächsten Entsperren automatisch auf Argon2id umgestellt.
 - Chiffre schützt nicht vor Schadsoftware auf dem entsperrten Gerät, vor Mitlesen am Bildschirm oder vor Tastaturmitschnitt.
-- Bilder werden verkleinert (längste Seite 1280 Pixel) und einzeln mit demselben Schlüssel verschlüsselt im Speicher der App abgelegt, nicht im Tresor-Text. Das Original in deiner Galerie bleibt unverändert und unverschlüsselt, bis du es selbst löschst. Eine Sicherung als Datei enthält die Bilder, „Text kopieren“ nicht. Bis zu 12 Bilder pro Notiz, insgesamt 60.
+- Bilder werden verkleinert (längste Seite 1280 Pixel) und einzeln mit demselben Schlüssel verschlüsselt im Speicher der App abgelegt, nicht im Tresor-Text. Das Original in deiner Galerie bleibt unverändert und unverschlüsselt, bis du es selbst löschst. Eine Sicherung als Datei enthält die Bilder. Bis zu 12 Bilder pro Notiz, insgesamt 60.
 - Das Ablaufdatum dient der Ordnung. Es ist kein forensisch sicheres Löschen.
 - Das automatische Löschen geschieht erst beim nächsten Entsperren der App, denn nur dann kann Chiffre die Notizen lesen. Bis dahin liegt die Notiz weiter verschlüsselt auf dem Gerät. Eine automatisch gelöschte Notiz lässt sich nicht zurückholen, außer aus einer älteren Sicherung.
 - Für die Erinnerung merkt sich die App die Ablaufzeitpunkte der Notizen (Ablauf, Vorwarnung und Erinnerung an eine Notiz, bei wiederholten Erinnerungen auch die nächsten Termine, nur Uhrzeiten, nie Text) unverschlüsselt im privaten App-Speicher. Tippst du in der Meldung auf „In 15 Min.“, „Morgen früh“ oder „Erledigt“, merkt sich Android bis zum nächsten Öffnen nur „Termin → neuer Zeitpunkt“; die App trägt das dann in die Notiz ein. Ohne die Erinnerung bleibt dieser Speicher leer. Der Alarm ist genau, sofern Android das erlaubt.

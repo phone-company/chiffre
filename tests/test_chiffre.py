@@ -39,6 +39,11 @@ def lock_ui(pg):
     else:
         pg.locator("#lockBtn").click()
 
+def code_type(pg, code):
+    """Code über das eigene Tastenfeld des Sperrbildschirms eingeben (seit 1.47.0) und OK tippen."""
+    for d in code: pg.click('#codePad button[data-digit="%s"]' % d)
+    pg.click("#codePad .ok")
+
 def unlock(page, pw=PW):
     page.fill("#pw", pw)
     page.click("#lockSubmit")
@@ -146,7 +151,6 @@ with sync_playwright() as p:
     CLASSIC_WRITE = [True]   # alte Schreiben-Seite für die älteren Prüfungen; der Block 'Schreiben als Vollseite' schaltet sie aus
     SHOW_MORE = [True]
     ADV_MODE = [True]   # die meisten Prüfungen gehen vom vollen Funktionsumfang aus; der Block 'Funktionsumfang' testet das Neu-Tresor-Verhalten (Einfach)
-    CK_KEEP = [True]   # ältere Prüfungen gehen davon aus, dass abgehakte Punkte stehen bleiben; der Block 'Checklisten' schaltet das aus
     AUTO_MORE = [True]   # klappt "Weitere Optionen" im Bearbeiten-Bereich automatisch auf (nur der Block 'Vereinfachen' prüft den zugeklappten Zustand)
     _orig_new_context = browser.new_context
     def _new_context(*a, **k):
@@ -162,8 +166,6 @@ with sync_playwright() as p:
             c.add_init_script("try { if (!localStorage.getItem('chiffre.tap')) localStorage.setItem('chiffre.tap', 'read'); } catch (e) {}")   # die meisten Prüfungen gehen vom Lesen-zuerst aus; der Block 'Direkt bearbeiten' prüft den neuen Standard
         if ADV_MODE[0]:
             c.add_init_script("try { if (!localStorage.getItem('chiffre.mode')) localStorage.setItem('chiffre.mode', 'advanced'); } catch (e) {}")
-        if CK_KEEP[0]:
-            c.add_init_script("try { if (!localStorage.getItem('chiffre.cksort')) localStorage.setItem('chiffre.cksort', 'keep'); } catch (e) {}")
         if LEGACY_SORT[0]:
             c.add_init_script("try { if (!localStorage.getItem('chiffre.sort')) localStorage.setItem('chiffre.sort', 'expiry'); } catch (e) {}")
         return c
@@ -337,7 +339,7 @@ with sync_playwright() as p:
     page.click("#iSubmit")
     expect(page.locator("#iMsg")).not_to_have_text("")
     check("Import mit falschem Passwort scheitert", "Falsches Passwort" in page.inner_text("#iMsg"))
-    page.fill("#iPaste", "das ist kein json"); page.set_input_files("#iFile", [])
+    page.set_input_files("#iFile", files=[{"name": "kaputt.json", "mimeType": "application/json", "buffer": b"das ist kein json"}])
     page.fill("#iPw", PW); page.click("#iSubmit")
     expect(page.locator("#iMsg")).to_contain_text("keine gültige")
     check("kaputte Sicherung wird erkannt", "keine gültige" in page.inner_text("#iMsg"))
@@ -414,12 +416,10 @@ with sync_playwright() as p:
         }, 20);
       },
       setExpiries(csv) { this._calls.push(csv); },
-      _tests: 0,
       reminderStatus() {
         const f = (this._calls.at(-1) || "").split(",").filter(Boolean);
         return (this._on ? "1" : "0") + ";" + (f[0] || "") + ";" + f.length + ";" + (this._deny ? "0" : "1") + ";" + (this._noExact ? "0" : "1");
       },
-      testReminder() { if (this._deny) return 1; this._tests++; return 0; }
     };""")
     ctx3.set_default_timeout(6000)
     pg3 = ctx3.new_page()
@@ -437,7 +437,7 @@ with sync_playwright() as p:
     check("Android: Benachrichtigungs-Bereich sichtbar", pg3.is_visible("#remindPanel") and pg3.is_visible("#remindNative") and not pg3.is_visible("#remindWebNote"))
     check("Android: Schalter startet aus", not pg3.is_checked("#remindToggle"))
     check("Android: Status sagt, dass die Erinnerung aus ist", pg3.inner_text("#remindNext") == "Die Erinnerung ist aus.", pg3.inner_text("#remindNext"))
-    check("Android: Test-Taste ist sichtbar", pg3.is_visible("#remindTest"))
+    check("Android: keine Test-Taste mehr (seit 1.47.0)", pg3.locator("#remindTest").count() == 0)
     first = pg3.evaluate("window.ChiffreNative._calls[window.ChiffreNative._calls.length - 1]")
     check("Android: Ablaufzeiten gehen an die Hülle (Beispielnotiz)", bool(first) and all(re.fullmatch(r"[ew][0-9]+", x) for x in first.split(",")), first)
     check("Android: gemeldete Zeiten stehen in der Zukunft und sind sortiert",
@@ -453,8 +453,6 @@ with sync_playwright() as p:
     pg3.evaluate("window.ChiffreNative._noExact = true"); pg3.evaluate("refreshRemindStatus()")
     check("Android: ohne genaue Alarme warnt der Status vor Verspätung", "keine genauen Alarme" in pg3.inner_text("#remindNext"), pg3.inner_text("#remindNext"))
     pg3.evaluate("window.ChiffreNative._noExact = false"); pg3.evaluate("refreshRemindStatus()")
-    pg3.click("#remindTest")
-    check("Android: Test-Taste löst einen Test aus", pg3.evaluate("window.ChiffreNative._tests") == 1 and "Test läuft" in pg3.inner_text("#toast"), pg3.inner_text("#toast"))
     close_menu(pg3)
     # mehrere Notizen -> mehrere Zeiten, früheste zuerst
     go(pg3, "write")
@@ -520,8 +518,6 @@ with sync_playwright() as p:
     check("Android: Hinweis bei fehlender Erlaubnis", "nicht erlaubt" in pg3.inner_text("#toast"), pg3.inner_text("#toast"))
     pg3.evaluate("window.ChiffreNative._on = true"); pg3.evaluate("refreshRemindStatus()")
     check("Android: Status warnt, wenn Android Meldungen blockiert", "ausgeschaltet" in pg3.inner_text("#remindNext"), pg3.inner_text("#remindNext"))
-    pg3.click("#remindTest")
-    check("Android: Test ohne Erlaubnis meldet das", "nicht erlaubt" in pg3.inner_text("#toast") and pg3.evaluate("window.ChiffreNative._tests") == 1, pg3.inner_text("#toast"))
     ctx3.close()
 
     # ---------- Fingerabdruck (nachgebaute Brücke) ----------
@@ -672,8 +668,11 @@ with sync_playwright() as p:
     has_vault = lambda: pg5.evaluate("localStorage.getItem('chiffre.vault') !== null")
     pg5.click("#resetBtn")
     check("Löschen: der Knopf öffnet nur den Dialog", pg5.is_visible("#wipeBox") and has_vault())
+    pg5.wait_for_timeout(400)   # das Fenster ist hereingeglitten
+    wbx = pg5.evaluate("(() => { const b = document.getElementById('wipeBox').getBoundingClientRect(), s = getComputedStyle(document.getElementById('wipeBox')); return [s.position, Math.round(b.bottom) === innerHeight, getComputedStyle(document.getElementById('wipeScrim')).display, document.scrollingElement.scrollTop]; })()")
+    check("Löschen: der Dialog kommt als Fenster von unten über den Sperrbildschirm, der stehen bleibt (nichts rollt, nichts springt)", wbx == ["fixed", True, "block", 0], wbx)
     check("Löschen: Bestätigungsknopf ist zunächst gesperrt", pg5.is_disabled("#wipeGo"))
-    pg5.click("#resetBtn"); pg5.click("#resetBtn")
+    pg5.evaluate("document.getElementById('resetBtn').click(); document.getElementById('resetBtn').click()")   # das Fenster deckt den Knopf ab; per Skript trotzdem zweimal
     pg5.wait_for_timeout(4500)
     check("Löschen: wiederholtes Klicken und Warten löscht nichts", has_vault() and pg5.is_visible("#wipeBox"))
     pg5.fill("#wipeWord", "loesch")
@@ -682,6 +681,16 @@ with sync_playwright() as p:
     check("Löschen: Enter mit falschem Wort löscht nichts", has_vault())
     pg5.click("#wipeCancel")
     check("Löschen: Abbrechen schließt den Dialog, Tresor bleibt", not pg5.is_visible("#wipeBox") and has_vault())
+    pg5.click("#resetBtn"); pg5.wait_for_timeout(400); pg5.mouse.click(200, 60); pg5.wait_for_timeout(200)
+    check("Löschen: Tippen neben das Fenster schließt es wie „Abbrechen“", not pg5.is_visible("#wipeBox") and has_vault() and pg5.evaluate("getComputedStyle(document.getElementById('wipeScrim')).display") == "none")
+    pg5.click("#resetBtn"); pg5.wait_for_timeout(400); pg5.fill("#wipeWord", "LÖSCHEN")
+    bk = pg5.evaluate("""(() => { const b = document.getElementById('wipeBox'); const on = canGoBack();
+      chiffreBackStart(0); chiffreBackProgress(0.6); const moved = b.style.transform !== ""; chiffreBackCancel(); return [on, moved, !b.hidden]; })()""")
+    pg5.wait_for_timeout(300)
+    check("Löschen: Zurückwischen ist auf dem Fenster angemeldet, das Fenster folgt dem Finger, Abbrechen der Geste lässt es offen", bk == [True, True, True] and pg5.evaluate("document.getElementById('wipeBox').style.transform") == "", bk)
+    bk2 = pg5.evaluate("""(() => { chiffreBackStart(0); chiffreBackProgress(0.6); const r = chiffreBackCommit(); const b = document.getElementById('wipeBox');
+      return [r, b.hidden, b.style.transform, document.getElementById('wipeScrim').style.opacity, canGoBack()]; })()""")
+    check("Löschen: Zurückwischen schließt das Fenster wie „Abbrechen“, auch mit eingetipptem Wort; der Tresor bleibt, nichts hängt nach", bk2 == [True, True, "", "", False] and has_vault(), bk2)
     pg5.click("#resetBtn")
     check("Löschen: Dialog startet nach dem Abbrechen leer", pg5.input_value("#wipeWord") == "" and pg5.is_disabled("#wipeGo"))
     pg5.fill("#wipeWord", "LÖSCHEN")
@@ -1195,6 +1204,10 @@ with sync_playwright() as p:
     dv = pr_.evaluate("fromLocalInput(document.getElementById('remindNew').value) - Date.now()")
     check("Schnellwahl: 'In 1 Stunde' setzt die Zeit etwa 1 Stunde voraus", 3500000 < dv <= 3660000, dv)
     check("Schnellwahl: gewählter Chip ist markiert", pr_.locator("#remindChips button[aria-pressed='true']").count() == 1 and pr_.is_visible("#remindHint"))
+    mk = pr_.evaluate("""(() => { const real = Date.now; Date.now = () => real() + 61000;
+      try { buildRemindChips(document.getElementById('remindChips'), document.getElementById('remindNew'), null, document.getElementById('remindField'));
+        return [...document.querySelectorAll('#remindChips button[aria-pressed="true"]')].map(b => b.textContent); } finally { Date.now = real; } })()""")
+    check("Schnellwahl: der gewählte Chip bleibt markiert, auch wenn eine Minute später neu aufgebaut wird", mk == ["In 1 Stunde"], mk)
     pr_.locator("#remindChips button", has_text="Morgen früh").click(); pr_.wait_for_timeout(200)
     mf = pr_.evaluate("(() => { const d = new Date(fromLocalInput(document.getElementById('remindNew').value)); const t = new Date(); t.setDate(t.getDate() + 1); return d.getHours() === 8 && d.getMinutes() === 0 && d.getDate() === t.getDate(); })()")
     check("Schnellwahl: 'Morgen früh' ist morgen um 8 Uhr", mf)
@@ -1807,11 +1820,11 @@ with sync_playwright() as p:
     li = pl.locator(":is(#soonList, #activeList) li.note", has_text="Milch")
     check("Checkliste: Karte zeigt drei Zeilen mit Kästchen", li.locator(".ck").count() == 3 and li.locator(".ck.done").count() == 0, li.locator(".ck").count())
     li.locator(".ck .box").nth(1).click()
-    check("Checkliste: Tippen hakt ab (ohne die Notiz zu öffnen)", pl.locator(":is(#soonList, #activeList) li.note.open").count() == 0 and li.locator(".ck.done").count() == 1 and li.locator(".ck .box").nth(1).get_attribute("aria-checked") == "true")
+    check("Checkliste: Tippen hakt ab (ohne die Notiz zu öffnen) und der Punkt rutscht nach unten", pl.locator(":is(#soonList, #activeList) li.note.open").count() == 0 and li.locator(".ck.done").count() == 1 and li.locator(".ck .box").nth(2).get_attribute("aria-checked") == "true" and "Brot" in li.locator(".ck.done").inner_text())
     pl.reload(); pl.fill("#pw", PW); pl.click("#lockSubmit"); pl.wait_for_selector("#appView:not([hidden])", timeout=15000); go(pl, "notes")
     li = pl.locator(":is(#soonList, #activeList) li.note", has_text="Milch")
     check("Checkliste: Haken bleibt nach Sperren und Entsperren", li.locator(".ck.done").count() == 1 and "Brot" in li.locator(".ck.done").inner_text(), li.locator(".ck.done").count())
-    li.locator(".ck .box").nth(1).press("Space")
+    li.locator(".ck .box").nth(2).press("Space")
     check("Checkliste: auch per Tastatur (Leertaste) lösbar", li.locator(".ck.done").count() == 0)
     li.locator(".meta").dispatch_event("contextmenu")
     check("Checkliste: Bearbeiten zeigt den Rohtext mit Kästchen", pl.input_value(":is(#soonList, #activeList) li.note.open textarea").startswith("[ ] Milch"))
@@ -1829,7 +1842,6 @@ with sync_playwright() as p:
     li.locator(".meta").click()
     check("Checkliste: geöffnet alle 9 Zeilen", pl.locator(":is(#soonList, #activeList) li.note.open .ck").count() == 9, pl.locator(":is(#soonList, #activeList) li.note.open .ck").count())
     # Alter Platz beim Entfernen des Hakens, "Alle Haken entfernen", Text und Listen gemischt
-    pl.evaluate("localStorage.setItem('chiffre.cksort', 'bottom'); null")   # Standard der App: Erledigtes unten sammeln
     CKT = "Vorher: Inspektion\n\n[ ] A\n[ ] B\n  [ ] B1\n[ ] C\n[ ] D\n\nNachher: Notiz"
     pl.evaluate("(async t => { const now = Date.now(); notes.unshift({ id: 'ckm', text: t, created: now, expires: now + 7 * 864e5, auto: false, color: '', pinned: true }); await persist(); render(); })", CKT)
     pl.wait_for_timeout(300)
@@ -1876,7 +1888,6 @@ with sync_playwright() as p:
     pl.click("#ckNew")
     check("Gemischt: mit Auswahl nur die markierten Zeilen", pl.input_value("#composer") == "Zeile eins\n[ ] Zeile zwei\nZeile drei", repr(pl.input_value("#composer")))
     pl.fill("#composer", "")
-    pl.evaluate("localStorage.setItem('chiffre.cksort', 'keep'); null")
     cl.close()
 
     # Etiketten
@@ -1971,8 +1982,8 @@ with sync_playwright() as p:
     ps2.reload(); ps2.fill("#pw", PW); ps2.click("#lockSubmit"); ps2.wait_for_selector("#appView:not([hidden])", timeout=15000); go(ps2, "notes")
     check("Abhaken ohne Neuaufbau wird trotzdem gespeichert", ps2.locator(":is(#soonList, #activeList) li.note", has_text="eins").locator(".ck.done").count() == 1)
     ps2.locator(":is(#soonList, #activeList) li.note", has_text="eins").locator(".ckt").first.dispatch_event("contextmenu")
-    ps2.locator(":is(#soonList, #activeList) li.note.open .ck .box").nth(1).click()
-    check("Abhaken bei geöffneter Notiz aktualisiert auch den Bearbeitungstext", ps2.input_value(":is(#soonList, #activeList) li.note.open textarea") == "[x] eins\n[x] zwei", ps2.input_value(":is(#soonList, #activeList) li.note.open textarea"))
+    ps2.locator(":is(#soonList, #activeList) li.note.open .ck .box").nth(0).click()   # „eins“ ist schon abgehakt und steht unten, oben steht „zwei“
+    check("Abhaken bei geöffneter Notiz aktualisiert auch den Bearbeitungstext", ps2.input_value(":is(#soonList, #activeList) li.note.open textarea") == "[x] zwei\n[x] eins", ps2.input_value(":is(#soonList, #activeList) li.note.open textarea"))
     cs2.close()
 
     # Titel
@@ -1997,7 +2008,7 @@ with sync_playwright() as p:
     li = ph.locator(":is(#soonList, #activeList) li.note", has_text="Baumarkt")
     check("Titel: bleibt nach Sperren und Entsperren samt Haken", li.locator(".ckh").count() == 1 and li.locator(".ck.done").count() == 1)
     li.locator(".ckt").first.dispatch_event("contextmenu")
-    check("Titel: im Editor eigenes Titelfeld, Text darunter ohne '# '", ph.input_value(":is(#soonList, #activeList) li.note.open input[type=text]") == "Baumarkt" and ph.input_value(":is(#soonList, #activeList) li.note.open textarea").startswith("[x] Nägel"), (ph.input_value(":is(#soonList, #activeList) li.note.open input[type=text]"), ph.input_value(":is(#soonList, #activeList) li.note.open textarea")))
+    check("Titel: im Editor eigenes Titelfeld, Text darunter ohne '# '", ph.input_value(":is(#soonList, #activeList) li.note.open input[type=text]") == "Baumarkt" and ph.input_value(":is(#soonList, #activeList) li.note.open textarea") == "[ ] Schrauben\n[x] Nägel", (ph.input_value(":is(#soonList, #activeList) li.note.open input[type=text]"), ph.input_value(":is(#soonList, #activeList) li.note.open textarea")))
     ph.fill(":is(#soonList, #activeList) li.note.open input[type=text]", "Hornbach")
     ph.locator(":is(#soonList, #activeList) li.note.open").get_by_role("button", name="Speichern").click()
     check("Titel: im Editor änderbar", ph.locator(":is(#soonList, #activeList) li.note", has_text="Hornbach").locator(".ckh").count() == 1 and ph.locator(":is(#soonList, #activeList) li.note", has_text="Baumarkt").count() == 0)
@@ -2137,7 +2148,7 @@ with sync_playwright() as p:
     cj.close()
 
     # Einstellungen: alle Bereiche zum Auf- und Zuklappen
-    ck, pk = feat_ctx("window.ChiffreNative = { setBars() {}, biometricStatus() { return 1; }, reminderStatus() { return 'ok'; }, setExpiries() {}, setReminders() {}, getLockDelay() { return 0; }, setLockDelay() {} };")
+    ck, pk = feat_ctx("window.ChiffreNative = { setBars() {}, biometricStatus() { return 1; }, reminderStatus() { return 'ok'; }, setExpiries() {}, setReminders() {}, setLockDelay() {} };")
     open_menu(pk, expand=False)
     secs = ["themePanel", "secPanel", "backup"]
     check("Einstellungen: Bereiche sind beim Öffnen zugeklappt", all(not pk.evaluate(f"document.getElementById('{s}').open") for s in secs))
@@ -2219,7 +2230,7 @@ with sync_playwright() as p:
     pa.click("#aboutPanel > summary")
     check("Über: Name und Adresse stehen da", pa.inner_text("#aboutName") == "Andree Wijchers" and pa.inner_text("#aboutMail") == "chiffre@tuta.com")
     check("Tippen: kein farbiges Aufblitzen (Tap-Highlight aus)", pa.evaluate("['menuClose','aboutPanel'].every(i => getComputedStyle(document.getElementById(i)).webkitTapHighlightColor === 'rgba(0, 0, 0, 0)') && getComputedStyle(document.querySelector('.chip')).webkitTapHighlightColor === 'rgba(0, 0, 0, 0)'"))
-    check("Über: Logo und Name oben im Bereich", pa.evaluate("(()=>{const d=document.getElementById('aboutLogo');const f=document.querySelector('#aboutPanel > div');return d===f && !!d.querySelector('svg.logo') && d.textContent.trim()=='Chiffre' && d.getBoundingClientRect().height>60})()"))
+    check("Über (1.47.0): Logo oben im Bereich, darunter der Hinweis, dass alles auf dem Gerät bleibt (der Name steht schon im Titel)", pa.evaluate("(()=>{const d=document.getElementById('aboutLogo');const f=document.querySelector('#aboutPanel > div');return d===f && !!d.querySelector('svg.logo') && !!d.querySelector('.about-lead') && !d.querySelector('.wm') && d.getBoundingClientRect().height>40})()"))
     check("Über: Versionsnummer entspricht dem Build", pa.inner_text("#aboutVer") == gv, (pa.inner_text("#aboutVer"), gv))
     check("Über: Quellcode-Adresse steht da", pa.inner_text("#aboutRepo") == "github.com/phone-company/chiffre")
     check("Über: Website chiffre.me steht da (nur kopieren, kein Link)", pa.inner_text("#aboutWeb") == "chiffre.me" and pa.locator("#aboutWeb a").count() == 0 and pa.is_visible("#aboutWebCopy"))
@@ -2231,7 +2242,7 @@ with sync_playwright() as p:
     pb.evaluate("setLang('en')"); open_menu(pb, expand=False)
     check("Über: englisch", pb.inner_text("#aboutPanel > summary .st").strip() == "About Chiffre")
     pb.click("#aboutPanel > summary")
-    check("Über: englische Texte", "Developed by" in pb.inner_text("#aboutPanel") and "Contact" in pb.inner_text("#aboutPanel") and "sends nothing to the internet" in pb.inner_text("#aboutPanel"), pb.inner_text("#aboutPanel"))
+    check("Über: englische Texte", "Developed by" in pb.inner_text("#aboutPanel") and "contact" in pb.inner_text("#aboutPanel").lower() and "sends nothing to the internet" in pb.inner_text("#aboutPanel"), pb.inner_text("#aboutPanel"))
     cb.close()
 
     # Zeichnen
@@ -2381,7 +2392,7 @@ with sync_playwright() as p:
     # ---- Passwort anzeigen (Auge) ----
     ce = browser.new_context(viewport={"width": 360, "height": 800}, locale="de-DE"); ce.add_init_script(SKEW); ce.set_default_timeout(6000)
     pe2 = ce.new_page(); pe2.goto(BASE)
-    check("Auge: jedes Passwortfeld hat einen Knopf", pe2.locator(".pwbox .eye").count() == 22 and pe2.locator('input[type="password"]').count() == 22, pe2.locator(".pwbox .eye").count())
+    check("Auge: jedes Passwortfeld hat einen Knopf", pe2.locator(".pwbox .eye").count() == 21 and pe2.locator('input[type="password"]').count() == 21, pe2.locator(".pwbox .eye").count())
     check("Auge: Feld ist zuerst verdeckt, Knopf hat Beschriftung", pe2.get_attribute("#pw", "type") == "password" and pe2.locator("#pw + .eye").get_attribute("aria-label") == "Passwort anzeigen" and pe2.locator("#pw + .eye").get_attribute("aria-pressed") == "false")
     pe2.fill("#pw", PW); pe2.locator("#pw + .eye").click()
     check("Auge: Tippen zeigt das Passwort im Klartext", pe2.get_attribute("#pw", "type") == "text" and pe2.input_value("#pw") == PW and pe2.locator("#pw + .eye").get_attribute("aria-label") == "Passwort verbergen")
@@ -2728,7 +2739,7 @@ with sync_playwright() as p:
     check("Passwort ändern: danach ist der Tresor unverändert, gesperrt und mit dem alten Passwort lesbar", pl2.evaluate("localStorage.getItem('chiffre.vault')") == vb2 and pl2.evaluate("key === null && notes.length === 0") and pl2.evaluate(can_open, [PW]) is True and pl2.is_visible("#lockView"))
     cl.close()
     # Fingerabdruck: nach der Änderung ausgeschaltet, weil dort das alte Passwort liegt
-    cb, pb = feat_ctx("window.__bioOffCalls = 0; window.ChiffreNative = { setBars() {}, biometricStatus() { return 2; }, biometricEnabled() { return true; }, disableBiometric() { window.__bioOffCalls++; }, reminderStatus() { return 'ok'; }, setExpiries() {}, setReminders() {}, getLockDelay() { return 0; }, setLockDelay() {} };")
+    cb, pb = feat_ctx("window.__bioOffCalls = 0; window.ChiffreNative = { setBars() {}, biometricStatus() { return 2; }, biometricEnabled() { return true; }, disableBiometric() { window.__bioOffCalls++; }, reminderStatus() { return 'ok'; }, setExpiries() {}, setReminders() {}, setLockDelay() {} };")
     open_menu(pb)
     pb.fill("#pwOld", PW); pb.fill("#pwNew", NEWPW); pb.fill("#pwNew2", NEWPW); pb.click("#pwChGo"); expect(pb.locator("#pwChNote")).to_contain_text("Passwort geändert", timeout=20000)
     check("Passwort ändern: Fingerabdruck wird ausgeschaltet und der Hinweis dazu erscheint", pb.evaluate("window.__bioOffCalls") == 1 and "Fingerabdruck wurde ausgeschaltet" in pb.inner_text("#pwChNote"), pb.inner_text("#pwChNote"))
@@ -2801,9 +2812,6 @@ with sync_playwright() as p:
     check("Bilder: Sicherung bleibt handlich (unter 1 MB für zwei Bilder)", len(bk) < 1_000_000, len(bk))
     pj2.evaluate("render()"); go(pj2, "notes")
     pj2.click("#menuBtn"); pj2.evaluate("document.querySelectorAll('#menuSheet details').forEach(d => d.open = true)")
-    pj2.evaluate("window.__copiedTxt = ''; Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText(t) { window.__copiedTxt = t; return Promise.resolve(); }}})")
-    pj2.click("#expCopy"); pj2.wait_for_timeout(200)
-    check("Bilder: 'Text kopieren' sagt, dass Bilder nur in der Datei sind, und enthält keine", "nur in der Datei" in pj2.inner_text("#toast") and '"imgs"' not in pj2.evaluate("window.__copiedTxt"), pj2.inner_text("#toast"))
     bkfile = os.path.join(imgdir, "sicherung.json"); open(bkfile, "w").write(bk)
     # Wiederherstellen auf neuem Gerät
     cr = browser.new_context(viewport={"width": 360, "height": 800}, locale="de-DE"); cr.add_init_script(SKEW); cr.set_default_timeout(6000)
@@ -2998,7 +3006,7 @@ with sync_playwright() as p:
     check("Kopfleiste: erneutes Tippen löst es wieder", pvs.evaluate("notes.find(n => n.id === 'v2').pinned !== true"))
     pvs.locator("li.note.open [aria-label=Mehr]").click()
     items = pvs.locator(".act-item").all_inner_texts()
-    check("Aktionsliste (Lesen): Einträge", items == ["Bearbeiten", "Ablauf ändern", "Farbe ändern", "In Notiz suchen", "Kopieren", "Notiz sperren", "Tresor sperren", "Löschen"], items)
+    check("Aktionsliste (Lesen): Einträge", items == ["Bearbeiten", "Ablauf ändern", "Farbe ändern", "In Notiz suchen", "Kopieren", "Als QR-Code teilen", "Notiz sperren", "Tresor sperren", "Löschen"], items)
     pvs.keyboard.press("Escape")
     check("Aktionsliste: Escape schließt zuerst die Liste, nicht die Notiz", pvs.locator(".act").count() == 0 and pvs.locator("li.note.open").count() == 1)
     pvs.locator("li.note.open [aria-label=Mehr]").click()
@@ -3079,7 +3087,7 @@ with sync_playwright() as p:
     pvs.evaluate("setLang('en')"); pvs.wait_for_timeout(100)
     pvs.locator("li.note.open [aria-label=More]").click()
     en_items = pvs.locator(".act-item").all_inner_texts()
-    check("Aktionsliste: englische Beschriftung", en_items in (["Edit", "Change expiry", "Change color", "Find in note", "Copy", "Lock note", "Lock vault", "Delete"], ["Edit", "Change expiry", "Change color", "Find in note", "Copy", "Lock vault", "Delete"]), en_items)
+    check("Aktionsliste: englische Beschriftung", en_items in (["Edit", "Change expiry", "Change color", "Find in note", "Copy", "Share as QR code", "Lock note", "Lock vault", "Delete"], ["Edit", "Change expiry", "Change color", "Find in note", "Copy", "Share as QR code", "Lock vault", "Delete"]), en_items)
     pvs.keyboard.press("Escape")
     check("Kopfleiste: englische Beschriftung", pvs.locator("li.note.open .note-head .head-back").inner_text().strip() == "Notes" and all(pvs.locator("li.note.open .note-head [aria-label='%s']" % l).count() == 1 for l in ["Reminder", "Pin to top"]) and all(pvs.locator("li.note.open .note-bar [aria-label='%s']" % l).count() == 1 for l in ["Edit", "More"]))
     pvs.evaluate("setLang('de')"); pvs.wait_for_timeout(100)
@@ -3476,7 +3484,7 @@ with sync_playwright() as p:
     cgl.close(); CLASSIC_WRITE[0] = True; TAP_READ[0] = True; SHOW_MORE[0] = True
 
     # ---------- Checklisten: erledigte Punkte nach unten, Unterpunkte, Verschieben ----------
-    CK_KEEP[0] = False; CLASSIC_WRITE[0] = False
+    CLASSIC_WRITE[0] = False
     cck = browser.new_context(viewport={"width": 390, "height": 780}, locale="de-DE")
     cck.add_init_script("window.ChiffreNative = { setBars() {} };")
     pck = cck.new_page(); pck.goto(BASE)
@@ -3494,7 +3502,7 @@ with sync_playwright() as p:
     check("Checkliste: Einrücken nimmt die Unterpunkte mit und überspringt nie eine Stufe", j("ckShift(['[ ] a','[ ] b','  [ ] b1'], 1, 1, 1).lines.join('|')") == "[ ] a|  [ ] b|    [ ] b1" and j("ckShift(['[ ] a','  [ ] b','[ ] c'], 2, 2, 1).lines.join('|')") == "[ ] a|  [ ] b|  [ ] c")
     check("Checkliste: Punkt nach unten samt Unterpunkten, nach oben zurück", j("ckStep(['[ ] a','  [ ] a1','[ ] b'], 0, 1).lines.join('|')") == "[ ] b|[ ] a|  [ ] a1" and j("ckStep(['[ ] b','[ ] a','  [ ] a1'], 1, -1).lines.join('|')") == "[ ] a|  [ ] a1|[ ] b")
     check("Checkliste: oberster Punkt lässt sich nicht weiter nach oben schieben", j("ckStep(['[ ] a','[ ] b'], 0, -1) === null"))
-    # Karte: Abhaken verschiebt, Einstellung 'Stehen lassen' nicht
+    # Karte: Abhaken verschiebt (seit 1.47.0 immer)
     j("notes.length = 0; const n = Date.now(); notes.push({ id: 'k1', text: '[ ] eins\\n[ ] zwei\\n[ ] drei', created: n, edited: n, expires: n + 9 * 86400000 }); render(); showPage('notes'); null"); pck.wait_for_timeout(500)
     ck = pck.locator("li[data-id='k1']")
     ck.locator(".ck .box").first.click(); pck.wait_for_timeout(500)
@@ -3502,10 +3510,7 @@ with sync_playwright() as p:
     check("Checkliste: die neue Reihenfolge ist gespeichert", j("notes.find(x => x.id === 'k1').text") == "[ ] zwei\n[ ] drei\n[x] eins")
     ck.locator(".ck .box").nth(2).click(); pck.wait_for_timeout(500)
     check("Checkliste: Wieder-Öffnen stellt den Punkt an seinen alten Platz zurück", ck.locator(".ckt").all_inner_texts() == ["eins", "zwei", "drei"] and ck.locator(".ck.done").count() == 0, ck.locator(".ckt").all_inner_texts())
-    j("localStorage.setItem('chiffre.cksort', 'keep'); notes.find(x => x.id === 'k1').text = '[ ] eins\\n[ ] zwei\\n[ ] drei'; render(); null"); pck.wait_for_timeout(300)
-    ck = pck.locator("li[data-id='k1']"); ck.locator(".ck .box").first.click(); pck.wait_for_timeout(400)
-    check("Checkliste: 'Stehen lassen' belässt die Reihenfolge", ck.locator(".ckt").all_inner_texts() == ["eins", "zwei", "drei"] and ck.locator(".ck.done").count() == 1)
-    j("localStorage.removeItem('chiffre.cksort'); null")
+    check("Checkliste: die Wahl 'Stehen lassen' gibt es nicht mehr, eine alte Einstellung wird beim Start entfernt", j("localStorage.getItem('chiffre.cksort')") is None and pck.locator("#ckChips").count() == 0)
     # Darstellung der Unterpunkte
     j("notes.find(x => x.id === 'k1').text = '[ ] a\\n  [ ] a1\\n    [ ] a2\\n[ ] b'; render(); null"); pck.wait_for_timeout(300)
     ck = pck.locator("li[data-id='k1']")
@@ -3544,13 +3549,7 @@ with sync_playwright() as p:
     pck.locator("li.note.open .note-bar").get_by_role("button", name="Mehr").click(); pck.wait_for_timeout(300)
     pck.locator(".act .act-item", has_text="Erledigte Punkte löschen").click(); pck.wait_for_timeout(200)
     check("Checkliste: Erledigte löschen im Editor", pck.locator("li.note.open textarea").input_value() == "[ ] eins\n[ ] drei")
-    # Einstellung
     pck.evaluate("closeNote && closeNote()"); pck.wait_for_timeout(400)
-    pck.evaluate("document.getElementById('ckChips').closest('details').open = true; document.getElementById('menuSheet').hidden = false"); 
-    pck.evaluate("document.querySelector('#ckChips .chip[data-cks=keep]').click()")
-    check("Checkliste: Einstellung 'Stehen lassen' wird gemerkt", j("ckSortMode()") == "keep" and j("localStorage.getItem('chiffre.cksort')") == "keep")
-    pck.evaluate("document.querySelector('#ckChips .chip[data-cks=bottom]').click()")
-    check("Checkliste: zurück auf 'Unten sammeln' entfernt den Eintrag", j("ckSortMode()") == "bottom" and j("localStorage.getItem('chiffre.cksort')") is None)
     # Schreiben-Seite: Pfeilzeile nur, wenn der Cursor in einem Checklistenpunkt steht
     pck.evaluate("showPage('write')"); pck.wait_for_timeout(300)
     wd = "(() => getComputedStyle(document.querySelector('.ck-tools.w-new')).display)()"
@@ -3559,7 +3558,7 @@ with sync_playwright() as p:
     check("Pfeilzeile: auf einem Checklistenpunkt sichtbar", j(wd) == "flex")
     pck.fill("#composer", "Nur Text"); pck.evaluate("document.getElementById('composer').dispatchEvent(new Event('input'))"); pck.wait_for_timeout(250)
     check("Pfeilzeile: in normalem Text wieder unsichtbar", j(wd) == "none")
-    pck.close(); cck.close(); CK_KEEP[0] = True; CLASSIC_WRITE[0] = True
+    pck.close(); cck.close(); CLASSIC_WRITE[0] = True
 
     # ---------- Seitenwechsel mit offener Notiz: die Notiz springt beim Gleiten nicht ----------
     CLASSIC_WRITE[0] = False
@@ -3720,17 +3719,17 @@ with sync_playwright() as p:
     sv_ = psm.evaluate(vis_)
     psm.evaluate("setAdvMode('advanced'); refreshAdvNote(); document.getElementById('themePanel').open = false")
     check("Aussehen: in Einfach nur Design, Schriftgröße und Sprache; Echtes Schwarz und Farbschema erst in Erweitert", sv_ == [True, True, True, False, False] and av_ == [True, True, True, True, True], [sv_, av_])
-    lv_ = "(() => { document.getElementById('listPanel').open = true; const v = e => !!e && e.getClientRects().length > 0; const row = id => document.getElementById(id).closest('#listPanel > div'); const g = id => document.getElementById(id); return [v(g('viewChipsRow')), v(g('startChipsRow')), v(g('symRowBtn')), v(g('tapChipsRow')), v(g('ckChipsRow')), v(g('sortChipsRow'))]; })()"
+    lv_ = "(() => { document.getElementById('listPanel').open = true; const v = e => !!e && e.getClientRects().length > 0; const row = id => document.getElementById(id).closest('#listPanel > div'); const g = id => document.getElementById(id); return [v(g('viewChipsRow')), v(g('startChipsRow')), v(g('tapChipsRow')), v(g('sortChipsRow'))]; })()"
     la_ = psm.evaluate(lv_)
     psm.evaluate("setAdvMode('simple'); refreshAdvNote()"); psm.wait_for_timeout(100)
     ls_ = psm.evaluate(lv_)
     psm.evaluate("setAdvMode('advanced'); refreshAdvNote(); document.getElementById('listPanel').open = false")
-    check("Notizenliste: in Einfach nur Ansicht und Beim Öffnen zeigen; Symbole, Antippen, Checklisten und Sortieren erst in Erweitert", ls_ == [True, True, False, False, False, False] and la_[:2] == [True, True] and la_[3:5] == [True, True], [ls_, la_])
-    rv_ = "(() => { document.getElementById('remindPanel').open = true; ['remindNative', 'alarmWrap', 'morningWrap', 'morningOpts', 'remindSound', 'remindTest'].forEach(id => document.getElementById(id).hidden = false); const v = e => !!e && e.getClientRects().length > 0, g = id => document.getElementById(id); return [v(g('remindToggle')), v(g('alarmToggle')), v(g('morningToggle')), v(g('morningTime')), v(g('morningDays')), v(g('warnRow')), v(g('remindNext')), v(g('remindTest')), v(g('remindSound'))]; })()"
+    check("Notizenliste: in Einfach nur Ansicht und Beim Öffnen zeigen; Antippen und Sortieren erst in Erweitert", ls_ == [True, True, False, False] and la_ == [True, True, True, True], [ls_, la_])
+    rv_ = "(() => { document.getElementById('remindPanel').open = true; ['remindNative', 'alarmWrap', 'morningWrap', 'morningOpts', 'remindSound'].forEach(id => document.getElementById(id).hidden = false); const v = e => !!e && e.getClientRects().length > 0, g = id => document.getElementById(id); return [v(g('remindToggle')), v(g('alarmToggle')), v(g('morningToggle')), v(g('morningTime')), v(g('morningDays')), v(g('warnRow')), v(g('remindNext')), v(g('remindSound'))]; })()"
     psm.evaluate("setAdvMode('simple'); refreshAdvNote()"); rs_ = psm.evaluate(rv_)
     psm.evaluate("setAdvMode('advanced'); refreshAdvNote()"); ra_ = psm.evaluate(rv_)
     psm.evaluate("document.getElementById('remindPanel').open = false")
-    check("Benachrichtigungen: in Einfach nur die drei Schalter und die Uhrzeit des Morgen-Überblicks, der Rest erst in Erweitert", rs_ == [True, True, True, True, False, False, False, False, False] and ra_[:6] == [True] * 6 and ra_[7:] == [True, True], [rs_, ra_])
+    check("Benachrichtigungen: in Einfach nur die drei Schalter und die Uhrzeit des Morgen-Überblicks, der Rest erst in Erweitert", rs_ == [True, True, True, True, False, False, False, False] and ra_[:6] == [True] * 6 and ra_[7:] == [True], [rs_, ra_])
     aa_ = psm.evaluate("""(() => { lsSet('chiffre.wipeAfter', 10); setAdvMode('simple'); refreshAdvNote(); document.getElementById('secPanel').open = true;
       const e = document.getElementById('advActive'), s = [e.getClientRects().length > 0, e.textContent];
       setAdvMode('advanced'); refreshAdvNote(); const a = e.getClientRects().length > 0;
@@ -4114,7 +4113,7 @@ with sync_playwright() as p:
     check("Ruhig: Menüknopf und Sperrknopf weiter erreichbar", pq.evaluate("!!document.getElementById('lockBtn') && document.getElementById('lockBtn').offsetWidth > 0"))
     cq.close()
 
-    # ---- Runde 1: Querformat, Tablet, Text kopieren ----
+    # ---- Runde 1: Querformat, Tablet ----
     def vp_ctx(w, h, tidy=False):
         c = browser.new_context(viewport={"width": w, "height": h}, locale="de-DE", color_scheme="dark")
         c.add_init_script(("try { localStorage.removeItem('chiffre.classicWrite'); } catch (e) {} " if tidy else "") + "window.__copied = []; window.ChiffreNative = { setBars() {}, rememberLook() {}, copyText(t) { window.__copied.push(t); } };")
@@ -4151,14 +4150,6 @@ with sync_playwright() as p:
     else:
         check("Tablet: Notiz ließ sich öffnen", False)
     cst2.close()
-    cc, pc = vp_ctx(360, 800)
-    open_menu(pc)
-    pc.evaluate("(() => { const d = document.getElementById('expCopy').closest('details'); if (d) d.open = true; })()")
-    pc.evaluate("document.getElementById('expCopy').click()"); pc.wait_for_timeout(400)
-    cp = pc.evaluate("window.__copied")
-    check("Text kopieren: läuft über die Hülle (wird nach 30 s geleert)", len(cp) == 1 and cp[0].startswith("{"), str(len(cp)))
-    check("Text kopieren: Hinweis nennt die Leerung", "30 Sekunden" in pc.evaluate("document.querySelector('.toast').textContent"))
-    cc.close()
 
     # ---- Querformat mit Tastatur: Textfeld darf nicht verdeckt sein ----
     def kb_ctx(w, h, tidy=True):
@@ -4709,12 +4700,14 @@ with sync_playwright() as p:
     pcd.evaluate("lock()"); pcd.wait_for_timeout(500)
     pcd.evaluate("window.ChiffreNative.unlockBiometric()"); pcd.wait_for_timeout(700)
     check("Code: nach dem Fingerabdruck erscheint die Code-Abfrage, die App bleibt zu", not pcd.evaluate("document.getElementById('codeBox').hidden") and pcd.evaluate("document.getElementById('appView').hidden"))
-    check("Code: Eingabefeld hat keinen Hinweis auf die Länge außer dem Maximum", pcd.evaluate("document.getElementById('codeIn').maxLength") == 8 and pcd.evaluate("document.getElementById('codeIn').inputMode") == "numeric")
-    pcd.fill("#codeIn", "1111"); pcd.click("#codeOk"); pcd.wait_for_timeout(1500)
+    check("Code: eigene Zifferntasten statt Tastatur von Android, ungemischt in fester Anordnung (1 2 3 oben, 0 unten in der Mitte), höchstens 8 Ziffern",
+          pcd.evaluate("document.getElementById('codeIn').maxLength") == 8 and pcd.evaluate("document.getElementById('codeIn').inputMode") == "none" and pcd.evaluate("document.getElementById('codeIn').readOnly")
+          and pcd.evaluate("[...document.querySelectorAll('#codePad button[data-digit]')].map(b => b.dataset.digit).join('')") == "1234567890" and pcd.is_visible("#codePad"))
+    code_type(pcd, "1111"); pcd.wait_for_timeout(1500)
     check("Code: falscher Code zeigt die Zahl der Restversuche und bleibt zu", "Noch 4 Versuche" in pcd.evaluate("document.getElementById('codeMsg').textContent") and pcd.evaluate("document.getElementById('appView').hidden") and pcd.evaluate("document.getElementById('codeIn').value") == "")
-    pcd.fill("#codeIn", "482"); pcd.click("#codeOk"); pcd.wait_for_timeout(1500)
+    code_type(pcd, "482"); pcd.wait_for_timeout(1500)
     check("Code: zu kurzer Code zählt als Fehler", "Noch 3 Versuche" in pcd.evaluate("document.getElementById('codeMsg').textContent"))
-    pcd.fill("#codeIn", "4827"); pcd.click("#codeOk"); pcd.wait_for_selector("#appView:not([hidden])", state="attached", timeout=8000); pcd.wait_for_timeout(500)
+    code_type(pcd, "4827"); pcd.wait_for_selector("#appView:not([hidden])", state="attached", timeout=8000); pcd.wait_for_timeout(500)
     check("Code: richtiger Code öffnet den Tresor", pcd.evaluate("document.getElementById('appView').hidden") is False and pcd.evaluate("notes.length") >= 1)
     check("Code: Fehlerzähler ist nach Erfolg weg", pcd.evaluate("localStorage.getItem('chiffre.codeFails')") is None)
     # Abbrechen
@@ -4726,13 +4719,13 @@ with sync_playwright() as p:
     check("Wiederholung: eigener Abstand ('alle 2 Tage', 'alle 3 Wochen'), Termine vom Ausgangspunkt gerechnet", pcd.evaluate("(() => { const b = new Date(2026, 0, 31, 8, 0).getTime(); const d2 = new Date(repeatNext(b, 'day:2', b)), w3 = new Date(repeatNext(b, 'week:3', b)), m2 = new Date(repeatNext(b, 'month:2', b)); return cleanRepeat('day:2') === 'day:2' && cleanRepeat('day:1') === 'day' && cleanRepeat('day:0') === '' && cleanRepeat('day:100') === '' && cleanRepeat('hour:2') === '' && d2.getDate() === 2 && d2.getMonth() === 1 && w3.getDate() === 21 && w3.getMonth() === 1 && m2.getMonth() === 2 && m2.getDate() === 31 && repeatLabel('week:3') === 'alle 3 Wochen' && repeatAhead('day:2') >= 2; })()"))
     check("Wiederholung: Drehrad rastet ein und meldet die Auswahl", pcd.evaluate("(async () => { let got = -1; const w = wheel(['1', '2', '3', '4'], 1, i => { got = i; }, 'Test'); document.body.append(w.el); w.show(); await new Promise(r => setTimeout(r, 50)); w.el.scrollTop = 2 * 40; await new Promise(r => setTimeout(r, 250)); const ok = got === 2 && w.el.querySelector('.wheel-item.on').textContent === '3'; w.el.remove(); return ok; })()"))
     check("Optik: Datum und Abschnittstitel brechen nicht um", pcd.evaluate("getComputedStyle(document.querySelector('.section-head h2')).whiteSpace") == "nowrap")
-    check("Optik: Meldungen in Formularen stehen unter dem Knopf", pcd.evaluate("['pwChMsg','txtExpMsg','iMsg','rMsg'].every(id => { const m = document.getElementById(id); return m.previousElementSibling && m.previousElementSibling.tagName === 'BUTTON'; })"))
-    POS = "(() => { const t = s => Math.round(document.querySelector(s).getBoundingClientRect().top); return [t('#pw'), t('#lockSubmit'), t('#bioBtn')]; })()"
-    before = pcd.evaluate(POS)
-    pcd.evaluate("window.ChiffreNative.unlockBiometric()"); pcd.wait_for_timeout(600)
-    after = pcd.evaluate("(() => { const t = s => Math.round(document.querySelector(s).getBoundingClientRect().top); return [t('#codeIn'), t('#codeOk'), t('#codeCancel')]; })()")
-    check("Code: Codefeld und Knöpfe liegen genau dort, wo Passwortfeld und Knöpfe waren (kein Springen)", before == after, f"{before} {after}")
-    check("Sperrbildschirm: eine Meldung verschiebt die Knöpfe nicht (Platz für zwei Zeilen reserviert)", pcd.evaluate("(() => { const m = document.getElementById('codeMsg'), t = () => Math.round(document.getElementById('codeOk').getBoundingClientRect().top); const a = t(); m.textContent = 'Das gemerkte Passwort passt nicht mehr. Gib dein Passwort ein.'; const b = t(); m.textContent = ''; return a === b; })()"))
+    check("Optik: Meldungen in Formularen stehen unter dem Knopf", pcd.evaluate("['pwChMsg','iMsg','rMsg'].every(id => { const m = document.getElementById(id); return m.previousElementSibling && m.previousElementSibling.tagName === 'BUTTON'; })"))
+    CARD = "(() => { const r = document.getElementById('lockView').getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; })()"
+    card0 = pcd.evaluate(CARD)
+    pcd.evaluate("window.ChiffreNative.unlockBiometric()"); pcd.wait_for_timeout(700)
+    card1 = pcd.evaluate(CARD)
+    check("Code: die Karte des Sperrbildschirms bleibt beim Wechsel zum Codefeld gleich groß und am selben Platz (kein Springen)", card0 == card1, f"{card0} {card1}")
+    check("Sperrbildschirm: eine Meldung verschiebt die Zifferntasten nicht (sie steht im Hinweis oben)", pcd.evaluate("(() => { const m = document.getElementById('codeMsg'), t = () => Math.round(document.getElementById('codePad').getBoundingClientRect().top); const a = t(); m.textContent = 'Das gemerkte Passwort passt nicht mehr. Gib dein Passwort ein.'; return new Promise(r => requestAnimationFrame(() => { const b = t(), lead = document.getElementById('lockLead').textContent; m.textContent = ''; r(a === b && lead.includes('gemerkte Passwort')); })); })()"))
     check("Code: der Hinweis 'Fingerabdruck erkannt' steht oben statt im Weg", "Fingerabdruck erkannt" in pcd.evaluate("document.getElementById('lockLead').textContent"))
     pcd.click("#codeCancel"); pcd.wait_for_timeout(300)
     check("Code: nach 'Passwort nutzen' steht wieder der alte Text oben, ohne feste Höhe", "Fingerabdruck erkannt" not in pcd.evaluate("document.getElementById('lockLead').textContent") and pcd.evaluate("document.getElementById('lockLead').style.minHeight") == "" and not pcd.is_visible("#codeCancel"))
@@ -4740,7 +4733,7 @@ with sync_playwright() as p:
     # 5 Fehler
     pcd.evaluate("window.ChiffreNative.unlockBiometric()"); pcd.wait_for_timeout(600)
     for i in range(5):
-        pcd.fill("#codeIn", "0000"); pcd.click("#codeOk"); pcd.wait_for_timeout(1400)
+        code_type(pcd, "0000"); pcd.wait_for_timeout(1400)
     check("Code: nach 5 falschen Codes ist der Fingerabdruck-Weg zu", pcd.evaluate("localStorage.getItem('chiffre.bioLocked')") == "1" and pcd.evaluate("document.getElementById('codeBox').hidden") and pcd.evaluate("document.getElementById('bioBtn').hidden") and "Zu viele falsche Codes" in pcd.evaluate("document.getElementById('lockMsg').textContent"))
     check("Code: nach der Sperre wird nichts gelöscht", pcd.evaluate("!!localStorage.getItem('chiffre.vault')"))
     pcd.evaluate("window.ChiffreNative.unlockBiometric()"); pcd.wait_for_timeout(600)
@@ -4766,7 +4759,7 @@ with sync_playwright() as p:
     pcd.evaluate("lock()"); pcd.wait_for_timeout(500)
     pcd.evaluate("window.ChiffreNative.unlockBiometric()"); pcd.wait_for_timeout(600)
     check("Code: im Modus Einfach läuft die Code-Abfrage trotzdem weiter", not pcd.evaluate("document.getElementById('codeBox').hidden"))
-    pcd.fill("#codeIn", "4827"); pcd.click("#codeOk"); pcd.wait_for_selector("#appView:not([hidden])", state="attached", timeout=8000); pcd.wait_for_timeout(500)
+    code_type(pcd, "4827"); pcd.wait_for_selector("#appView:not([hidden])", state="attached", timeout=8000); pcd.wait_for_timeout(500)
     pcd.evaluate("setAdvMode('advanced')")
     check("Code: zurück in Erweitert ist der Bereich wieder da", not pcd.evaluate("document.getElementById('codePanel').hidden"))
     pcd.evaluate("document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true); bioFolded = false; document.getElementById('codePanel').classList.add('code-open'); refreshBio()"); pcd.wait_for_timeout(300)
@@ -4776,9 +4769,9 @@ with sync_playwright() as p:
     code_setup(pcd, PW, "5938", "5938")
     pcd.evaluate("lock()"); pcd.wait_for_timeout(500)
     pcd.evaluate("window.ChiffreNative.unlockBiometric()"); pcd.wait_for_timeout(600)
-    pcd.fill("#codeIn", "4827"); pcd.click("#codeOk"); pcd.wait_for_timeout(1500)
+    code_type(pcd, "4827"); pcd.wait_for_timeout(1500)
     check("Code: nach dem Ändern gilt der alte Code nicht mehr", pcd.evaluate("document.getElementById('appView').hidden") and "Falscher Code" in pcd.evaluate("document.getElementById('codeMsg').textContent"))
-    pcd.fill("#codeIn", "5938"); pcd.click("#codeOk"); pcd.wait_for_selector("#appView:not([hidden])", state="attached", timeout=8000); pcd.wait_for_timeout(500)
+    code_type(pcd, "5938"); pcd.wait_for_selector("#appView:not([hidden])", state="attached", timeout=8000); pcd.wait_for_timeout(500)
     check("Code: der neue Code öffnet", pcd.evaluate("document.getElementById('appView').hidden") is False)
     # Ausschalten
     pcd.evaluate("document.getElementById('menuSheet').hidden = false; document.querySelectorAll('#menuSheet details').forEach(d => d.open = true); bioFolded = false; document.getElementById('codePanel').classList.add('code-open'); refreshBio()"); pcd.fill("#codePw", "falsch-falsch-1"); pcd.evaluate("document.getElementById('codeOff').click()"); pcd.wait_for_timeout(2000)
@@ -4871,7 +4864,7 @@ with sync_playwright() as p:
     check("Zerstörungscode ausschalten: mit Passwort entfernt", pm.evaluate("localStorage.getItem('chiffre.duress')") is None and pm.evaluate("document.getElementById('dzOff').hidden"))
     pm.evaluate("lock()"); pm.wait_for_timeout(400)
     pm.evaluate("window.ChiffreNative.unlockBiometric()"); pm.wait_for_timeout(600)
-    pm.fill("#codeIn", "7391"); pm.click("#codeOk"); pm.wait_for_timeout(1800)
+    code_type(pm, "7391"); pm.wait_for_timeout(1800)
     check("Zerstörungscode ausgeschaltet: die Eingabe löscht nichts, sie ist nur ein falscher Code", pm.evaluate("!!localStorage.getItem('chiffre.vault')") and "Falscher Code" in pm.evaluate("document.getElementById('codeMsg').textContent") and pm.evaluate("window.__wipeCalls") == 0)
     cm.close()
     cm, pm = dz_ctx()
@@ -4886,7 +4879,7 @@ with sync_playwright() as p:
     cm, pm = dz_ctx()
     pm.evaluate("localStorage.setItem('chiffre.theme', 'dark'); lsSet('chiffre.bkDirSet', '1'); lock()"); pm.wait_for_timeout(500)
     pm.evaluate("window.ChiffreNative.unlockBiometric()"); pm.wait_for_timeout(600)
-    pm.fill("#codeIn", "7391"); pm.click("#codeOk"); pm.wait_for_timeout(3500)
+    code_type(pm, "7391"); pm.wait_for_timeout(3500)
     check("Zerstörungscode (Codefeld): der Tresor ist weg", pm.evaluate("localStorage.getItem('chiffre.vault')") is None)
     check("Zerstörungscode (Codefeld): alle Chiffre-Daten sind weg, auch Einstellungen und Merker", pm.evaluate("Object.keys(localStorage).filter(k => k.indexOf('chiffre.') === 0)") == [])
     check("Zerstörungscode (Codefeld): Fingerabdruck-Schlüssel entfernt und Android-Stufe 2 aufgerufen", "disable" in pm.evaluate("window.__log") and pm.evaluate("window.__wipeCalls") == 1 and pm.evaluate("window.ChiffreNative._pw") is None)
@@ -4896,9 +4889,9 @@ with sync_playwright() as p:
     cm, pm = dz_ctx()
     pm.evaluate("lock()"); pm.wait_for_timeout(500)
     pm.evaluate("window.ChiffreNative.unlockBiometric()"); pm.wait_for_timeout(600)
-    pm.fill("#codeIn", "7392"); pm.click("#codeOk"); pm.wait_for_timeout(2200)
+    code_type(pm, "7392"); pm.wait_for_timeout(2200)
     check("Zerstörungscode: ein ähnlicher falscher Code löscht nichts", pm.evaluate("!!localStorage.getItem('chiffre.vault')") and pm.evaluate("window.__wipeCalls") == 0 and "Falscher Code" in pm.evaluate("document.getElementById('codeMsg').textContent"))
-    pm.fill("#codeIn", "4827"); pm.click("#codeOk"); pm.wait_for_selector("#appView:not([hidden])", state="attached", timeout=9000)
+    code_type(pm, "4827"); pm.wait_for_selector("#appView:not([hidden])", state="attached", timeout=9000)
     check("Zerstörungscode: der echte Code öffnet weiter normal", pm.evaluate("notes.length") >= 1 and pm.evaluate("!!localStorage.getItem('chiffre.duress')"))
     cm.close()
     # --- Auslösen im Passwortfeld
@@ -4918,7 +4911,7 @@ with sync_playwright() as p:
     check("Zerstörungscode: im Modus Einfach ist der Bereich versteckt, ein Hinweis nennt ihn", pm.evaluate("document.getElementById('dzWrap').hidden") and pm.evaluate("localStorage.getItem('chiffre.duress')") is not None and "Zerstörungscode" in pm.evaluate("document.getElementById('advActive').textContent") and not pm.evaluate("document.getElementById('advActive').hidden"))
     pm.evaluate("lock()"); pm.wait_for_timeout(500)
     pm.evaluate("window.ChiffreNative.unlockBiometric()"); pm.wait_for_timeout(600)
-    pm.fill("#codeIn", "7391"); pm.click("#codeOk"); pm.wait_for_timeout(3500)
+    code_type(pm, "7391"); pm.wait_for_timeout(3500)
     check("Zerstörungscode: im Modus Einfach wirkt er trotzdem", pm.evaluate("localStorage.getItem('chiffre.vault')") is None)
     cm.close()
 
@@ -5051,14 +5044,14 @@ with sync_playwright() as p:
     ck, pk = kdf_ctx(); pk.goto(BASE)
     pk.fill("#pw", PW); pk.fill("#pw2", PW); pk.click("#lockSubmit"); wait_key(pk)
     open_menu(pk)
-    pk.evaluate("document.getElementById('iPaste').value = %s; document.getElementById('iPw').value = %s" % (json.dumps(bk1), json.dumps(PW)))
+    pk.evaluate("(t => { const d = new DataTransfer(); d.items.add(new File([t], 'sicherung.json', { type: 'application/json' })); document.getElementById('iFile').files = d.files; })(%s); document.getElementById('iPw').value = %s" % (json.dumps(bk1), json.dumps(PW)))
     pk.evaluate("document.getElementById('iSubmit').click()"); pk.wait_for_timeout(1500)
     check("Sicherung: eine v1-Sicherung lässt sich zu einem v2-Tresor hinzufügen", pk.evaluate("notes.some(n => n.text === 'Altbestand eins') && notes.some(n => n.text === 'Altbestand zwei')") and vkdf(pk)["v"] == 2)
     ck.close()
     # Wiederherstellen einer v1-Sicherung (Tresor ersetzen) ergibt danach v2
     ck, pk = kdf_ctx(); pk.goto(BASE)
     pk.fill("#pw", PW); pk.fill("#pw2", PW); pk.click("#lockSubmit"); wait_key(pk)
-    pk.evaluate("document.getElementById('rPaste').value = %s; document.getElementById('rPw').value = %s" % (json.dumps(bk1), json.dumps(PW)))
+    pk.evaluate("(t => { const d = new DataTransfer(); d.items.add(new File([t], 'sicherung.json', { type: 'application/json' })); document.getElementById('rFile').files = d.files; })(%s); document.getElementById('rPw').value = %s" % (json.dumps(bk1), json.dumps(PW)))
     pk.evaluate("document.getElementById('rSubmit').click()"); pk.wait_for_timeout(2500)
     check("Sicherung: eine v1-Sicherung wiederherstellen ergibt danach einen v2-Tresor mit allen Notizen", vkdf(pk)["v"] == 2 and pk.evaluate("notes.map(n => n.text).sort().join('|')") == "Altbestand eins|Altbestand zwei", pk.evaluate("notes.map(n => n.text)"))
     ck.close()
@@ -5172,8 +5165,8 @@ with sync_playwright() as p:
     _page = open(os.path.join(OUT, "app/src/main/assets/index.html"), encoding="utf-8").read()
     _html = _page + "\n<script>" + open(os.path.join(OUT, "app/src/main/assets/app.js"), encoding="utf-8").read() + "</script>\n"   # Programmcode seit 1.45.75 in app.js
     check("CSP: Skripte nur aus eigenen Dateien, kein 'unsafe-inline' für Skripte", "script-src 'self' 'wasm-unsafe-eval';" in _page and "script-src 'unsafe-inline'" not in _page)
-    check("CSP: index.html enthält kein eingebettetes Skript", _re.findall(r'<script\b[^>]*>', _page) == ['<script src="app.js">'], _re.findall(r'<script\b[^>]*>', _page))
-    check("Service Worker: app.js wird offline mit abgelegt", '"app.js"' in open(os.path.join(OUT, "app/src/main/assets/sw.js"), encoding="utf-8").read())
+    check("CSP: index.html enthält kein eingebettetes Skript", _re.findall(r'<script\b[^>]*>', _page) == ['<script src="qr.js">', '<script src="cf1.js">', '<script src="app.js">'], _re.findall(r'<script\b[^>]*>', _page))
+    check("Service Worker: app.js und cf1.js werden offline mit abgelegt", '"app.js"' in open(os.path.join(OUT, "app/src/main/assets/sw.js"), encoding="utf-8").read() and '"cf1.js"' in open(os.path.join(OUT, "app/src/main/assets/sw.js"), encoding="utf-8").read())
     _wk = open(os.path.join(OUT, "app/src/main/assets/argon-worker.js"), encoding="utf-8").read()
     _sw = open(os.path.join(OUT, "app/src/main/assets/sw.js"), encoding="utf-8").read()
     _rx = _re.compile(r"function argonRun\(.*?\n\}\n", _re.S)
@@ -5403,7 +5396,6 @@ with sync_playwright() as p:
     # fehlende englische Texte
     ck, pk = kdf_ctx(); pk.goto(BASE)
     miss = pk.evaluate("""() => ["Löscht sich nach dem Lesen", "Oder nach dem Lesen löschen", "Die Notiz bleibt, bis sie abläuft oder du sie löschst.", "Die Notiz wird 1 Stunde nach dem ersten Öffnen gelöscht.", "Version",
-      "Text kopiert. Die Zwischenablage wird in 30 Sekunden geleert.", "Kopieren nicht möglich. Nutze die Datei.", "Text kopiert.", "Bilder sind nur in der Datei.",
       "Das hat gerade nicht geklappt. Versuche es noch einmal oder gib dein Passwort ein."].filter(k => !hasEN(k))""")
     check("Englisch: die bisher fehlenden Texte sind übersetzt", miss == [], miss)
     _js = "\n".join(_re.findall(r"<script>(.*?)</script>", _html, _re.S))
@@ -5414,60 +5406,85 @@ with sync_playwright() as p:
     check("Englisch: jeder Text aus tr() und toast() hat eine Übersetzung", left == [], left[:8])
     ck.close()
 
-    # ---- Klartext-Export als Markdown (1.45.43) ----
-    EXP = "window.ChiffreNative = { saveTextFile(n, t) { window.__exp = [n, t]; } };"
-    ck, pk = kdf_ctx(EXP); pk.goto(BASE)
+    # ---- Sicherung am Computer öffnen: tools/chiffre-export.py (seit 1.47.0 statt des Klartext-Exports in der App) ----
+    ck, pk = kdf_ctx(); pk.goto(BASE)
     pk.fill("#pw", PW); pk.fill("#pw2", PW); pk.click("#lockSubmit"); wait_key(pk); pk.wait_for_timeout(300)
-    pk.evaluate("setAdvMode('simple')")
-    check("Export: im Modus Einfach versteckt", pk.evaluate("$('txtExpWrap').hidden"))
     pk.evaluate("setAdvMode('advanced')")
-    check("Export: im Modus Erweitert vorhanden", not pk.evaluate("$('txtExpWrap').hidden"))
+    check("Klartext-Export: in der App nicht mehr vorhanden (auch nicht in Erweitert)", pk.evaluate("!document.getElementById('txtExpWrap') && typeof notesMarkdown === 'undefined' && typeof onTxtExport === 'undefined'"))
     pk.evaluate("""async () => { const now = Date.now();
-      notes.push({ id: 'ex1', text: '# Einkauf\\n[ ] Milch\\n  [x] Hafer\\n#laden', created: now, expires: now + 86400000, auto: true, pinned: true, img: ['abcdef1'] },
+      notes.push({ id: 'ex1', text: '# Einkauf\\n[ ] Milch\\n  [x] Hafer\\n#laden', created: now, expires: now + 86400000, auto: true, pinned: true },
                  { id: 'ex2', text: 'Kurze Zeile\\n# Abschnitt\\nRest', created: now, expires: 8640000000000000, remind: now + 3600000, repeat: 'week' },
                  { id: 'ex3', text: 'Geheimnis-Lese-und-weg', created: now, expires: now + 86400000, burn: 'close' });
       await persist(); render(); }""")
-    pk.evaluate("localStorage.setItem('chiffre.lastBackup', '12345')")
-    open_menu(pk); pk.evaluate("$('backup').open = true; $('txtExpWrap').open = true"); pk.wait_for_timeout(400)
-    pk.fill("#txtExpPw", "falsches-passwort-1"); pk.check("#txtExpAck"); pk.click("#txtExpGo"); pk.wait_for_timeout(1500)
-    check("Export: falsches Passwort wird abgelehnt", "Falsches Passwort" in pk.inner_text("#txtExpMsg") and pk.evaluate("!window.__exp"), pk.inner_text("#txtExpMsg"))
-    pk.uncheck("#txtExpAck"); pk.fill("#txtExpPw", PW); pk.click("#txtExpGo"); pk.wait_for_timeout(300)
-    check("Export: ohne Bestätigung kein Export", "unverschlüsselt" in pk.inner_text("#txtExpMsg") and pk.evaluate("!window.__exp"), pk.inner_text("#txtExpMsg"))
-    pk.check("#txtExpAck"); pk.click("#txtExpGo"); pk.wait_for_timeout(1500)
-    ex = pk.evaluate("window.__exp") or ["", ""]
-    md = ex[1]
-    check("Export: Android bekommt eine .md-Datei", ex[0].startswith("chiffre-export-") and ex[0].endswith(".md"), ex[0])
-    check("Export: Überschrift und Hinweis auf fehlende Verschlüsselung", md.startswith("# Chiffre – Export") and "Unverschlüsselt." in md, md[:120])
-    check("Export: Notiz mit Titel, Checkliste als Markdown-Aufgaben", "## Einkauf" in md and "- [ ] Milch" in md and "  - [x] Hafer" in md and "#laden" in md)
-    check("Export: Angaben zu Ablauf, Status und fehlendem Bild", "löscht automatisch" in md and "angeheftet" in md and "Nicht enthalten: 1 Bild" in md)
-    check("Export: kurze erste Zeile wird Überschrift, Unterüberschrift eingerückt", "## Kurze Zeile" in md and "### Abschnitt" in md and md.count("Kurze Zeile") == 1 and "Ohne Ablauf" in md and "wöchentlich" in md)
-    check("Export: Lese-und-weg-Notiz ist nicht enthalten", "Geheimnis-Lese-und-weg" not in md)
-    check("Export: zählt nicht als Sicherung", pk.evaluate("localStorage.getItem('chiffre.lastBackup')") == "12345")
-    check("Export: Felder danach leer", pk.input_value("#txtExpPw") == "" and not pk.is_checked("#txtExpAck"))
-    check("Export: Tresor bleibt verschlüsselt", "Milch" not in pk.evaluate("localStorage.getItem('chiffre.vault')"))
-    pk.evaluate("$('txtExpPw').value = 'x'; $('txtExpAck').checked = true"); pk.evaluate("lock()")
-    check("Export: Sperren leert Passwort und Bestätigung", pk.evaluate("$('txtExpPw').value === '' && !$('txtExpAck').checked"))
+    real_bk = pk.evaluate("exportVault(true).then(v => JSON.stringify(v))")
+    # mit Bild und Zeichnung, verschlüsselt mit den Funktionen der App (Argon2id wie beim Sichern), dazu ein älteres Format (PBKDF2)
+    crafted = pk.evaluate("""async (pw) => {
+      const id = '0f0e0d0c-0b0a-4908-8706-050403020100', jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 7, 7, 7, 0xff, 0xd9]), now = Date.now();
+      const list = [{ id: 'b1', text: 'Mit Bild', created: now, expires: 8640000000000000, img: [id], draw: { s: [{ c: 2, w: 0, p: [5, 5, 600, 700] }] } }];
+      const meta = await freshMeta(), k = await keyFor(pw, meta), v2 = await seal(k, list, meta);
+      v2.imgs = { [id]: { t: imgJson(await sealImg(k, id, 't', jpg)), f: imgJson(await sealImg(k, id, 'f', jpg)) } };
+      const m1 = { v: 1, iter: 1000, salt: b64(crypto.getRandomValues(new Uint8Array(16))) };
+      const v1 = await seal(await keyFor('Grüße-Test-1', m1), [{ id: 'o1', text: 'Altes Format', created: now, expires: 8640000000000000 }], m1);
+      // ein angehängtes PDF: zwei Seiten als echte JPEG-Bilder (wie Chiffre sie beim Einlesen ablegt), dazu ein Foto
+      const jpgOf = (w, h, c) => new Promise(res => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const x = cv.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, w, h); cv.toBlob(b => b.arrayBuffer().then(a => res(new Uint8Array(a))), 'image/jpeg', 0.8); });
+      const pids = ['bbbbbbbb-0000-4000-8000-000000000001', 'bbbbbbbb-0000-4000-8000-000000000002', 'bbbbbbbb-0000-4000-8000-000000000003'];
+      const v3 = await seal(k, [{ id: 'p1', text: '# Vertrag', created: now, expires: 8640000000000000, img: pids, pdf: [[pids[0], pids[1]]] }], meta);
+      v3.imgs = {};
+      const pj = [await jpgOf(600, 800, '#ffeecc'), await jpgOf(600, 840, '#ccddee'), await jpgOf(800, 600, '#ddffdd')];
+      for (let i = 0; i < 3; i++) v3.imgs[pids[i]] = { t: imgJson(await sealImg(k, pids[i], 't', pj[i])), f: imgJson(await sealImg(k, pids[i], 'f', pj[i])) };
+      return [JSON.stringify(v2), JSON.stringify(v1), JSON.stringify(v3)]; }""", PW)
     ck.close()
-    # Browser: Download einer .md-Datei
-    c = browser.new_context(viewport={"width": 360, "height": 800}, locale="de-DE", accept_downloads=True); c.add_init_script(SKEW); c.set_default_timeout(8000)
-    pk = c.new_page(); pk.goto(BASE)
-    pk.fill("#pw", PW); pk.fill("#pw2", PW); pk.click("#lockSubmit"); wait_key(pk); pk.wait_for_timeout(300)
-    pk.evaluate("setAdvMode('advanced')"); open_menu(pk); pk.evaluate("$('backup').open = true; $('txtExpWrap').open = true"); pk.wait_for_timeout(400)
-    pk.fill("#txtExpPw", PW); pk.check("#txtExpAck")
-    with pk.expect_download(timeout=15000) as dl: pk.click("#txtExpGo")
-    d_ = dl.value; body = open(d_.path(), encoding="utf-8").read()
-    check("Export (Browser): Datei .md mit Beispielnotiz", d_.suggested_filename.endswith(".md") and "Beispielnotiz" in body, d_.suggested_filename)
-    c.close()
-    # englische Oberfläche: Export-Bereich übersetzt
-    c = browser.new_context(viewport={"width": 360, "height": 800}, locale="en-GB"); c.add_init_script(SKEW); c.set_default_timeout(8000)
-    pk = c.new_page(); pk.goto(BASE)
-    pk.fill("#pw", PW); pk.fill("#pw2", PW); pk.click("#lockSubmit"); wait_key(pk); pk.wait_for_timeout(300)
-    pk.evaluate("setAdvMode('advanced')"); open_menu(pk); pk.evaluate("$('backup').open = true; $('txtExpWrap').open = true"); pk.wait_for_timeout(400)
-    t_ = pk.inner_text("#txtExpWrap")
-    check("Export (Englisch): Bereich ohne deutsche Reste", "Export as plain text" in t_ and "not encrypted" in t_ and "verschlüssel" not in t_ and "Passwort" not in t_, t_[:200])
-    md = pk.evaluate("notesMarkdown(notes, Date.now())")
-    check("Export (Englisch): Datei auf Englisch", "Exported on" in md and "Created:" in md and "Erstellt" not in md, md[:160])
-    c.close()
+    tool = os.path.join(OUT, "tools/chiffre-export.py")
+    xd = tempfile.mkdtemp(prefix="chiffre-export-test-")
+    def xrun(bk, pw, out, *extra):
+        src = os.path.join(xd, "bk-%d.json" % len(os.listdir(xd)))
+        open(src, "w", encoding="utf-8").write(bk)
+        return subprocess.run([sys.executable, tool, src, os.path.join(xd, out), *extra], input=pw + "\n", capture_output=True, text=True, timeout=180)
+    try:
+        import cryptography.hazmat.primitives.kdf.argon2   # noqa: F401
+        x_ok = True
+    except Exception:
+        print("INFO    Export-Werkzeug: python-cryptography mit Argon2id fehlt, nicht geprüft"); x_ok = False
+    if x_ok:
+        r = xrun(real_bk, "falsches-passwort-1", "a")
+        check("Export-Werkzeug: falsches Passwort wird abgelehnt, nichts wird geschrieben", r.returncode == 1 and "Falsches Passwort" in r.stderr and not os.path.exists(os.path.join(xd, "a")), r.stderr[-200:])
+        r = xrun(real_bk, PW, "b")
+        md = open(os.path.join(xd, "b", "notizen.md"), encoding="utf-8").read() if r.returncode == 0 else ""
+        check("Export-Werkzeug: öffnet eine echte Sicherung der App und warnt, dass das Ergebnis unverschlüsselt ist", r.returncode == 0 and md.startswith("# Chiffre – Export") and "unverschlüsselt" in r.stdout, (r.stderr or r.stdout)[-300:])
+        check("Export-Werkzeug: Titel, Checkliste als Markdown-Aufgaben, Etikett, Unterüberschrift", "## Einkauf" in md and "- [ ] Milch" in md and "  - [x] Hafer" in md and "#laden" in md and "## Kurze Zeile" in md and "### Abschnitt" in md and md.count("Kurze Zeile") == 1, md[:400])
+        check("Export-Werkzeug: Ablauf, automatisches Löschen, Status und Wiederholung", "löscht automatisch" in md and "angeheftet" in md and "Ohne Ablauf" in md and "(wöchentlich)" in md and "Beispielnotiz" in md)
+        check("Export-Werkzeug: Lese-und-weg-Notizen bleiben draußen, werden aber gezählt", "Geheimnis-Lese-und-weg" not in md and "Nicht ausgegeben: 1 Lese-und-weg" in md)
+        r = xrun(real_bk, PW, "b")
+        check("Export-Werkzeug: schreibt nie in einen Ordner, der schon etwas enthält", r.returncode == 2 and "nicht leer" in r.stderr, r.stderr[-200:])
+        r = xrun(crafted[0], PW, "c")
+        cdir = os.path.join(xd, "c")
+        md = open(os.path.join(cdir, "notizen.md"), encoding="utf-8").read() if r.returncode == 0 else ""
+        img = open(os.path.join(cdir, "bilder", "001-1.jpg"), "rb").read() if os.path.exists(os.path.join(cdir, "bilder", "001-1.jpg")) else b""
+        svg = open(os.path.join(cdir, "zeichnungen", "001.svg"), encoding="utf-8").read() if os.path.exists(os.path.join(cdir, "zeichnungen", "001.svg")) else ""
+        check("Export-Werkzeug: Bilder kommen entschlüsselt und unverändert heraus und sind verlinkt", img == bytes([0xff, 0xd8, 0xff, 0xe0, 7, 7, 7, 0xff, 0xd9]) and "![Bild 1](bilder/001-1.jpg)" in md, (r.stderr or md)[-300:])
+        check("Export-Werkzeug: Zeichnungen als SVG, verlinkt", svg.startswith("<svg") and 'stroke="#1e88e5"' in svg and "M5 5 L600 700" in svg and "](zeichnungen/001.svg)" in md, svg[:200])
+        bad = json.loads(crafted[0]); bad["imgs"][next(iter(bad["imgs"]))]["f"]["iv"] = "AAAAAAAAAAAAAAAA"
+        r = xrun(json.dumps(bad), PW, "d")
+        check("Export-Werkzeug: ein beschädigtes Bild wird gemeldet, der Rest kommt trotzdem", r.returncode == 0 and "beschädigt" in r.stdout and "Bild 1: Bild fehlt" in open(os.path.join(xd, "d", "notizen.md"), encoding="utf-8").read(), r.stdout[-200:])
+        import unicodedata as _ud
+        r = xrun(crafted[1], _ud.normalize("NFD", "Grüße-Test-1"), "e", "--en")
+        md = open(os.path.join(xd, "e", "notes.md"), encoding="utf-8").read() if r.returncode == 0 else ""
+        check("Export-Werkzeug: öffnet auch das ältere Format (PBKDF2); Umlaute in der anderen Schreibweise (NFD) passen; auf Englisch", "Altes Format" in md and "Exported on" in md and "Created:" in md, (r.stderr or md)[-200:])
+        r = xrun(crafted[2], PW, "p")
+        pdir = os.path.join(xd, "p")
+        md = open(os.path.join(pdir, "notizen.md"), encoding="utf-8").read() if r.returncode == 0 else ""
+        pdfb = open(os.path.join(pdir, "pdf", "001-1.pdf"), "rb").read() if os.path.exists(os.path.join(pdir, "pdf", "001-1.pdf")) else b""
+        _bl = sorted(os.listdir(os.path.join(pdir, "bilder"))) if os.path.isdir(os.path.join(pdir, "bilder")) else []
+        check("Export-Werkzeug: ein angehängtes PDF kommt als PDF-Datei zurück (Seiten in der richtigen Reihenfolge, Bilder unverändert eingebettet), das Foto als Bild",
+              pdfb.startswith(b"%PDF-1.4") and pdfb.count(b"/Type /Page ") == 2 and b"/Count 2" in pdfb and pdfb.rstrip().endswith(b"%%EOF")
+              and "[PDF 1 (2 Seiten)](pdf/001-1.pdf)" in md and _bl == ["001-3.jpg"], [md[-200:], _bl, len(pdfb)])
+        tam = json.loads(real_bk); tam["t"] = 3 if tam["t"] == 6 else 6
+        r = xrun(json.dumps(tam), PW, "g")
+        check("Export-Werkzeug: veränderte Kopfwerte machen das Öffnen unmöglich (an die Verschlüsselung gebunden)", r.returncode == 1 and not os.path.exists(os.path.join(xd, "g")), r.stderr[-200:])
+        tam = json.loads(real_bk); tam["m"] = 1048576
+        r = xrun(json.dumps(tam), PW, "h")
+        check("Export-Werkzeug: unbekannte Argon2-Werte werden vor jeder Rechnung abgelehnt", r.returncode == 1 and "nicht kennt" in r.stderr, r.stderr[-200:])
+    shutil.rmtree(xd, ignore_errors=True)
 
     # ---- Eigene Ablaufzeit mit Datum und Uhrzeit (1.45.44) ----
     ck, pk = kdf_ctx(); pk.goto(BASE)
@@ -5597,6 +5614,84 @@ with sync_playwright() as p:
     check("Zurück: geöffnetes Menü meldet sich an", pk.evaluate("window.__back")[-1:] == [True], pk.evaluate("window.__back"))
     pk.evaluate("chiffreBackStart(0); chiffreBackProgress(0.4); chiffreBackCommit()"); pk.wait_for_timeout(600)
     check("Zurück: Menü schließt per Zurückwischen", pk.evaluate("document.getElementById('menuSheet').hidden"))
+    # ---- 1.46.1: Zurück sieht überall gleich aus (Notiz, Einstellungen, Unterseite; Wischen, Pfeil, Zurück-Taste)
+    pk.evaluate("""window.__mm = window.matchMedia; window.matchMedia = q => ({ matches: false, addEventListener() {}, removeEventListener() {} });   // Bewegung an (die Prüfungen laufen sonst ohne)
+      window.__ex = []; const oa = Element.prototype.animate; window.__oa = oa;
+      Element.prototype.animate = function (k, o) { const l = Array.isArray(k) && k[k.length - 1];
+        if (l && /scale\(0\.8\)/.test(l.transform || '') && l.opacity === 0) window.__ex.push([this.tagName.toLowerCase() + (this.id ? '#' + this.id : '') + (this.classList.contains('sub-open') ? '.sub' : ''), o && o.duration, o && o.easing, (l.transform.match(/translateX\((-?\d+)/) || [])[1] | 0]);
+        return oa.call(this, k, o); }; 0""")
+    def ex_last():
+        return pk.evaluate("window.__ex[window.__ex.length - 1] || null")
+    pk.evaluate("readId = 'h1'; openId = null; render()"); pk.wait_for_timeout(400)
+    check("Zurück (1.46.1): solange die Notiz offen ist, bleibt ihr Platz in der Liste leer und unsichtbar", pk.evaluate("(() => { const s = document.querySelector('ul li.note.open').previousElementSibling; return s.classList.contains('ghost') && !s.children.length && getComputedStyle(s).visibility === 'hidden'; })()"))
+    pk.evaluate("chiffreBackStart(0); chiffreBackProgress(0.6)")
+    slot0 = pk.evaluate("""(() => { const s = document.querySelector('ul li.note.open').previousElementSibling, c = s.querySelector('li.slot-card');
+      return [getComputedStyle(s).visibility, !!c && c.hasAttribute('data-id'), !!c && c.getAttribute('aria-hidden'), !!c && c.inert, !!c && c.querySelectorAll('[id]').length, !!c && Math.abs(c.getBoundingClientRect().height - s.getBoundingClientRect().height) < 2]; })()""")
+    check("Zurück (1.46.1): beim Wischen steht die Karte dahinter an ihrem Platz (stilles Abbild: ohne Kennung, nicht bedienbar, verborgen für Vorlesehilfen), die Liste hat kein Loch", slot0 == ["visible", False, "true", True, 0, True], slot0)
+    pk.evaluate("chiffreBackCancel()"); pk.wait_for_timeout(350)
+    check("Zurück (1.46.1): Abbrechen räumt die Karte im Platzhalter wieder weg", pk.evaluate("(() => { const s = document.querySelector('ul li.note.open').previousElementSibling; return !s.children.length && getComputedStyle(s).visibility === 'hidden'; })()"))
+    rel = pk.evaluate("""(() => { chiffreBackStart(0); chiffreBackProgress(0.6); chiffreBackCommit();
+      return [readId, document.querySelectorAll('ul li.note.open').length, !!document.querySelector('ul li.ghost.peek > li.slot-card')]; })()""")
+    check("Zurück (1.46.1): beim Loslassen ist die Notiz zu, die Liste baut sich erst danach neu auf (offene Seite herausgenommen, Karte steht)", rel == [None, 0, True], rel)
+    pk.wait_for_timeout(600)
+    fin = pk.evaluate("""(() => { const c = [...document.querySelectorAll('ul li.note[data-id]')].find(x => x.dataset.id === 'h1');
+      return [!!c, document.querySelectorAll('ul li.note.open, ul li.ghost, li.slot-card').length, c ? c.getAnimations().filter(a => { const k = a.effect.getKeyframes(); return k[0] && k[0].opacity === '0'; }).length : -1]; })()""")
+    check("Zurück (1.46.1): danach steht die echte Karte am selben Platz, ohne erneutes Einblenden, kein Platzhalter mehr", fin == [True, 0, 0], fin)
+    pk.evaluate("readId = 'h1'; openId = null; render()"); pk.wait_for_timeout(400)
+    pk.evaluate("chiffreBackStart(0); chiffreBackProgress(0.6); chiffreBackCommit()"); pk.wait_for_timeout(600)
+    e_note_sw = ex_last()
+    pk.evaluate("readId = 'h1'; openId = null; render()"); pk.wait_for_timeout(400)
+    pk.evaluate("closeNote()"); pk.wait_for_timeout(600)
+    e_note_btn = ex_last()
+    pk.evaluate("openMenu()"); pk.wait_for_timeout(500)
+    pk.evaluate("chiffreBackStart(0); chiffreBackProgress(0.6); chiffreBackCommit()"); pk.wait_for_timeout(600)
+    e_menu_sw = ex_last()
+    pk.evaluate("openMenu()"); pk.wait_for_timeout(500)
+    pk.click("#menuClose"); pk.wait_for_timeout(600)
+    e_menu_btn = ex_last()
+    check("Zurück (1.46.1): Menü ist nach Pfeil zu", pk.evaluate("document.getElementById('menuSheet').hidden"))
+    pk.evaluate("openMenu()"); pk.wait_for_timeout(500)
+    pk.evaluate("openSub(document.getElementById('secPanel'))"); pk.wait_for_timeout(350)
+    pk.evaluate("chiffreBackStart(1); chiffreBackProgress(0.6)")
+    und = pk.evaluate("""(() => { const all = document.querySelectorAll('[id=menuSheet]'); const u = all[1];
+      return [all.length, all[0] === document.getElementById('menuSheet'), !!u && !u.classList.contains('in-sub'), !!u && u.getAttribute('aria-hidden'), !!u && u.inert,
+        !!u && [...u.querySelectorAll('.setcard > details.panel')].some(d => d.getClientRects().length && d.id === 'secPanel'), !!u && !u.querySelector('.sub-open'),
+        document.getElementById('menuSheet').style.transform.includes('scale')]; })()""")
+    check("Zurück (1.46.1): beim Wischen aus einer Unterseite liegt dahinter schon die Übersicht (stilles Abbild hinter dem echten Fenster), die ganze Seite folgt dem Finger",
+          und == [2, True, True, "true", True, True, True, True], und)
+    pk.evaluate("chiffreBackCancel()"); pk.wait_for_timeout(350)
+    check("Zurück (1.46.1): Abbrechen räumt das Abbild weg, die Unterseite bleibt", pk.evaluate("[document.querySelectorAll('[id=menuSheet]').length, !!menuSub(), document.getElementById('menuSheet').style.transform]") == [1, True, ""])
+    pk.evaluate("chiffreBackStart(1); chiffreBackProgress(0.6); chiffreBackCommit()")
+    mid = pk.evaluate("[!!menuSub(), document.getElementById('menuSheet').hidden]")
+    check("Zurück (1.46.1): Unterseite springt nicht sofort um, sondern gleitet erst hinaus", mid == [True, False], mid)
+    again = pk.evaluate("chiffreBack()")
+    check("Zurück (1.46.1): ein zweites Zurück während des Hinausgleitens schließt nicht gleich die Einstellungen", again is True and not pk.evaluate("document.getElementById('menuSheet').hidden"))
+    e_sub_sw = ex_last()
+    pk.wait_for_timeout(600)
+    check("Zurück (1.46.1): danach steht die Übersicht da, die Einstellungen bleiben offen", pk.evaluate("[!!menuSub(), document.getElementById('menuSheet').hidden, document.getElementById('menuSheet').classList.contains('in-sub')]") == [False, False, False])
+    check("Zurück (1.46.1): danach keine Reste: kein Abbild, keine Bewegung, keine Lage am Fenster", pk.evaluate("(() => { const s = document.getElementById('menuSheet'); return document.querySelectorAll('[id=menuSheet]').length === 1 && s.getAnimations().length === 0 && s.style.transform === '' && s.style.boxShadow === '' && getComputedStyle(s).opacity === '1'; })()"))
+    pk.evaluate("openSub(document.getElementById('secPanel'))"); pk.wait_for_timeout(350)
+    pk.click("#menuClose")
+    check("Zurück (1.46.1): auch per Pfeil gleitet die Unterseite erst hinaus, mit der Übersicht dahinter", pk.evaluate("!!menuSub() && document.querySelectorAll('[id=menuSheet]').length === 2"))
+    pk.wait_for_timeout(600)
+    e_sub_btn = ex_last()
+    check("Zurück (1.46.1): per Pfeil danach Übersicht, Abbild weg", pk.evaluate("!menuSub() && !document.getElementById('menuSheet').hidden && document.querySelectorAll('[id=menuSheet]').length === 1"))
+    pk.evaluate("openSub(document.getElementById('secPanel'))"); pk.wait_for_timeout(350)
+    pk.click("#menuClose"); pk.evaluate("closeMenu()")
+    check("Zurück (1.46.1): wird das Menü währenddessen ganz geschlossen (z. B. Sperren), bleibt kein Abbild liegen", pk.evaluate("document.querySelectorAll('[id=menuSheet]').length") == 1)
+    pk.wait_for_timeout(600); pk.evaluate("openMenu()"); pk.wait_for_timeout(500)
+    allx = [e_note_sw, e_note_btn, e_menu_sw, e_menu_btn, e_sub_sw, e_sub_btn]
+    check("Zurück (1.46.1): alle sechs Wege nutzen dieselbe Bewegung (Dauer, Kurve, kleiner und seitlich hinaus)",
+          all(x and x[1] == 400 and x[2] == "cubic-bezier(0.25, 0.1, 0.25, 1)" for x in allx), allx)
+    check("Zurück (1.46.1): die richtigen Teile bewegen sich (Notiz, Einstellungen, Unterseite)",
+          [x and x[0] for x in allx] == ["li", "li", "div#menuSheet", "div#menuSheet", "div#menuSheet", "div#menuSheet"], allx)
+    check("Zurück (1.46.1): Wischen vom rechten Rand gleitet nach links hinaus, sonst nach rechts",
+          e_sub_sw and e_sub_sw[3] < 0 and all(x and x[3] > 0 for x in (e_note_sw, e_note_btn, e_menu_sw, e_menu_btn, e_sub_btn)), allx)
+    pk.evaluate("Element.prototype.animate = window.__oa; window.matchMedia = window.__mm; closeMenu()"); pk.wait_for_timeout(500)
+    pk.evaluate("openMenu(); openSub(document.getElementById('secPanel'))"); pk.wait_for_timeout(100)
+    pk.evaluate("chiffreBack()")
+    check("Zurück (1.46.1): bei „Animationen entfernen“ geht es ohne Bewegung sofort zur Übersicht", pk.evaluate("!menuSub() && !document.getElementById('menuSheet').hidden"))
+    pk.evaluate("closeMenu()"); pk.wait_for_timeout(300)
     # ---- 1.46.0: auch Fenster von unten folgen dem Finger
     pk.evaluate("openActions('Test', [{ icon: 'check', label: 'Eins', run() {} }, { icon: 'check', label: 'Zwei', run() {} }])"); pk.wait_for_timeout(450)
     pk.evaluate("chiffreBackStart(0); chiffreBackProgress(0.5)")
@@ -5740,25 +5835,145 @@ with sync_playwright() as p:
     u_ = pf.evaluate("['fz1','fz2','fz3','fz4'].map(id => { const e = document.querySelector('li[data-id=\"' + id + '\"] .remind-line'); return e ? e.dataset.u : null; })")
     check("Zeit-Etikett: fällig und heute Bernstein, in 3 Tagen Blau, in 20 Tagen Grau", u_ == ["today", "today", "week", "later"], u_)
     check("Zeit-Etikett: zeigt 'Heute, …' statt eines Datums", pf.inner_text("li[data-id='fz1'] .remind-line").startswith("Heute, "))
-    pf.evaluate("(async () => { tagSyms = { arzt: 'alarm', 'büro': 'work' }; await saveTagSyms(); render(); })()"); pf.wait_for_timeout(300)
-    check("Symbole: erscheinen auf Karten mit dem Etikett, nicht auf anderen", pf.locator("li[data-id='fz1'] .syms svg").count() == 1 and pf.locator("li[data-id='fz3'] .syms svg").count() == 1 and pf.locator("li[data-id='fz4'] .syms").count() == 0)
-    raw_ = pf.evaluate("localStorage.getItem('chiffre.tagsym')")
-    check("Symbole: die Zuordnung ist verschlüsselt gespeichert (kein Etikett im Klartext)", bool(raw_) and "arzt" not in raw_ and "alarm" not in raw_)
-    pf.evaluate("lock()"); pf.wait_for_timeout(300); pf.fill("#pw", PW); pf.click("#lockSubmit"); pf.wait_for_selector("#appView:not([hidden])", state="attached"); pf.wait_for_timeout(1200)
-    pf.evaluate("showPage('notes')"); pf.wait_for_timeout(400)
-    check("Symbole: nach Sperren und Entsperren wieder da", pf.evaluate("tagSyms.arzt") == "alarm" and pf.locator("li[data-id='fz1'] .syms svg").count() == 1)
-    pf.evaluate("openMenu(); document.getElementById('listPanel').open = true"); pf.wait_for_timeout(300)
-    check("Symbole: in den Einstellungen nur eine Zeile mit Zähler", pf.locator("#symRow .sym-item").count() == 1 and pf.inner_text("#symCount").startswith("2 von 3"), pf.inner_text("#symCount"))
-    check("Symbole (1.45.99): Zeile „Symbole für Etiketten“ zeigt den Zähler in der Pille", pf.is_visible("#symRowBtn") and pf.inner_text("#symRowBtn .set-val").strip().startswith("2 von 3"), pf.inner_text("#symRowBtn"))
-    pf.click("#symRowBtn"); pf.wait_for_timeout(500)
-    check("Symbole: das Fenster listet die Etiketten mit Symbol", pf.locator(".act-panel .sym-list .sym-item").count() == 3)
-    sy_ = pf.evaluate("[Object.keys(SYMS).length, ['mic','search','quote','hidden','idea','event','place','camera'].every(k => SYMS[k]), Object.keys(SYMS).every(k => tr(SYMS[k][0]) !== SYMS[k][0] || LANG !== 'en')]")
-    check("Symbole (1.45.98): 24 zur Wahl (sechs volle Reihen), darunter Mikrofon, Recherche, Zitat, Vertraulich, Idee, Termin, Ort, Foto", sy_[0] == 24 and sy_[1] is True, sy_)
-    pf.locator(".act-panel .sym-item", has_text="#ruhe").click(); pf.wait_for_timeout(500)
-    check("Symbole: 24 zur Auswahl (seit 1.45.98), darunter Arzt, Auto, Handy und Bleistift", pf.locator(".act-panel .sym-grid button").count() == 24 and all(pf.locator(".act-panel .sym-grid button[aria-label='%s']" % x).count() == 1 for x in ["Arzt", "Auto", "Handy", "Bleistift"]))
-    pf.locator(".act-panel .sym-grid button[aria-label='Herz']").click(); pf.wait_for_timeout(400)
-    check("Symbole: aus der Auswahl gesetzt und gespeichert", pf.evaluate("tagSyms.ruhe") == "heart")
-    check("Symbole: nach der Wahl zurück zur Liste im selben Fenster, Zähler aktuell", pf.locator(".act-panel .sym-list .sym-item").count() == 3 and pf.inner_text("#symCount").startswith("3 von 3"))
+    check("Etiketten-Symbole (bis 1.46): weder auf Karten noch in den Einstellungen, auch nicht in Erweitert", pf.locator(".syms").count() == 0 and pf.evaluate("!document.getElementById('symRow') && !document.getElementById('symRowBtn') && typeof tagSyms === 'undefined' && typeof openSymSheet === 'undefined'"))
+    _cts = browser.new_context(viewport={"width": 360, "height": 740}, locale="de-DE")
+    _cts.add_init_script("""if (!sessionStorage.getItem('t')) { sessionStorage.setItem('t', '1'); localStorage.setItem('chiffre.tagsym', '{"iv":"AAAAAAAAAAAAAAAA","ct":"AAAAAAAAAAAAAAAAAAAAAA=="}'); }""")
+    _pts = _cts.new_page(); _pts.goto(BASE); _pts.wait_for_timeout(600)
+    check("Etiketten-Symbole: eine alte, verschlüsselt gespeicherte Zuordnung wird beim Start entfernt", _pts.evaluate("localStorage.getItem('chiffre.tagsym')") is None)
+    _cts.close()
+    # ---- Etiketten verwalten (1.47.0): umbenennen und entfernen in allen Notizen, mit Rückgängig ----
+    _cta, _pta = kdf_ctx(); _pta.goto(BASE)
+    _pta.fill("#pw", PW); _pta.fill("#pw2", PW); _pta.click("#lockSubmit"); wait_key(_pta); _pta.wait_for_timeout(300)
+    te_ = _pta.evaluate("[tagEdit('a #x b', 'x', null), tagEdit('#x b', 'x', null), tagEdit('a #X\\n#x', 'x', 'y'), tagEdit('#x #y', 'x', 'y'), tagEdit('#xy #x', 'x', 'z'), tagEdit('eins\\n#x\\nzwei', 'x', null), tagEdit('a\\n\\nb #x', 'x', null)]")
+    check("Etiketten verwalten: Entfernen nimmt das Leerzeichen mit, Groß/klein gleich, #xy bleibt, vorhandener Name wird zusammengelegt, Zeile nur mit Etikett fällt weg, echte Leerzeilen bleiben",
+          te_ == ["a b", "b", "a #y\n#y", "#y", "#xy #z", "eins\nzwei", "a\n\nb"], te_)
+    _pta.evaluate("""async () => { const now = Date.now(); setAdvMode('advanced');
+      notes.push({ id: 'ta', text: 'Termin #Arzt morgen #arztpraxis', created: now, edited: now - 5000, expires: NEVER },
+                 { id: 'tb', text: '#arzt\\n[ ] Rezept #arzt', created: now, edited: now - 7000, expires: NEVER },
+                 { id: 'tc', text: 'Liste #einkaf #einkauf', created: now, expires: NEVER },
+                 { id: 'td', text: '(#einkaf) Milch', created: now, expires: NEVER });
+      await persist(); render(); }""")
+    ed0 = _pta.evaluate("notes.filter(n => n.id === 'ta' || n.id === 'tb').map(n => n.edited)")
+    _pta.evaluate("setAdvMode('simple'); openMenu(); document.getElementById('listPanel').open = true"); _pta.wait_for_timeout(400)
+    check("Etiketten verwalten: in Einfach nicht zu sehen", not _pta.is_visible("#tagAdminRow"))
+    _pta.evaluate("setAdvMode('advanced')"); _pta.wait_for_timeout(200)
+    check("Etiketten verwalten: Zeile in Erweitert zeigt die Zahl der Etiketten", _pta.is_visible("#tagAdminRow") and _pta.inner_text("#tagAdminRow .set-val").strip() == "4", _pta.inner_text("#tagAdminRow"))
+    _pta.click("#tagAdminRow"); _pta.wait_for_timeout(500)
+    tl_ = _pta.locator(".act-panel .tag-item").all_inner_texts()
+    check("Etiketten verwalten: Liste mit Anzahl, häufigste zuerst", len(tl_) == 4 and tl_[0].startswith("#arzt") and "2 Notizen" in tl_[0] and any(x.startswith("#einkauf") and "1 Notiz" in x for x in tl_), tl_)
+    _pta.locator(".act-panel .tag-item", has_text="#einkaf").click(); _pta.wait_for_timeout(500)
+    _pta.fill("#tagNewName", "ein kauf"); _pta.wait_for_timeout(100)
+    check("Etiketten verwalten: ungültiger Name sperrt Umbenennen", _pta.is_disabled("#tagRename") and "Buchstaben" in _pta.inner_text(".tag-form .msg"))
+    _pta.fill("#tagNewName", "#einkauf"); _pta.wait_for_timeout(100)
+    check("Etiketten verwalten: vorhandener Name wird als Zusammenlegen angekündigt", _pta.is_enabled("#tagRename") and "zusammengelegt" in _pta.inner_text("#tagMergeHint"))
+    _pta.click("#tagRename"); _pta.wait_for_timeout(600)
+    tx_ = _pta.evaluate("['tc', 'td'].map(id => notes.find(n => n.id === id).text)")
+    check("Etiketten verwalten: Umbenennen in allen Notizen, zusammengelegt ohne Doppel", tx_ == ["Liste #einkauf", "(#einkauf) Milch"] and "umbenannt" in _pta.inner_text("#toast"), [tx_, _pta.inner_text("#toast")])
+    check("Etiketten verwalten: zurück zur Liste im selben Fenster", _pta.locator(".act-panel .tag-item").count() == 3)
+    check("Etiketten verwalten: umbenannt ist verschlüsselt gespeichert", "einkauf" not in (_pta.evaluate("localStorage.getItem('chiffre.vault')") or "einkauf"))
+    _pta.locator("#toast .toast-btn").click(); _pta.wait_for_timeout(500)
+    check("Etiketten verwalten: Rückgängig stellt die alten Texte her", _pta.evaluate("['tc', 'td'].map(id => notes.find(n => n.id === id).text)") == ["Liste #einkaf #einkauf", "(#einkaf) Milch"])
+    _pta.evaluate("closeActions(true)"); _pta.wait_for_timeout(300); _pta.click("#tagAdminRow"); _pta.wait_for_timeout(500)
+    _pta.locator(".act-panel .tag-item", has_text="#arzt").first.click(); _pta.wait_for_timeout(500)
+    _pta.click("#tagRemove"); _pta.wait_for_timeout(600)
+    rm_ = _pta.evaluate("notes.filter(n => n.id === 'ta' || n.id === 'tb').map(n => [n.text, n.edited])")
+    check("Etiketten verwalten: Entfernen nimmt nur das Etikett, #arztpraxis bleibt, die Notizen bleiben", [x[0] for x in rm_] == ["Termin morgen #arztpraxis", "[ ] Rezept"] and "entfernt" in _pta.inner_text("#toast"), rm_)
+    check("Etiketten verwalten: das Bearbeitungsdatum bleibt (nichts springt in der Liste)", [x[1] for x in rm_] == ed0, [rm_, ed0])
+    _pta.evaluate("notes.find(n => n.id === 'tb').text = 'inzwischen geändert'")
+    _pta.locator("#toast .toast-btn").click(); _pta.wait_for_timeout(500)
+    check("Etiketten verwalten: Rückgängig überschreibt keine Notiz, die seitdem geändert wurde", _pta.evaluate("['ta', 'tb'].map(id => notes.find(n => n.id === id).text)") == ["Termin #Arzt morgen #arztpraxis", "inzwischen geändert"])
+    _cta.close()
+    # ---- Einstellungen, Übersicht (1.47.0): knapp zu hoch rückt zusammen und steht fest, deutlich zu hoch scrollt normal ----
+    _fitr = {}
+    for _hh in (840, 830, 790, 700):
+        _cfi = browser.new_context(viewport={"width": 412, "height": _hh}, locale="de-DE"); _cfi.add_init_script(SKEW); _cfi.set_default_timeout(8000)
+        _pfi = _cfi.new_page(); _pfi.goto(BASE)
+        _pfi.fill("#pw", PW); _pfi.fill("#pw2", PW); _pfi.click("#lockSubmit"); wait_key(_pfi); _pfi.wait_for_timeout(300)
+        _pfi.evaluate("setAdvMode('advanced'); openMenu()"); _pfi.wait_for_timeout(1200)
+        _fm = "(() => { const s = document.getElementById('menuSheet'); return [s.classList.contains('fit'), s.scrollHeight - s.clientHeight]; })()"
+        _r1 = _pfi.evaluate(_fm); _lv2 = _pfi.evaluate("document.getElementById('menuSheet').classList.contains('fit2')")
+        _pfi.evaluate("document.querySelector('#themePanel > summary').click()"); _pfi.wait_for_timeout(900)
+        _r2 = _pfi.evaluate("document.getElementById('menuSheet').classList.contains('fit')")
+        _pfi.evaluate("document.getElementById('menuClose').click()"); _pfi.wait_for_timeout(900)
+        _fitr[_hh] = [_r1, _r2, _pfi.evaluate(_fm), _lv2]
+        _cfi.close()
+    check("Einstellungen: ist die Übersicht nur knapp zu hoch, rücken die Abstände zusammen und sie steht fest (die Stufe bleibt stehen, während eine Unterseite offen ist, und gilt danach wieder)", _fitr[840] == [[True, 0], True, [True, 0], False], _fitr)
+    check("Einstellungen: reicht Stufe 1 nicht, rücken in Stufe 2 auch die Abstände zwischen den Karten zusammen, und sie steht fest", _fitr[830] == [[True, 0], True, [True, 0], True], _fitr)
+    check("Einstellungen: passt sie auch mit Stufe 2 nicht ganz, bleiben die normalen Abstände (kein halbes Zusammenrücken)", _fitr[790][0][0] is False and _fitr[790][3] is False and _fitr[790][0][1] > 0, _fitr)
+    check("Einstellungen: ist sie deutlich zu hoch, bleibt alles wie es ist und sie scrollt normal (nichts abgeschnitten)", _fitr[700][0][0] is False and _fitr[700][0][1] > 40 and _fitr[700][2][0] is False, _fitr)
+    # Zurück aus einer Unterseite: die Übersicht (und ihr Abbild hinter dem Zurückwischen) hat schon ihre engeren Abstände, nichts springt
+    _cj = browser.new_context(viewport={"width": 412, "height": 830}, locale="de-DE"); _cj.add_init_script(SKEW); _cj.set_default_timeout(8000)
+    _pj = _cj.new_page(); _pj.goto(BASE)
+    _pj.fill("#pw", PW); _pj.fill("#pw2", PW); _pj.click("#lockSubmit"); wait_key(_pj); _pj.wait_for_timeout(300)
+    _pj.evaluate("setAdvMode('advanced'); openMenu()"); _pj.wait_for_timeout(1000)
+    _jt = "(() => Math.round(document.querySelector('#menuSheet:not(.sub-under) #remindPanel > summary').getBoundingClientRect().top))()"
+    _ja = _pj.evaluate(_jt); _pj.evaluate("document.querySelector('#secPanel > summary').click()"); _pj.wait_for_timeout(900)
+    _jb = _pj.evaluate("(() => { const u = subUnderShow(); const r = Math.round(u.querySelector('#remindPanel > summary').getBoundingClientRect().top); subUnderDrop(); return r; })()")
+    _jk = _pj.evaluate("document.getElementById('menuSheet').classList.contains('fit2')")
+    _pj.evaluate("document.getElementById('menuClose').click()"); _pj.wait_for_timeout(900); _jc = _pj.evaluate(_jt)
+    check("Einstellungen: beim Zurück aus einer Unterseite springt nichts (Abbild und Übersicht danach mit denselben Abständen wie vorher)", _ja == _jb == _jc and _jk, [_ja, _jb, _jc, _jk])
+    _cj.close()
+    # Schriftgröße in Anzeige von Normal auf Groß: das Abbild dahinter bekommt die Stufe, die zur neuen Schrift passt (1.47.0)
+    _cjf = browser.new_context(viewport={"width": 412, "height": 830}, locale="de-DE"); _cjf.add_init_script(SKEW); _cjf.set_default_timeout(8000)
+    _pjf = _cjf.new_page(); _pjf.goto(BASE)
+    _pjf.fill("#pw", PW); _pjf.fill("#pw2", PW); _pjf.click("#lockSubmit"); wait_key(_pjf); _pjf.wait_for_timeout(300)
+    _pjf.evaluate("setAdvMode('advanced'); openMenu()"); _pjf.wait_for_timeout(1000)
+    _jf0 = _pjf.evaluate("document.getElementById('menuSheet').classList.contains('fit')")
+    _pjf.evaluate("document.querySelector('#themePanel > summary').click()"); _pjf.wait_for_timeout(900)
+    _pjf.evaluate("setFs('l')"); _pjf.wait_for_timeout(800)
+    _jfu = _pjf.evaluate("(() => { const u = subUnderShow(); const r = Math.round(u.querySelector('#remindPanel > summary').getBoundingClientRect().top); subUnderDrop(); return r; })()")
+    _pjf.evaluate("document.getElementById('menuClose').click()"); _pjf.wait_for_timeout(1000); _jfa = _pjf.evaluate(_jt)
+    _jfs = _pjf.evaluate("(() => { const s = document.getElementById('menuSheet'); s.style.overflowAnchor = 'none'; s.scrollTop = 9999; const a = s.scrollTop; fitMenu(); return [a, s.scrollTop, s.scrollHeight - s.clientHeight]; })()")
+    _pjf.evaluate("setFs('m')"); _cjf.close()
+    check("Einstellungen: nach dem Wechsel auf große Schrift springt beim Zurück aus Anzeige nichts (Abbild mit der neuen Stufe)", _jf0 and _jfu == _jfa, [_jf0, _jfu, _jfa])
+    check("Einstellungen: das Ausprobieren der Stufen lässt den Scrollstand der Übersicht stehen (große Schrift, ganz unten)", _jfs[0] > 0 and _jfs[0] == _jfs[1] == _jfs[2], _jfs)
+    # Über Chiffre (1.47.0): Zeilen in Karten, Kopieren als Symbol, steht bei knapper Höhe fest
+    _cab = browser.new_context(viewport={"width": 412, "height": 860}, locale="de-DE"); _cab.add_init_script(SKEW); _cab.set_default_timeout(8000)
+    _pab = _cab.new_page(); _pab.goto(BASE)
+    _pab.fill("#pw", PW); _pab.fill("#pw2", PW); _pab.click("#lockSubmit"); wait_key(_pab); _pab.wait_for_timeout(300)
+    _pab.evaluate("setAdvMode('advanced'); openMenu()"); _pab.wait_for_timeout(900)
+    _pab.evaluate("document.querySelector('#aboutPanel > summary').click()"); _pab.wait_for_timeout(1100)
+    _ab = _pab.evaluate("""(() => { const s = document.getElementById('menuSheet'), p = document.getElementById('aboutPanel');
+      return [s.scrollHeight - s.clientHeight, p.querySelectorAll('.about-row').length, ['aboutMailCopy', 'aboutWebCopy', 'aboutRepoCopy'].every(id => { const b = document.getElementById(id); return b && b.closest('.about-row') && b.getAttribute('aria-label') === 'Kopieren' && !!b.querySelector('svg'); }),
+        p.querySelectorAll('.set-sec-head').length, !!document.getElementById('aboutVer').closest('.about-row')]; })()""")
+    check("Über Chiffre: Angaben als Zeilen in Karten (App, Kontakt), Kopieren als Symbol in der Zeile, und die Seite steht bei 860 Punkten fest", _ab == [0, 8, True, 2, True], _ab)
+    _vh0 = _pab.evaluate("Math.round(document.getElementById('aboutVer').closest('.about-row').getBoundingClientRect().height)")
+    for _ in range(5): _pab.click("#aboutVer"); _pab.wait_for_timeout(60)
+    _pab.wait_for_timeout(400)
+    _dg = _pab.evaluate("(() => { const s = document.getElementById('menuSheet'); return [!!document.getElementById('diagCopy'), Math.round(document.getElementById('aboutVer').closest('.about-row').getBoundingClientRect().height), s.scrollHeight - s.clientHeight]; })()")
+    check("Über Chiffre: „Diagnose kopieren“ erscheint in der Versionszeile, ohne sie höher zu machen (die Seite bleibt fest)", _dg == [True, _vh0, 0], [_dg, _vh0])
+    _cab.close()
+    # Unterseiten (Sicherheit): knapp zu hoch rückt zusammen, deutlich zu hoch scrollt normal (Statusleiste wie auf dem Gerät nachgestellt)
+    _sfr = {}
+    _SMOCK = "window.ChiffreNative = { setReminders() {}, remindersEnabled() { return true; }, setRemindAlarm() {}, remindAlarm() { return false; }, openRemindSound() {}, setMorning() {}, morning() { return '1;450;127'; }, reminderStatus() { return '1;;0;1;1'; }, syncReminders() {}, biometricStatus() { return 2; }, biometricEnabled() { return true; }, setBars() {}, haptic() {}, setBackActive() {} };"
+    for _hh in (780, 720):
+        _csf = browser.new_context(viewport={"width": 412, "height": _hh}, locale="de-DE"); _csf.add_init_script(SKEW); _csf.add_init_script(_SMOCK); _csf.set_default_timeout(8000)
+        _psf = _csf.new_page(); _psf.goto(BASE)
+        _psf.fill("#pw", PW); _psf.fill("#pw2", PW); _psf.click("#lockSubmit"); wait_key(_psf); _psf.wait_for_timeout(300)
+        _psf.add_style_tag(content=".sheet { padding-top: 52px !important; padding-bottom: 32px !important; }")
+        _psf.evaluate("setAdvMode('advanced'); openMenu()"); _psf.wait_for_timeout(1000)
+        _psf.evaluate("document.querySelector('#secPanel > summary').click()"); _psf.wait_for_timeout(1000)
+        _sfr[_hh] = _psf.evaluate("(() => { const s = document.getElementById('menuSheet'); return [s.classList.contains('sfit'), s.scrollHeight - s.clientHeight, s.classList.contains('fit')]; })()")
+        _psf.evaluate("document.getElementById('menuClose').click()"); _psf.wait_for_timeout(800)
+        _sfr[str(_hh) + "z"] = _psf.evaluate("document.getElementById('menuSheet').classList.contains('sfit')")
+        _csf.close()
+    check("Einstellungen, Unterseite Sicherheit: knapp zu hoch rückt zusammen und steht fest (die Stufe der Übersicht bleibt dabei unberührt)", _sfr[780] == [True, 0, False], _sfr)
+    check("Einstellungen, Unterseite: deutlich zu hoch bleibt normal und scrollt", _sfr[720][0] is False and _sfr[720][1] > 0, _sfr)
+    # ---- Sperrbildschirm (1.47.0): knapp zu hoch rückt zusammen und steht fest, auch mit Code-Tastenfeld; deutlich zu hoch scrollt normal ----
+    _lfr = {}
+    for (_ww, _hh, _ff) in ((412, 740, "1.3"), (412, 860, "1"), (360, 640, "1.3")):
+        _clf = browser.new_context(viewport={"width": _ww, "height": _hh}, locale="de-DE"); _clf.add_init_script(SKEW); _clf.set_default_timeout(8000)
+        _plf = _clf.new_page(); _plf.goto(BASE)
+        _plf.fill("#pw", PW); _plf.fill("#pw2", PW); _plf.click("#lockSubmit"); wait_key(_plf); _plf.wait_for_timeout(300)
+        _plf.evaluate("lock()"); _plf.wait_for_timeout(400)
+        _plf.evaluate("document.documentElement.style.setProperty('--fs', '%s')" % _ff); _plf.wait_for_timeout(600)
+        _lm = "[document.scrollingElement.scrollHeight - innerHeight, document.documentElement.classList.contains('lock-fit')]"
+        _a = _plf.evaluate(_lm); _plf.evaluate("showCodeBox('x')"); _plf.wait_for_timeout(900); _b = _plf.evaluate(_lm)
+        _plf.evaluate("hideCodeBox()"); _plf.wait_for_timeout(700); _lfr[(_ww, _hh, _ff)] = [_a, _b, _plf.evaluate(_lm)]
+        _clf.close()
+    check("Sperrbildschirm: knapp zu hoch (große Schrift) rückt zusammen und steht fest, mit Code-Tastenfeld und danach wieder", _lfr[(412, 740, "1.3")] == [[0, True], [0, True], [0, True]], _lfr)
+    check("Sperrbildschirm: passt er ohnehin, bleibt alles wie bisher", _lfr[(412, 860, "1")] == [[0, False], [0, False], [0, False]], _lfr)
+    check("Sperrbildschirm: deutlich zu hoch bleibt alles wie es ist und scrollt normal", _lfr[(360, 640, "1.3")][0][1] is False and _lfr[(360, 640, "1.3")][0][0] > 56, _lfr)
     pf.evaluate("closeActions(true)"); pf.wait_for_timeout(200)
     pf.evaluate("closeMenu()"); pf.wait_for_timeout(200)
     pf.evaluate("setView('focus')"); pf.wait_for_timeout(400)
@@ -5958,11 +6173,11 @@ with sync_playwright() as p:
     check("Ohne Passwort: Sicherheit zeigt nur 'Ohne Passwort', Fingerabdruck, Passwort und Notfall sind weg", vis("grpNoLock") and not vis("grpUnlock") and not vis("grpPw") and not vis("advPanel"))
     pre_ = pn.evaluate("advMode() ? null : document.getElementById('bkPwBox').hidden")
     check("Ohne Passwort: vor dem ersten Sichern erklärt die Sicherung, dass dabei ein Sicherungspasswort festgelegt wird", "Beim ersten Sichern" in pn.evaluate("document.getElementById('bkShort').textContent"), pn.evaluate("document.getElementById('bkShort').textContent"))
-    pn.evaluate("onExportCopy()"); pn.wait_for_timeout(300)
+    pn.evaluate("onExportFile()"); pn.wait_for_timeout(300)
     check("Ohne Passwort: Sicherung erst nach Festlegen eines Sicherungspassworts", "Sicherungspasswort" in pn.evaluate("document.getElementById('toast').textContent"))
     check("Ohne Passwort: in Einfach erscheinen die Passwortfelder erst beim Sichern", pre_ in (None, True) and pn.evaluate("!document.getElementById('bkPwBox').hidden"), pre_)
     ask_ = pn.evaluate("(() => { const was = bkPwAsk; document.getElementById('menuSheet').hidden = false; closeMenu(); return [!!was, bkPwAsk]; })()")
-    pn.wait_for_timeout(700); pn.evaluate("openMenu(); document.getElementById('backup').open = true; onExportCopy()"); pn.wait_for_timeout(500)
+    pn.wait_for_timeout(700); pn.evaluate("openMenu(); document.getElementById('backup').open = true; onExportFile()"); pn.wait_for_timeout(500)
     check("Ohne Passwort: Schließen der Einstellungen beendet die Rückfrage, später startet kein Sichern von selbst", ask_ == [True, False], ask_)
     pn.fill("#bkPw1", "sicheres-backup-wort-42"); pn.fill("#bkPw2", "sicheres-backup-wort-42"); pn.click("#bkPwGo"); pn.wait_for_timeout(300)
     check("Ohne Passwort: danach steht dort, dass die Sicherung mit dem Sicherungspasswort verschlüsselt ist", "mit deinem Sicherungspasswort verschlüsselt" in pn.evaluate("document.getElementById('bkShort').textContent"))
@@ -6016,7 +6231,7 @@ with sync_playwright() as p:
     # Einstellungen: Zusammenfassungen zeigen den Zustand, Überflüssiges ist ausgeblendet
     psw.evaluate("setAdvMode('simple'); openMenu()"); psw.wait_for_timeout(400)
     check("Einstellungen: Sicherheit und Benachrichtigungen zeigen ihren Zustand", psw.inner_text("#sumSec").startswith("Sperre") and psw.inner_text("#sumRemind") in ("An", "Aus", "An · mit Morgen-Überblick"), [psw.inner_text("#sumSec"), psw.inner_text("#sumRemind")])
-    check("Einstellungen: 'Text kopieren' bei Sicherung nur mit erweiterten Funktionen", psw.evaluate("getComputedStyle(document.getElementById('expCopy')).display") == "none")
+    check("Einstellungen: 'Text kopieren' gibt es bei Sicherung nicht mehr (seit 1.47.0)", psw.evaluate("document.getElementById('expCopy')") is None)
     check("Einstellungen: der Sicherungsstand steht nur einmal sichtbar (in der Zusammenfassung)", psw.evaluate("document.getElementById('bkLast').classList.contains('sr-only')") and psw.inner_text("#sumBackup") == psw.evaluate("document.getElementById('bkLast').textContent"))
     psw.evaluate("setTheme('light')"); psw.wait_for_timeout(200)
     check("Einstellungen: 'Dunkler Hintergrund' ist bei 'Hell' ausgeblendet", psw.evaluate("document.getElementById('oledRow').hidden") is True)
@@ -6093,7 +6308,7 @@ with sync_playwright() as p:
     prv.evaluate("async () => { notes.push({ id: 'rv02', text: 'Bleibt', created: Date.now(), expires: Date.now() + 864e5 }); await persist(); }")
     bk_ = prv.evaluate("localStorage.getItem(STORE_KEY)"); prv.evaluate("lock()"); prv.wait_for_timeout(400)
     prv.evaluate("document.getElementById('restoreBox').hidden = false")
-    prv.fill("#rPaste", bk_); prv.fill("#rPw", "ganz-falsches-passwort"); prv.evaluate("document.getElementById('restoreBox').requestSubmit()")
+    prv.set_input_files("#rFile", files=[{"name": "sicherung.json", "mimeType": "application/json", "buffer": bk_.encode()}]); prv.fill("#rPw", "ganz-falsches-passwort"); prv.evaluate("document.getElementById('restoreBox').requestSubmit()")
     for _ in range(180):   # bis zu 90 s (Argon2id); wait_for_function geht wegen der CSP der App nicht
         if prv.evaluate("document.getElementById('rMsg').textContent.length > 0"): break
         prv.wait_for_timeout(500)
@@ -6313,7 +6528,7 @@ with sync_playwright() as p:
       const out = [];
       // 1. Hinzufügen aus einer Sicherung, während der Entschlüsselung gesperrt
       const ob = openBackup; window.openBackup = async (...a) => { const r = await ob(...a); lock(); return r; };
-      document.getElementById('iPaste').value = bk; document.getElementById('iPw').value = pw;
+      (t => { const d = new DataTransfer(); d.items.add(new File([t], 'sicherung.json', { type: 'application/json' })); document.getElementById('iFile').files = d.files; })(bk); document.getElementById('iPw').value = pw;
       await onImport({ preventDefault() {} }); window.openBackup = ob;
       out.push(notes.length, key === null);
       return [out, bk];
@@ -6321,7 +6536,7 @@ with sync_playwright() as p:
     check("Sperren: Hinzufügen aus einer Sicherung legt nach dem Sperren keine entschlüsselten Notizen in den Speicher", lk_[0] == [0, True], lk_[0])
     bk_lock = lk_[1]
     pl.fill("#pw", PW); pl.click("#lockSubmit"); pl.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000)
-    pl.evaluate("([bk, pw]) => { document.getElementById('iPaste').value = bk; document.getElementById('iPw').value = pw; }", [bk_lock, PW])
+    pl.evaluate("([bk, pw]) => { (t => { const d = new DataTransfer(); d.items.add(new File([t], 'sicherung.json', { type: 'application/json' })); document.getElementById('iFile').files = d.files; })(bk); document.getElementById('iPw').value = pw; }", [bk_lock, PW])
     pl.evaluate("onImport({ preventDefault() {} })"); pl.wait_for_timeout(6000)
     check("Sperren: ohne Sperren fügt die Sicherung ihre Notizen weiterhin hinzu", pl.evaluate("notes.some(n => n.id === 'lk01')"), pl.evaluate("notes.map(n => n.id)"))
     n0_ = pl.evaluate("notes.length")
@@ -6370,7 +6585,7 @@ with sync_playwright() as p:
         return pr.evaluate("""async ([bk, pw, wrap]) => {
           const before = localStorage.getItem(STORE_KEY);
           const P = IDBObjectStore.prototype, ip = P.put; if (wrap) P.put = eval(wrap)(ip);   // Schreibfehler des Bildspeichers nachstellen
-          document.getElementById('rPaste').value = bk; document.getElementById('rPw').value = pw;
+          (t => { const d = new DataTransfer(); d.items.add(new File([t], 'sicherung.json', { type: 'application/json' })); document.getElementById('rFile').files = d.files; })(bk); document.getElementById('rPw').value = pw;
           try { await onRestore({ preventDefault() {} }); } finally { P.put = ip; }
           return { same: localStorage.getItem(STORE_KEY) === before, msg: document.getElementById('rMsg').textContent, ids: (await imgIds()).sort(), key: key !== null };
         }""", [rs_, PW, js_wrap])
@@ -6385,7 +6600,7 @@ with sync_playwright() as p:
         return pr.evaluate("""async ([bk, pw, fn]) => {
           const before = localStorage.getItem(STORE_KEY), ids0 = (await imgIds()).sort().join();
           const orig = window[fn]; window[fn] = async (...a) => { const r = await orig(...a); lock(); return r; };
-          document.getElementById('rPaste').value = bk; document.getElementById('rPw').value = pw;
+          (t => { const d = new DataTransfer(); d.items.add(new File([t], 'sicherung.json', { type: 'application/json' })); document.getElementById('rFile').files = d.files; })(bk); document.getElementById('rPw').value = pw;
           try { await onRestore({ preventDefault() {} }); } finally { window[fn] = orig; }
           await new Promise(r => setTimeout(r, 300));
           return { same: localStorage.getItem(STORE_KEY) === before, key: key !== null, notes: notes.length,
@@ -6931,32 +7146,6 @@ with sync_playwright() as p:
     check("Sicherungsordner: eine vollständige Sicherung gilt weiter als aktuell, Sperren ohne Änderung schreibt nicht neu", ds_ == {"w": 0, "sigOk": True}, ds_)
     unlock(p85, NW85); p85.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); p85.wait_for_timeout(600)
     check("Sicherungsanzeige danach: 'Letzte Sicherung' ohne 'unvollständig'", p85.evaluate("(() => { refreshBackupInfo(); const t = document.getElementById('bkLast').textContent; return t.startsWith('Letzte Sicherung:') && !t.includes('unvollständig'); })()"))
-    tc_ = p85.evaluate("""async () => {
-      const out = {}, n0 = notes, wc = navigator.clipboard && navigator.clipboard.writeText;
-      const run = async (way) => {
-        localStorage.setItem('chiffre.lastBackup', '1000'); localStorage.removeItem('chiffre.bkPartial'); let copied = '';
-        if (way === 'android') ChiffreNative.copyText = t => { copied = t; };
-        else navigator.clipboard.writeText = async t => { copied = t; };
-        try { await onExportCopy(); } finally { delete ChiffreNative.copyText; if (wc) navigator.clipboard.writeText = wc; }
-        return { copied: copied.includes('"ct"') && !copied.includes('"imgs"'), lb: localStorage.getItem('chiffre.lastBackup'), part: localStorage.getItem('chiffre.bkPartial'),
-                 toast: document.getElementById('toast').textContent };
-      };
-      try {
-        for (const way of ['android', 'browser']) {
-          out[way + '_bilder'] = await run(way);   // Notizen mit Bildern
-          notes = n0.map(x => Object.assign({}, x, { img: [], pdf: undefined }));   // nur für imgTotal: keine Notiz mit Bildern
-          out[way + '_ohne'] = await run(way);
-          notes = n0;
-        }
-      } finally { notes = n0; clearTimeout(clipTimer); }
-      return out;
-    }""")
-    for way_ in ("android", "browser"):
-        wb_, wo_ = tc_[way_ + "_bilder"], tc_[way_ + "_ohne"]
-        check("Text kopieren (" + way_ + "), Notizen mit Bildern: Text kopiert, Hinweis auf die Datei, Sicherungsstatus unverändert",
-              wb_["copied"] is True and "Bilder sind nur in der Datei" in wb_["toast"] and wb_["lb"] == "1000" and wb_["part"] is None, wb_)
-        check("Text kopieren (" + way_ + "), keine Notiz mit Bildern: zählt als vollständige Sicherung, Zeitpunkt aktualisiert",
-              wo_["copied"] is True and "Bilder sind nur in der Datei" not in wo_["toast"] and wo_["lb"] != "1000" and int(wo_["lb"]) > 1000 and wo_["part"] is None, wo_)
     d5_ = p85.evaluate("""async () => {
       const t = Date.now(); notes.push({ id: 'rk04', text: 'Noch eine', created: t, edited: t, expires: t + 864e5 }); await persist();
       const n0 = __bk.written.length, of = imgForBackup;
@@ -7010,7 +7199,6 @@ with sync_playwright() as p:
     check("Notizmenü Erweitert (Lesen): „Bearbeiten“ und „Alle abhaken“ sind da, danach Ablauf vor Farbe",
           ma_[:3] == ["Bearbeiten", "Ablauf ändern", "Farbe ändern"] and "Alle abhaken" in ma_ and "In Notiz suchen" in ma_ and ma_[-1] == "Löschen", ma_)
     pmn.evaluate("openId = null; readId = null; render(); setAdvMode('simple'); showPage('write')"); pmn.wait_for_timeout(400)
-    pmn.evaluate("localStorage.setItem('chiffre.cksort', 'keep')")
     pmn.fill("#composer", "[x] Erledigt\n[ ] Offen"); pmn.wait_for_timeout(200)
     pmn.locator("#wBar [aria-label=Mehr]").click(); pmn.wait_for_timeout(350)
     mw_ = pmn.evaluate(MN_ITEMS); pmn.evaluate("closeActions()"); pmn.wait_for_timeout(250)
@@ -7024,12 +7212,14 @@ with sync_playwright() as p:
     cpr.add_init_script("window.ChiffreNative = { setBars() {} };")
     ppr = cpr.new_page(); ppr.goto(BASE)
     ppr.fill("#pw", PW); ppr.fill("#pw2", PW); ppr.click("#lockSubmit"); ppr.wait_for_selector("#appView:not([hidden])", state="attached", timeout=90000); ppr.wait_for_timeout(500)
-    pr1 = ppr.evaluate("""async () => { const fake = { files: [] }; const big = { value: 'x'.repeat(MAX_BACKUP + 1) };
-      let a = ''; try { await readBackup(fake, big); } catch (e) { a = e.message; }
+    pr1 = ppr.evaluate("""async () => { let read = false; const big = { files: [{ size: MAX_BACKUP + 1, text: async () => { read = true; return ''; } }] };
+      let a = ''; try { await readBackup(big); } catch (e) { a = e.message; }
       const crafted = JSON.stringify({ v: 2, kdf: 'argon2id', m: 131072, t: 10, p: 4, salt: 'AAECAwQFBgcICQoLDA0ODw==', iv: 'oKGio6Slpqeoqaqr', ct: 'AAAA' });
-      let b = ''; try { await readBackup(fake, { value: crafted }); } catch (e) { b = e.message; }
-      return [a, b]; }""")
-    check("Sicherung: eingefügter Text über 48 MB wird vor dem Einlesen abgelehnt", "zu groß" in pr1[0], pr1)
+      let b = ''; try { await readBackup({ files: [new File([crafted], 'sicherung.json')] }); } catch (e) { b = e.message; }
+      let c = ''; try { await readBackup({ files: [] }); } catch (e) { c = e.message; }
+      return [a + (read ? ' (gelesen)' : ''), b, c]; }""")
+    check("Sicherung: eine Datei über 48 MB wird abgelehnt, bevor sie gelesen wird", "zu groß" in pr1[0] and "gelesen" not in pr1[0], pr1)
+    check("Sicherung: ohne gewählte Datei sagt Chiffre, dass eine Sicherungsdatei fehlt", pr1[2] == "Bitte eine Sicherungsdatei wählen.", pr1)
     check("Sicherung: eine Datei mit 128 MiB, 10 Durchläufen und 4 Lanes wird abgelehnt, bevor gerechnet wird", "keine gültige Sicherung" in pr1[1], pr1)
     ppr.evaluate("window.chiffrePdf('budget', 20, 20, 30, 40)"); ppr.wait_for_timeout(200)
     pr2 = ppr.inner_text("#toast")
@@ -7970,17 +8160,12 @@ with sync_playwright() as p:
     t6 = pf9.evaluate("(() => { const n = notes.find(n => n.id === 'flx1'); const before = document.querySelector('li.note[data-id=flx1] .state').textContent; n.expires = Date.now() + 2 * 3600e3; render(); return [before, document.querySelector('li.note[data-id=flx1] .state').textContent]; })()")
     s6 = pf9.evaluate(SAME9)
     check("Flüssiger: läuft eine Notiz bald ab, zeigt die Karte sofort die neue Restzeit", s6.get("flx1") is False and t6[0] != t6[1], [t6, s6])
-    # Einstellungen, die alle Karten betreffen: Suche, Auswahl, Sprache, Etiketten-Symbole
+    # Einstellungen, die alle Karten betreffen: Suche, Auswahl, Sprache
     pf9.evaluate(MARK9)
     pf9.evaluate("searchQ = 'Karte'; render()"); pf9.wait_for_timeout(300)
     s7 = pf9.evaluate(SAME9); hits7 = pf9.evaluate("document.querySelectorAll('li.note[data-id^=fl] mark.hit').length")
     check("Flüssiger: bei einer Suche werden die Karten neu gebaut und zeigen die Treffer markiert", hits7 >= 6 and not any(s7.values()), [hits7, s7])
     pf9.evaluate("searchQ = ''; render()"); pf9.wait_for_timeout(300)
-    pf9.evaluate(MARK9)
-    pf9.evaluate("tagSyms = { liste: 'star' }; render()")
-    s8 = pf9.evaluate(SAME9); sy8 = pf9.evaluate("document.querySelectorAll('li.note[data-id^=fl] .syms svg').length")
-    check("Flüssiger: ein neues Symbol für ein Etikett erscheint sofort auf allen Karten", sy8 >= 6 and not any(s8.values()), [sy8, s8])
-    pf9.evaluate("tagSyms = {}; render()")
     pf9.evaluate(MARK9)
     pf9.evaluate("setLang('en')"); pf9.wait_for_timeout(300)
     s9 = pf9.evaluate(SAME9); st9 = pf9.evaluate("document.querySelector('li.note[data-id=flx5] .state').textContent")
@@ -8076,11 +8261,60 @@ with sync_playwright() as p:
           ("Lange Bilder messbar: " + ("true" if loaf else "false")) in dt and "4711" not in dt and "geheim" not in dt.lower(), dt[:300])
     c91.close()
 
+    # ---- 1.46.2: untere Leiste als Android-Element (NoteBar); die Seite beschreibt sie, ein Tipp löst ihren Knopf aus
+    NBN = """window.__nb = []; window.ChiffreNative = { setBars() {}, setNoteBar(j) { const o = JSON.parse(j); window.__nb.push(o); if (o.on) setTimeout(() => window.chiffreNbarShown && chiffreNbarShown(o.seq), 16); return window.__nbOk !== false; } };"""
+    cnb = browser.new_context(viewport={"width": 360, "height": 740}, locale="de-DE", reduced_motion="no-preference")
+    cnb.add_init_script(SKEW); cnb.add_init_script(NBN); cnb.set_default_timeout(8000)
+    cnb.add_init_script("try { localStorage.removeItem('chiffre.classicWrite'); } catch (e) {}")   # die Schreiben-Seite als Vollseite, wie in der App
+    pnb = cnb.new_page(); pnb.goto(BASE)
+    pnb.fill("#pw", PW); pnb.fill("#pw2", PW); pnb.click("#lockSubmit"); pnb.wait_for_selector("#appView:not([hidden])", state="attached", timeout=15000); pnb.wait_for_timeout(800)
+    nbl = lambda: pnb.evaluate("window.__nb[window.__nb.length - 1] || null")
+    w0 = nbl()
+    check("Leiste (1.46.2): auf der Schreiben-Seite zeichnet Android die Leiste, mit Lage, Größe, Farben und Symbolen aus der Leiste der Seite",
+          bool(w0) and w0["on"] and [x["k"] for x in w0["b"]] == ["plus", "list", "undo", "redo", "more"] and w0["h"] > 40 and all(x["w"] == 48 and x["h"] == 48 and x["fg"].startswith("#ff") for x in w0["b"]), w0)
+    check("Leiste (1.46.2): erst wenn die Android-Leiste steht, wird die der Seite unsichtbar (Platz bleibt, für Vorlesehilfen verborgen)",
+          pnb.evaluate("(() => { const b = document.getElementById('wBar'); return b.classList.contains('nbar-on') && getComputedStyle(b).opacity === '0' && b.getAttribute('aria-hidden') === 'true' && b.getBoundingClientRect().height > 40; })()"))
+    pnb.evaluate("""async () => { const t = Date.now(); notes.length = 0; notes.push({ id: 'nb1', text: '# Einkauf\\nMilch', created: t, edited: t, expires: t + 9 * 864e5 }); await persist(); showPage('notes'); render(); }""")
+    pnb.wait_for_timeout(700)
+    check("Leiste (1.46.2): in der Notizliste keine Android-Leiste", (nbl() or {}).get("on") is False)
+    pnb.evaluate("startEdit('nb1')"); pnb.wait_for_timeout(1000)
+    e0 = nbl()
+    check("Leiste (1.46.2): im Editor dieselben Knöpfe wie in der Seite, Rückgängig zunächst ausgegraut", e0["on"] and [x["k"] for x in e0["b"]] == ["plus", "list", "undo", "redo", "eye", "more"] and e0["b"][2]["e"] is False and e0["b"][2]["ia"] < 0.5, e0)
+    pnb.evaluate("openMenu()"); pnb.wait_for_timeout(60)
+    check("Leiste (1.46.2): öffnet sich das Menü, übernimmt sofort wieder die Leiste der Seite", nbl()["on"] is False and not pnb.evaluate("document.querySelector('.note.open .note-bar').classList.contains('nbar-on')"))
+    pnb.evaluate("closeMenu()"); pnb.wait_for_timeout(800)
+    check("Leiste (1.46.2): danach wieder die Android-Leiste", nbl()["on"] is True)
+    pnb.evaluate("chiffreBackStart(0); chiffreBackProgress(0.3)"); pnb.wait_for_timeout(40)
+    check("Leiste (1.46.2): beim Zurückwischen übernimmt die Leiste der Seite (sie wird mit der Notiz kleiner)", nbl()["on"] is False and not pnb.evaluate("document.querySelector('.note.open .note-bar').classList.contains('nbar-on')"))
+    pnb.evaluate("chiffreBackCancel()"); pnb.wait_for_timeout(800)
+    pnb.evaluate("const t = document.getElementById('edit-nb1'); t.focus(); t.value += ' x'; t.dispatchEvent(new Event('input', { bubbles: true }))"); pnb.wait_for_timeout(500)
+    check("Leiste (1.46.2): nach dem Tippen ist Rückgängig auch in der Android-Leiste bereit", nbl()["b"][2]["e"] is True, nbl()["b"][2])
+    pnb.evaluate("chiffreNbarTap(2)"); pnb.wait_for_timeout(300)
+    check("Leiste (1.46.2): ein Tipp auf die Android-Leiste löst den Knopf der Seite aus (Rückgängig)", pnb.evaluate("document.getElementById('edit-nb1').value") == "Milch")
+    lf = pnb.evaluate("""(() => { const ck = document.querySelector('.note.open .ck-tools'); ck.classList.add('on'); const y0 = ck.getBoundingClientRect().top;
+      chiffreNbarLift(40); const y1 = ck.getBoundingClientRect().top; chiffreNbarLift(0); const y2 = ck.getBoundingClientRect().top; ck.classList.remove('on'); return [Math.round(y0 - y1), Math.round(y2 - y0)]; })()""")
+    check("Leiste (1.46.2): steht die Android-Leiste im Vorgriff höher, rücken die Hinweise über ihr mit (und wieder zurück)", lf == [40, 0], lf)
+    pnb.evaluate("chiffreNbarTap(0)"); pnb.wait_for_timeout(500)
+    check("Leiste (1.46.2): Hinzufügen öffnet sein Fenster, die Android-Leiste geht dafür weg", pnb.evaluate("!!actEl") and nbl()["on"] is False)
+    pnb.evaluate("closeActions(true)"); pnb.wait_for_timeout(800)
+    pnb.evaluate("window.__nbOk = false; const t = document.getElementById('edit-nb1'); t.value += ' y'; t.dispatchEvent(new Event('input', { bubbles: true }))"); pnb.wait_for_timeout(600)
+    check("Leiste (1.46.2): kann Android sie nicht zeichnen, bleibt die Leiste der Seite sichtbar", not pnb.evaluate("document.querySelector('.note.open .note-bar').classList.contains('nbar-on')"))
+    pnb.evaluate("window.__nbOk = true; lock()"); pnb.wait_for_timeout(500)
+    check("Leiste (1.46.2): gesperrt keine Android-Leiste", pnb.evaluate("!NBAR.on && (window.__nb[window.__nb.length - 1].on === false || window.__nbOk === true)") and pnb.evaluate("NBAR.el") is None)
+    cnb.close()
+    _gen = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "gen-bar-icons.py"), "--check"], capture_output=True, text=True)
+    check("Leiste (1.46.2): die Android-Symbole sind aus denselben Pfaden erzeugt wie die der Seite (tools/gen-bar-icons.py --check)", _gen.returncode == 0, _gen.stdout)
+    _nbj = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "src", "main", "java", "app", "chiffre", "NoteBar.java"), encoding="utf-8").read()
+    check("Leiste (1.46.2): jedes erzeugte Symbol ist in NoteBar bekannt, die Knöpfe nehmen nie den Fokus (Tastatur bleibt offen)",
+          all(('case "%s": return R.drawable.bar_%s;' % (k, k)) in _nbj for k in ["plus", "list", "undo", "redo", "more", "eye", "edit", "lock"]) and "btn.setFocusable(false)" in _nbj and "btn.setFocusableInTouchMode(false)" in _nbj)
+
     # Stocken beim Wegwischen und beim Öffnen des Menüs (1.45.91)
     _sg91 = _js91[_js91.index("function slideGhost(li) {"):_js91.index("const settleGhost = ")]
     _gb91 = _sg91[_sg91.index("g.go = () => { g.style.boxShadow = shadow;"):_sg91.index("  return g;")]   # seit 1.45.93 ein gemeinsamer Weg für Wischen und Pfeil
     check("Wegwischen: nur Lage, Größe und Deckkraft gleiten (läuft auf der Grafikseite), die Ecken stehen fest",
-          "borderRadius" not in _gb91[_gb91.index("g.animate(["):] and 'if (swiped) g.style.borderRadius = li.style.borderRadius || "28px";' in _gb91)
+          "borderRadius" not in _gb91[_gb91.index("g.animate("):] and 'if (swiped) g.style.borderRadius = li.style.borderRadius || "28px";' in _gb91)
+    _bx = _js91[_js91.index("function backExitFrames("):_js91.index("function backExitLook(")]
+    check("Zurück (1.46.1): die gemeinsame Bewegung gleitet nur Lage, Größe und Deckkraft", "transform" in _bx and "opacity" in _bx and not any(w in _bx for w in ("borderRadius", "boxShadow", "overflow")), _bx)
     KL91 = "window.ChiffreNative = { setBars() {}, keyLevels() { window.__kl = (window.__kl || 0) + 1; return 'bio:tee;nolock:none'; }, biometricStatus() { return 2; }, biometricEnabled() { return false; } };"
     cm91 = browser.new_context(viewport={"width": 360, "height": 800}, locale="de-DE", reduced_motion="no-preference")
     cm91.add_init_script(SKEW); cm91.add_init_script(KL91); cm91.set_default_timeout(6000)
@@ -8321,7 +8555,7 @@ with sync_playwright() as p:
       const S = Storage.prototype, si = S.setItem;
       S.setItem = function (k, v) { if (k === STORE_KEY) throw new DOMException('voll', 'QuotaExceededError'); return si.call(this, k, v); };
       document.getElementById('restoreBox').hidden = false;
-      document.getElementById('rPaste').value = bk; document.getElementById('rPw').value = pw;
+      (t => { const d = new DataTransfer(); d.items.add(new File([t], 'sicherung.json', { type: 'application/json' })); document.getElementById('rFile').files = d.files; })(bk); document.getElementById('rPw').value = pw;
       try { await onRestore({ preventDefault() {} }); } finally { S.setItem = si; }
       return [before === null, loadVault() === null, memVault === null, key === null, document.getElementById('rMsg').textContent, storageOk]; }""", [bk91, PW])
     check("Prüfbericht: scheitert das Speichern bei der ersten Wiederherstellung, gibt es danach keinen Tresor, auch nicht im Arbeitsspeicher",
@@ -8582,7 +8816,7 @@ with sync_playwright() as p:
     check("Vorwärmen: praktisch unsichtbar, nicht antippbar, für Bildschirmleser verborgen, nichts Bedienbares darin", bool(bw1) and bw1[0][2] <= 0.005 and bw1[0][3] == "none" and bw1[0][4] == "true" and bw1[0][5] == 0, bw1[:1])
     m83 = re.search(r"vorwaermen (\d+) stufen in (\d+) bildern, groesste luecke (\d+)ms, (\d+)ms, gesperrt", dg1)
     check("Vorwärmen: geht jede der 83 Stufen des Wischens durch, vier je Bild (21 Bilder), und steht in der Diagnose", m83 is not None and m83.group(1) == "83" and m83.group(2) == "21", re.findall(r".*vorwaermen.*", dg1))
-    check("Vorwärmen: gleitet zum Schluss hinaus wie das Abbild nach dem Loslassen", "animate div.back-warm-sheet 420" in dg1, re.findall(r".*back-warm.*", dg1))
+    check("Vorwärmen: gleitet zum Schluss hinaus wie das Abbild nach dem Loslassen", "animate div.back-warm-sheet 400" in dg1, re.findall(r".*back-warm.*", dg1))
     steps = pbw.evaluate("(() => { const s = backWarmSteps(), k = new Set(); for (let j = 1; j <= 100000; j++) { const e = j / 100000; if (e > 0.01) k.add(Math.round(e * 28) + ',' + Math.round(e * 40) + ',' + Math.round(e * 14)); } const got = new Set(s.map(e => Math.round(e * 28) + ',' + Math.round(e * 40) + ',' + Math.round(e * 14))); return [s.length, k.size, [...k].every(x => got.has(x))]; })()")
     check("Vorwärmen: die Stufen decken jede Kombination aus Ecken, Unschärfe und Versatz ab, die beim Wischen vorkommt", steps == [83, 83, True], steps)
     bw_open(pbw); pbw.wait_for_timeout(3500)
@@ -8663,6 +8897,375 @@ with sync_playwright() as p:
     dgr = pbr.evaluate("diagText()")
     check("Vorwärmen: bei reduzierter Bewegung nur die Stufen, ohne Hinausgleiten", pbr.evaluate("backWarm") == 2 and "animate div.back-warm-sheet" not in dgr and "vorwaermen 83 stufen" in dgr, re.findall(r".*(?:vorwaermen|back-warm).*", dgr))
     cbr.close()
+    # ---- 1.47.0: CF1, eine Notiz verschlüsselt für einen QR-Code (Format in cf1.js, Verschlüsselung in app.js, docs/CF1.md) ----
+    # Testvektoren: unabhängig von der App erzeugt mit tools/cf1-vector.py (python-cryptography, zlib, eigenes Base45)
+    CF1V = {"phrase": "abend zwiebel acker zwang adapter", "salt": "000102030405060708090a0b0c0d0e0f", "nonce": "6465666768696a6b6c6d6e6f", "plain": "CF1:W50100KB0*M0DY0W016C1PN1:Y16VCP.C:8DIKD$VDB/D:QEB6DKXGTPTFTF4AEPDVB9O:OO+OJK7K", "titled": "CF1:W50100KB0*M0DY0W016C1PN1:Y16VCP.C:8DIKD$VDB/D0EE5A0GGG0.QWYT.+0Z8N-27BW3NFBV-9RKE+AR-EL6/L4ZH:KK9P91NJ3XJQ%G6LTO7NSO3/4", "zipped": "CF1:W50100KB0*M0DY0W016C1PN1:Y16VCP.C:8DIKD$VDB/D49E-.C9K4C6FW ISY0XLIZ$I0RU%6T1*DM9N6W9HVRQ8BCH7B-4GZNHR0PTB%/213", "b45": ["BB8", "%69 VD92EX0", "UJCLQE7W581", "FGW", ""]}
+    try:
+        _cv = subprocess.run([sys.executable, os.path.join(OUT, "tools/cf1-vector.py")], capture_output=True, text=True, timeout=120)
+        check("CF1: tools/cf1-vector.py erzeugt genau die festen Testvektoren", _cv.returncode == 0 and json.loads(_cv.stdout) == CF1V, (_cv.stderr or _cv.stdout)[:200])
+        cf1_py = True
+    except Exception as e:
+        print("INFO    CF1: Python-Gegenstück nicht lauffähig (" + str(e)[:60] + "), nur feste Vektoren"); cf1_py = False
+    ccf = browser.new_context(viewport={"width": 360, "height": 740}, locale="de-DE"); ccf.set_default_timeout(60000)
+    pcf = ccf.new_page(); pcf.goto(BASE); pcf.wait_for_timeout(500)
+    cfe = lambda js, *a: pcf.evaluate(js, *a)
+    # Fehlercode einer Funktion (oder "ok:" + Ergebnis), ohne dass die Seite abbricht
+    CFTRY = "async (f) => { try { return 'ok:' + JSON.stringify(await f()); } catch (e) { return e && e.cf1 ? e.cf1 : 'anderer Fehler: ' + (e && e.message); } }"
+    # Sehr altes WebView ohne deflate-raw (1.47.0): Teilen baut den Code dann unkomprimiert; ein komprimierter Code meldet ehrlich, dass dieses Gerät ihn nicht öffnen kann
+    _nocomp = cfe("""async () => { const note = { title: 'T', text: 'wiederholt '.repeat(40) };
+      const full = await CF1.frame(note); const cs = window.CompressionStream; delete window.CompressionStream;
+      let plain; try { plain = await CF1.frame(note); } finally { window.CompressionStream = cs; }
+      const back = await CF1.unframe(plain); const ds = window.DecompressionStream; delete window.DecompressionStream;
+      let err = ''; try { await CF1.unframe(full); } catch (e) { err = e.cf1 || ('anders: ' + e.message); } finally { window.DecompressionStream = ds; }
+      return [full[0] & 1, plain[0] & 1, back.text === note.text && back.title === 'T', err, cf1Msg({ cf1: err }).includes('WebView')]; }""")
+    check("CF1 ohne deflate-raw (altes WebView): Teilen baut den Code unkomprimiert und er lässt sich öffnen; ein komprimierter Code meldet „Gerät zu alt“ statt „beschädigt“", _nocomp == [1, 0, True, "kompression-fehlt", True], _nocomp)
+    def cft(body, arg=None):
+        return pcf.evaluate("async (a) => { const f = async () => { " + body + " }; return await (" + CFTRY + ")(f); }", arg)
+    # Base45 nach RFC 9285 (Beispiele aus der RFC) und streng beim Lesen
+    b45 = cfe("""[CF1.b45enc(new TextEncoder().encode('AB')), CF1.b45enc(new TextEncoder().encode('Hello!!')), CF1.b45enc(new TextEncoder().encode('base-45')),
+      new TextDecoder().decode(CF1.b45dec('QED8WEX0')), new TextDecoder().decode(CF1.b45dec('%69 VD92EX0'))]""")
+    check("CF1: Base45 wie in RFC 9285 (AB, Hello!!, base-45, ietf!, Hello!!)", b45 == ["BB8", "%69 VD92EX0", "UJCLQE7W581", "ietf!", "Hello!!"], b45)
+    b45bad = [cft("return CF1.b45dec(a)", s) for s in ["GGW", "A", "bb8", "::", "BB8 ", "BB8\n"]]
+    check("CF1: Base45 lehnt ungültige Eingaben ab (Wert über 65535 bzw. 255, falsche Länge, Kleinbuchstaben, fremde Zeichen)", b45bad == ["base45"] * 6, b45bad)
+    rt = cfe("(() => { const u = crypto.getRandomValues(new Uint8Array(1201)); for (let n = 0; n <= 1201; n += 7) { const s = u.subarray(0, n); const d = CF1.b45dec(CF1.b45enc(s)); if (d.length !== n || d.some((x, i) => x !== s[i])) return n; } return -1; })()")
+    check("CF1: Base45 hin und zurück für alle Längen bis 1201 Bytes", rt == -1, rt)
+    # Die Vektoren aus Python öffnen
+    opened = [cft("return await cf1Open(a[0], a[1])", [CF1V[k], CF1V["phrase"]]) for k in ("plain", "titled", "zipped")]
+    check("CF1: unabhängig erzeugte Codes lassen sich öffnen (ohne Titel, mit Titel und Emoji, komprimiert)", opened == [
+        "ok:" + json.dumps({"title": "", "text": "Hallo"}, ensure_ascii=False, separators=(",", ":")),
+        "ok:" + json.dumps({"title": "Einkauf", "text": "Milch, Brot, Käse 🧀"}, ensure_ascii=False, separators=(",", ":")),
+        "ok:" + json.dumps({"title": "Notiz", "text": "Wiederholung " * 40}, ensure_ascii=False, separators=(",", ":"))], opened)
+    # Gleiche Eingaben, gleicher Code: die App erzeugt Byte für Byte dasselbe wie das Python-Gegenstück
+    same = cfe("""async (v) => { const h = x => new Uint8Array(x.match(/../g).map(y => parseInt(y, 16)));
+      return [await cf1Seal({ title: '', text: 'Hallo' }, v.phrase, h(v.salt), h(v.nonce)), await cf1Seal({ title: 'Einkauf', text: 'Milch, Brot, Käse 🧀' }, v.phrase, h(v.salt), h(v.nonce))]; }""", CF1V)
+    check("CF1: die App erzeugt aus denselben Eingaben genau die Testvektoren (Argon2id, AES-GCM, AAD, Base45)", same == [CF1V["plain"], CF1V["titled"]], same)
+    # Hin und zurück, Unicode, Kompression, frische Zufallswerte
+    NOTE = {"title": "Zugang 🔑 Ä", "text": "WLAN: Gäste-Netz\nKennwort: ÖÜß€ 𝔘𝔫𝔦𝔠𝔬𝔡𝔢 👩‍👩‍👧\n" + "Zeile mit Wiederholung\n" * 20}
+    rr = cfe("""async (n) => { const p = cf1Phrase(), a = await cf1Export(n, p), b = await cf1Export(n, p);
+      const da = CF1.decode(a), db = CF1.decode(b), o = await cf1Open(a, p.toUpperCase().split(' ').join(' - '));
+      const raw = 1 + 2 + new TextEncoder().encode(n.title).length + new TextEncoder().encode(n.text).length;
+      return { words: p.split(' ').length, same: o.title === n.title && o.text === n.text, differ: a !== b,
+        salt: da.salt.join() !== db.salt.join(), nonce: da.nonce.join() !== db.nonce.join(), packed: da.ct.length - 16 < raw, looks: CF1.looks(a) && CF1.looks('  ' + a + '\\n') }; }""", NOTE)
+    check("CF1: hin und zurück mit Umlauten, Emoji und Titel; Passphrase aus fünf Wörtern, groß und mit Bindestrichen eingegeben", rr["words"] == 5 and rr["same"], rr)
+    check("CF1: jedes Erzeugen hat neuen Salt und neue Nonce, zwei Codes derselben Notiz unterscheiden sich", rr["differ"] and rr["salt"] and rr["nonce"], rr)
+    check("CF1: lange, sich wiederholende Notizen werden vor dem Verschlüsseln komprimiert; der Code wird als CF1 erkannt", rr["packed"] and rr["looks"], rr)
+    if cf1_py:
+        _js = cfe("async (n) => await cf1Seal(n, 'abend zwiebel acker zwang adapter', crypto.getRandomValues(new Uint8Array(16)), crypto.getRandomValues(new Uint8Array(12)))", NOTE)
+        _po = subprocess.run([sys.executable, os.path.join(OUT, "tools/cf1-vector.py"), "open", _js, "abend", "zwiebel", "acker", "zwang", "adapter"], capture_output=True, text=True, timeout=120)
+        check("CF1: ein komprimierter Code der App lässt sich mit dem Python-Gegenstück öffnen", _po.returncode == 0 and json.loads(_po.stdout) == NOTE, (_po.stderr or _po.stdout)[-200:])
+    # Passphrase: falsch, ungültig, Normalform
+    ph = [cft("return await cf1Open(a[0], a[1])", [CF1V["plain"], x]) for x in ["abend zwiebel acker zwang adler", "abend zwiebel acker zwang", "abend zwiebel acker zwang adapter abend", "abend zwiebel acker zwang xyzzy", "", "Abend\tZWIEBEL—acker_zwang.adapter"]]
+    check("CF1: falsche Passphrase wird erkannt, unvollständige oder fremde Wörter gar nicht erst gerechnet, andere Schreibweisen gelten", ph[:5] == ["entschluesseln", "passphrase", "passphrase", "passphrase", "passphrase"] and ph[5].startswith("ok:"), ph)
+    check("CF1: Normalform der Passphrase (klein, NFC, genau ein Leerzeichen)", cfe("CF1.phrase(' A\u0308rger  Abend-acker\\nzwang adapter ', w => true)") == "ärger abend acker zwang adapter")
+    # Veränderungen: jedes Byte in Salt, Nonce, Chiffrat und Tag fällt auf; Kopf mit fremder Version oder fremdem Preset wird vorher abgelehnt
+    tam = cfe("""async (v) => { const d = CF1.b45dec(v.plain.slice(4)), out = {};
+      const at = async (i, x) => { const c = d.slice(); c[i] ^= x; try { await cf1Open('CF1:' + CF1.b45enc(c), v.phrase); return 'geoeffnet'; } catch (e) { return e.cf1; } };
+      out.ver = await at(0, 3); out.kdf = await at(1, 2); out.salt = await at(2, 1); out.salt2 = await at(17, 128); out.nonce = await at(18, 1); out.nonce2 = await at(29, 64);
+      out.ct = await at(30, 1); out.tag = await at(d.length - 1, 1);
+      const cut = d.slice(0, d.length - 1); try { await cf1Open('CF1:' + CF1.b45enc(cut), v.phrase); out.cut = 'geoeffnet'; } catch (e) { out.cut = e.cf1; }
+      return out; }""", CF1V)
+    check("CF1: veränderter Salt, veränderte Nonce, verändertes Chiffrat, veränderter Tag und gekürzter Code werden erkannt", all(tam[k] == "entschluesseln" for k in ("salt", "salt2", "nonce", "nonce2", "ct", "tag", "cut")), tam)
+    check("CF1: unbekannte Version und unbekanntes KDF-Preset werden vor jeder Rechnung abgelehnt", tam["ver"] == "version" and tam["kdf"] == "kdf", tam)
+    hd = [cft("return await cf1Open(a, 'abend zwiebel acker zwang adapter')", c) for c in ["CF2:BB8", "cf1:BB8", "", "CF1:", "CF1:" + "0" * 66, "CF1:" + "0" * 1803, "CF1:BB8%%", "CF1:W50100KB0*M0DY0W016C1PN1:Y16VCP.C:8DIKD$VDB/D:QEB6DKXGTPTFTF4AEPDVB9O:OO+OJK7"]]
+    check("CF1: ungültige Codes (fremdes Präfix, leer, zu kurz, zu lang, kaputtes Base45) werden abgelehnt, bevor gerechnet wird", hd == ["kein-cf1", "kein-cf1", "kein-cf1", "zu-kurz", "zu-kurz", "zu-gross", "base45", "base45"], hd)
+    big = cfe("(() => { const u = new Uint8Array(1201); u[0] = 1; u[1] = 1; return 'CF1:' + CF1.b45enc(u); })()")
+    check("CF1: Nutzdaten über 1.200 Bytes werden abgelehnt", cft("return CF1.decode(a)", big) == "zu-gross" and cft("return CF1.decode(a).ct.length", big[:-3]) == "ok:1169")   # 1199 Bytes gehen noch
+    # Größe beim Erzeugen: Standard 800 Bytes, höchstens 1.200; gemeldet wird vor dem Rechnen
+    sz = cfe("""async () => { const t = Array.from(crypto.getRandomValues(new Uint8Array(1100)), x => String.fromCharCode(32 + x % 95)).join(''), p = 'abend zwiebel acker zwang adapter', r = {};
+      const t0 = performance.now(); try { await cf1Export({ text: t }, p); r.std = 'erzeugt'; } catch (e) { r.std = e.cf1; r.size = e.size; r.max = e.max; } r.fast = performance.now() - t0 < 400;
+      try { r.big = (await cf1Export({ text: t }, p, 1200)).length; } catch (e) { r.big = e.cf1; }
+      try { await cf1Export({ text: t + Array.from(crypto.getRandomValues(new Uint8Array(1500)), x => String.fromCharCode(32 + x % 95)).join('') }, p, 5000); r.abs = 'erzeugt'; } catch (e) { r.abs = e.cf1; r.absMax = e.max; }
+      try { await cf1Export({ title: ' ', text: ' \\n ' }, p); r.empty = 'erzeugt'; } catch (e) { r.empty = e.cf1; }
+      try { await cf1Export({ text: 'x' }, 'abend zwiebel'); r.pp = 'erzeugt'; } catch (e) { r.pp = e.cf1; }
+      return r; }""")
+    check("CF1: über 800 Bytes meldet das Erzeugen „zu groß“ mit Größe und Grenze, bevor Argon2 rechnet; bis 1.200 auf Wunsch, darüber nie", sz["std"] == "zu-gross" and sz["size"] > 800 and sz["max"] == 800 and sz["fast"] and isinstance(sz["big"], int) and sz["abs"] == "zu-gross" and sz["absMax"] == 1200, sz)
+    check("CF1: leere Notiz und ungültige Passphrase werden nicht verschlüsselt", sz["empty"] == "leer" and sz["pp"] == "passphrase", sz)
+    # Innerer Rahmen: Flags, Titellänge, UTF-8, Kompression, Entpack-Bombe, Reste nach dem Ende
+    fr = cfe("""async () => { const z = async u => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+      const cat = (...a) => { const n = a.reduce((s, x) => s + x.length, 0), o = new Uint8Array(n); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+      const T = s => new TextEncoder().encode(s), B = (...x) => new Uint8Array(x), r = {};
+      const t = async (k, u) => { try { r[k] = JSON.stringify(await CF1.unframe(u)); } catch (e) { r[k] = e.cf1 || ('anders: ' + e.message); } };
+      await t('flag', cat(B(4), T('hallo'))); await t('flag80', cat(B(128), T('hallo')));
+      await t('tlen', cat(B(2, 0, 9), T('abc'))); await t('tzero', cat(B(2, 0, 0), T('abc'))); await t('tshort', B(2, 0));
+      await t('utf8', cat(B(0), B(0x48, 0xc3, 0x28))); await t('utf8t', cat(B(2, 0, 2, 0xff, 0xfe), T('x'))); await t('surr', cat(B(0), B(0xed, 0xa0, 0x80)));
+      await t('zbad', cat(B(1), B(0xff, 0xff, 0x00, 0x13)));
+      const zz = await z(T('Hallo Welt'));
+      await t('zjunk', cat(B(1), zz, B(1, 2, 3))); await t('ztrunc', cat(B(1), zz.subarray(0, zz.length - 2))); await t('zok', cat(B(1), zz));
+      const bomb = await z(new Uint8Array(1 << 20)); r.bombSize = bomb.length; await t('bomb', cat(B(1), bomb));
+      await t('edge', cat(B(1), await z(new Uint8Array(16384).fill(0x61)))); await t('edge1', cat(B(1), await z(new Uint8Array(16385).fill(0x61))));
+      await t('empty', B(0)); await t('none', new Uint8Array(0)); await t('ws', cat(B(0), T(' \\n')));
+      await t('bom', cat(B(0), B(0xef, 0xbb, 0xbf), T('x')));
+      return r; }""")
+    check("CF1: unbekannte Bits in den Flags werden abgelehnt", fr["flag"] == "rahmen" and fr["flag80"] == "rahmen", fr)
+    check("CF1: Titellänge außerhalb des Rahmens, Titel der Länge 0 oder abgeschnittener Kopf werden abgelehnt", fr["tlen"] == "rahmen" and fr["tzero"] == "rahmen" and fr["tshort"] == "rahmen", fr)
+    check("CF1: ungültiges UTF-8 in Text oder Titel wird abgelehnt (auch einzelne Ersatzzeichen-Hälften)", fr["utf8"] == "utf8" and fr["utf8t"] == "utf8" and fr["surr"] == "utf8", fr)
+    check("CF1: kaputte Kompression, Reste nach dem Ende und abgeschnittene Daten werden abgelehnt", fr["zbad"] == "kompression" and fr["zjunk"] == "kompression" and fr["ztrunc"] == "kompression" and fr["zok"] == json.dumps({"title": "", "text": "Hallo Welt"}, separators=(",", ":")), fr)
+    check("CF1: Entpack-Bombe (1 MB aus wenigen Bytes) bricht bei 16 KB ab, genau 16 KB gehen noch", fr["bomb"] == "zu-gross" and fr["bombSize"] < 1200 and fr["edge"].startswith("{") and fr["edge1"] == "zu-gross", {k: fr[k] for k in ("bomb", "bombSize", "edge1")})
+    check("CF1: leere Notiz und fehlender Rahmen werden abgelehnt; ein BOM bleibt Teil des Textes", fr["empty"] == "leer" and fr["none"] == "rahmen" and fr["ws"] == "leer" and fr["bom"] == json.dumps({"title": "", "text": "\ufeffx"}, ensure_ascii=False, separators=(",", ":")), fr)
+    # Durch die ganze Kette: eine echte Verschlüsselung einer Bombe und von kaputtem UTF-8 wird nach dem Entschlüsseln abgelehnt
+    chain = cfe("""async (v) => { const h = x => new Uint8Array(x.match(/../g).map(y => parseInt(y, 16))), salt = h(v.salt), nonce = h(v.nonce), r = {};
+      const seal = async pt => { const head = CF1.header(1, salt, nonce), k = await cf1Key(v.phrase, 1, salt);
+        return 'CF1:' + CF1.b45enc(new Uint8Array([...head, ...new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce, additionalData: head }, k, pt))])); };
+      const bomb = new Uint8Array(await new Response(new Blob([new Uint8Array(1 << 20)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+      for (const [k, pt] of [['bomb', new Uint8Array([1, ...bomb])], ['utf8', new Uint8Array([0, 0xc3])], ['flags', new Uint8Array([8, 0x41])]])
+        try { await cf1Open(await seal(pt), v.phrase); r[k] = 'geoeffnet'; } catch (e) { r[k] = e.cf1; }
+      return r; }""", CF1V)
+    check("CF1: echt verschlüsselte Entpack-Bombe, kaputtes UTF-8 und fremde Flags werden auch nach dem Entschlüsseln abgelehnt", chain == {"bomb": "zu-gross", "utf8": "utf8", "flags": "rahmen"}, chain)
+    # Nichts davon im Diagnoseprotokoll
+    dg = cfe("diagText()")
+    check("CF1: weder Passphrase noch Notiztext stehen im Diagnoseprotokoll", "zwiebel" not in dg and "Hallo" not in dg and "Gäste-Netz" not in dg and "cf1" not in dg.lower())
+    ccf.close()
+    # ---- 1.47.0: QR-Erzeuger und CF1-Oberfläche ----
+    try:
+        import numpy as _np, cv2 as _cv2
+        _qrdet = _cv2.QRCodeDetectorAruco()
+    except Exception as e:
+        _qrdet = None; print("INFO    QR: OpenCV fehlt, die Bilder werden nicht gelesen (" + str(e)[:60] + ")")
+    def qr_read(rows, scale=6):
+        a = _np.array([[0 if ch == "1" else 255 for ch in r] for r in rows], _np.uint8)
+        a = _cv2.resize(_np.pad(a, 4, constant_values=255), None, fx=scale, fy=scale, interpolation=_cv2.INTER_NEAREST)
+        return _qrdet.detectAndDecode(a)[0]
+    QRJS = """(n) => { const A = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:'; let s = 'CF1:'; let r = n * 7919 + 1;
+      while (s.length < n) { r = (r * 1103515245 + 12345) % 2147483648; s += A[r % 45]; } s = s.slice(0, n);
+      const q = QR.make(s), rows = []; for (let y = 0; y < q.size; y++) { let x0 = ''; for (let x = 0; x < q.size; x++) x0 += q.dark(x, y) ? '1' : '0'; rows.push(x0); } return { s, v: q.version, rows }; }"""
+    cqr = browser.new_context(viewport={"width": 412, "height": 900}, locale="de-DE", device_scale_factor=2); cqr.set_default_timeout(60000)
+    cqr.add_init_script("localStorage.setItem('chiffre.mode','advanced'); localStorage.setItem('chiffre.tap','read');")
+    cqr.add_init_script("window.__shared = ''; window.ChiffreNative = Object.assign(window.ChiffreNative || {}, { takeShared() { const t = window.__shared; window.__shared = ''; return t; } });")
+    pq = cqr.new_page(); pq.goto(BASE)
+    lens = [5, 30, 60, 100, 160, 250, 330, 400, 480, 560, 650, 730, 820, 900, 990, 1080, 1180, 1250, 1350, 1450, 1540, 1640, 1730, 1804, 1900, 2100, 2300, 2500, 2700, 2900, 3100, 3300, 3391]
+    qs = [pq.evaluate(QRJS, n) for n in lens]
+    vs = sorted(set(q["v"] for q in qs))
+    check("QR: der Erzeuger wählt die kleinste passende Version (1.204 Zeichen: 23, 1.804 Zeichen: 29, 3.391 Zeichen: 40)", [pq.evaluate("n => QR.version('0'.repeat(n))", n) for n in (1204, 1804, 3391)] == [23, 29, 40] and len(vs) >= 25, vs)
+    check("QR: zu lange oder nicht alphanumerische Texte werden abgelehnt", pq.evaluate("(() => { const r = []; for (const s of ['0'.repeat(3392), 'cf1:', 'Ä']) { try { QR.make(s); r.push('ok'); } catch (e) { r.push(e.message); } } return r; })()") == ["qr-zu-lang", "qr-zeichen", "qr-zeichen"])
+    if _qrdet is not None:
+        bad = [(q["v"], len(q["s"])) for q in qs if qr_read(q["rows"]) != q["s"]]
+        check("QR: ein unabhängiger Leser (OpenCV) liest alle erzeugten Codes, Versionen 1 bis 40", not bad, bad)
+    pq.fill("#pw", PW); pq.fill("#pw2", PW); pq.click("#lockSubmit"); pq.wait_for_selector("#appView:not([hidden])", state="attached", timeout=20000); pq.wait_for_timeout(800)
+    pq.evaluate("""async () => { const t = Date.now(); notes.push({ id: 'q1', text: '# WLAN Gäste\\nNetz: Garten\\nKennwort: Sonnenblume-2026 ☀', created: t, edited: t, expires: t + 9 * 864e5 }); await persist(); showPage('notes'); render(); }""")
+    pq.wait_for_timeout(600)
+    pq.locator("li.note", has_text="WLAN").first.click(); pq.wait_for_timeout(700)
+    pq.locator("li.note.open .note-bar [aria-label=Mehr]").first.click(); pq.wait_for_timeout(400)
+    pq.locator(".act-item", has_text="Als QR-Code teilen").click(); pq.wait_for_timeout(500)
+    w1 = pq.locator(".cf1-words").inner_text(); pq.locator(".cf1 button", has_text="Neu würfeln").click(); w2 = pq.locator(".cf1-words").inner_text()
+    check("CF1-Teilen: zeigt fünf Wörter aus der Wortliste, „Neu würfeln“ zieht neue", len(w2.split(" ")) == 5 and w1 != w2 and pq.evaluate("ws => ws.split(' ').every(cf1Has)", w2), [w1, w2])
+    pq.locator(".cf1 button", has_text="QR-Code erzeugen").click()
+    pq.wait_for_selector(".cf1-qr:not([hidden]) svg", timeout=30000); pq.wait_for_timeout(300)
+    pq.wait_for_timeout(300)
+    cov = pq.evaluate("(() => { const s = document.querySelector('.act:not(.closing) .act-scrim'), p = document.querySelector('.act:not(.closing) .act-panel'); return [getComputedStyle(s).backgroundColor, getComputedStyle(p).backgroundColor]; })()")
+    check("CF1-Teilen: das Fenster verdeckt die Notiz dahinter ganz (deckender Hintergrund statt Abdunkeln), auf einem Foto steht nur der Code", cov[0] == cov[1] and _alpha(cov[0]) == 1.0, cov)
+    check("CF1-Teilen: nach dem Erzeugen steht der QR-Code da, die Wörter sind ausgeblendet", pq.locator(".cf1-qr").is_visible() and pq.locator(".cf1-wbox").is_hidden() and "QR-Version" in pq.locator(".cf1-info").inner_text())
+    if _qrdet is not None:
+        _shot = _cv2.imdecode(_np.frombuffer(pq.screenshot(), _np.uint8), _cv2.IMREAD_COLOR)
+        code_seen = _qrdet.detectAndDecode(_shot)[0]
+        got = pq.evaluate("async a => JSON.stringify(await cf1Open(a[0], a[1]))", [code_seen, w2]) if code_seen.startswith("CF1:") else None
+        check("CF1-Teilen: der QR-Code auf dem Bildschirm lässt sich abfotografieren und mit den Wörtern öffnen", got == json.dumps({"title": "WLAN Gäste", "text": "Netz: Garten\nKennwort: Sonnenblume-2026 ☀"}, ensure_ascii=False, separators=(",", ":")), (code_seen[:30], got))
+    pq.locator(".cf1 button", has_text="Wörter zeigen").click(); tw = [pq.locator(".cf1-wbox").is_visible(), pq.locator(".cf1-qr").is_visible()]
+    pq.locator(".cf1 button", has_text="Code zeigen").click(); tc = [pq.locator(".cf1-wbox").is_visible(), pq.locator(".cf1-qr").is_visible()]
+    check("CF1-Teilen: „Neu würfeln“ ist während des Rechnens gesperrt (Code und Wörter passen immer zusammen)", pq.evaluate("(() => { const s = document.querySelector('.cf1-share'); return !!s && s.innerHTML.length > 0; })()") and "if (busy) return; phrase = cf1Phrase()" in open(os.path.join(OUT, "app/src/main/assets/app.js"), encoding="utf-8").read())
+    check("CF1-Teilen: Wörter und QR-Code stehen nie gleichzeitig auf dem Bildschirm", tw == [True, False] and tc == [False, True], [tw, tc])
+    pq.evaluate("() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }")
+    pq.wait_for_timeout(200)
+    check("CF1-Teilen: geht Chiffre in den Hintergrund, schließt sich das QR-Fenster sofort (Code und Wörter überleben das nie)", pq.locator(".cf1").count() == 0 and pq.evaluate("actEl") is None)
+    pq.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+    _ma = open(os.path.join(OUT, "app/src/main/java/app/chiffre/MainActivity.java"), encoding="utf-8").read()
+    _stop = _ma[_ma.index("protected void onStop()"):]; _stop = _stop[:_stop.index("\n    }\n")]
+    _start = _ma[_ma.index("protected void onStart()"):]; _start = _start[:_start.index("\n    }\n")]
+    check("App-Hülle: beim Verlassen deckt eine Fläche den Inhalt ab; beim Zurückkehren geht sie erst weg, wenn die Seite (nach einem fälligen Sperren) neu gezeichnet ist",
+          "showShade();" in _stop and "chiffreLock && window.chiffreLock();\", v -> liftShade())" in _start and "liftShade();" in _start
+          and "postVisualStateCallback" in _ma and "shadeHandler.postDelayed(() -> shadeOff(seq), 1500)" in _ma and "shade.setClickable(true)" in _ma)
+    _lift = _ma[_ma.index("private void liftShade()"):]; _lift = _lift[:_lift.index("\n    }\n")]
+    check("App-Hülle (1.47.0): beim Zurückkehren fragt Chiffre von selbst nach dem Fingerabdruck, auch wenn die Abfrage beim Verlassen offen war (die Seite entscheidet, ob noch nötig)",
+          "bioAutoPending = true;" in _stop and _stop.index("bioAutoPending = true;") < _stop.index("Biometrics.cancelActive();") and "chiffreBioWanted" in _ma
+          and "if (bioAutoPending && hasWindowFocus())" in _ma)
+    _pause = _ma[_ma.index("protected void onPause()"):]; _pause = _pause[:_pause.index("\n    }\n")]
+    _resume = _ma[_ma.index("protected void onResume()"):]; _resume = _resume[:_resume.index("\n    }\n")]
+    check("App-Hülle (1.47.0): die Abdeckung kommt schon beim Pausieren (noch sichtbar, wird also gezeichnet und ist das letzte Bild), nur pausiert geht sie beim Weitermachen wieder weg",
+          "showShade();" in _pause and "shadeFromPause = true;" in _pause and _pause.index("showShade();") < _pause.index("super.onPause();")
+          and "if (shadeFromPause)" in _resume and "liftShade();" in _resume and "shadeFromPause = false;" in _stop)
+    check("App-Hülle (1.47.0): die Abdeckung geht erst weg, wenn die Seite zweimal gezeichnet hat und sich meldet (nicht schon bei „bereit zum Zeichnen“), dazu ein weiteres Bild der Hülle",
+          "requestAnimationFrame(() => requestAnimationFrame(" in _lift and "ChiffreNative.shadeReady(" in _lift and "postVisualStateCallback" not in _lift
+          and "public void shadeReady(long seq)" in _ma and "if (seq != shadeSeq" in _ma)
+    # Zu lang: Meldung mit Größe, dichterer Code bis 1.200 Byte auf Wunsch
+    pq.evaluate("""async () => { const t = Date.now(), r = Array.from(crypto.getRandomValues(new Uint8Array(1000)), x => String.fromCharCode(32 + x % 95)).join('');
+      notes.push({ id: 'q2', text: '# Lang\\n' + r, created: t + 1, edited: t + 1, expires: t + 9 * 864e5 }); await persist(); closeNote(); render(); }""")
+    pq.wait_for_timeout(600)
+    pq.locator("li.note", has_text="Lang").first.click(); pq.wait_for_timeout(700)
+    pq.locator("li.note.open .note-bar [aria-label=Mehr]").first.click(); pq.wait_for_timeout(400)
+    pq.locator(".act-item", has_text="Als QR-Code teilen").click(); pq.wait_for_timeout(400)
+    pq.locator(".cf1 button", has_text="QR-Code erzeugen").click(); pq.wait_for_timeout(600)
+    lm = pq.locator(".cf1 .warnbox").inner_text()
+    check("CF1-Teilen: eine zu lange Notiz meldet Größe und Grenze und bietet einen dichteren Code an", "von höchstens 800 Byte" in lm and pq.locator(".cf1 button", has_text="Dichteren Code erzeugen").is_visible(), lm)
+    pq.locator(".cf1 button", has_text="Dichteren Code erzeugen").click()
+    pq.wait_for_selector(".cf1-qr:not([hidden]) svg", timeout=30000)
+    check("CF1-Teilen: der dichtere Code (bis 1.200 Byte) wird erzeugt", pq.locator(".cf1-qr").is_visible() and pq.locator(".cf1 .warnbox").is_hidden())
+    code_long = pq.evaluate("(() => { const s = document.querySelector('.cf1-qr svg'); return s ? s.getAttribute('viewBox') : ''; })()")
+    pq.locator(".act-done button").click(); pq.wait_for_timeout(300)
+    # Öffnen über „Hinzufügen“ auf der Schreiben-Seite
+    code = pq.evaluate("async () => await cf1Export({ title: 'Tür', text: 'Code 4711 🔑' }, 'abend zwiebel acker zwang adapter')")
+    pq.evaluate("closeNote(); showPage('write')"); pq.wait_for_timeout(500)
+    n0 = pq.evaluate("notes.length")
+    pq.locator("#wBar [aria-label=Hinzufügen]").click(); pq.wait_for_timeout(400)
+    pq.locator(".act-item", has_text="QR-Notiz öffnen").click(); pq.wait_for_timeout(500)
+    pq.fill(".cf1-code", code)
+    pq.locator(".cf1-in").type("abend zwie"); pq.wait_for_timeout(150)
+    sg = pq.locator(".cf1-sug .chip").all_inner_texts()
+    pq.locator(".cf1-sug .chip", has_text="zwiebel").click(); pq.wait_for_timeout(100)
+    st = [pq.input_value(".cf1-in"), pq.locator(".cf1-state").inner_text()]
+    check("CF1-Öffnen: Vorschläge aus der Wortliste ergänzen das angefangene Wort, die Zeile zählt mit", "zwiebel" in sg and st == ["abend zwiebel ", "2 von 5 Wörtern"], [sg, st])
+    pq.locator(".cf1-in").type("acker zwang xyz "); pq.wait_for_timeout(100)
+    check("CF1-Öffnen: ein Wort außerhalb der Liste wird gleich genannt", pq.locator(".cf1-state").inner_text() == "„xyz“ steht in keiner Wortliste.")
+    pq.fill(".cf1-in", "abend zwiebel acker zwang adapter abend"); pq.locator(".cf1-in").dispatch_event("input")
+    check("CF1-Öffnen: mehr als fünf Wörter werden gleich gemeldet", pq.locator(".cf1-state").inner_text() == "Das sind mehr als fünf Wörter.")
+    pq.fill(".cf1-in", "abend zwiebel acker zwang adler"); pq.locator(".cf1 button", has_text="Öffnen").click()
+    pq.wait_for_selector(".cf1 .warnbox:not([hidden])", timeout=30000)
+    check("CF1-Öffnen: falsche Wörter ergeben eine klare Meldung, nichts wird übernommen", "Die Wörter passen nicht" in pq.locator(".cf1 .warnbox").inner_text() and pq.input_value("#composer") == "")
+    pq.fill(".cf1-in", "Abend-Zwiebel-Acker-Zwang-Adapter"); pq.locator(".cf1-in").press("Enter")
+    wait_js(pq, "document.getElementById('composer').value.length > 0", 30000); pq.wait_for_timeout(300)
+    check("CF1-Öffnen: Titel und Text stehen im Schreiben-Bildschirm, gespeichert wird erst mit „Speichern“", pq.input_value("#titleNew") == "Tür" and pq.input_value("#composer") == "Code 4711 🔑" and pq.evaluate("notes.length") == n0, [pq.input_value("#titleNew"), pq.input_value("#composer")])
+    pq.evaluate("document.getElementById('composer').value = ''; document.getElementById('titleNew').value = ''; dropDraft && dropDraft();")
+    # Aus der Kamera geteilt: ein CF1-Code geht gleich ins Öffnen-Fenster, nicht als Text in die Notiz
+    pq.evaluate("a => { window.__shared = '  ' + a + '\\n'; chiffreShared(); }", code); pq.wait_for_timeout(600)
+    check("CF1: ein an Chiffre geteilter Code öffnet das Fenster „QR-Notiz öffnen“ mit dem Code, der Text der Notiz bleibt leer",
+          pq.locator(".cf1-code").count() == 1 and pq.input_value(".cf1-code").strip() == code and pq.input_value("#composer") == "")
+    pq.locator(".act-done button").click(); pq.wait_for_timeout(300)
+    pq.evaluate("() => { window.__shared = 'Hallo CF1:ABC'; chiffreShared(); }"); pq.wait_for_timeout(300)
+    check("CF1: anderer geteilter Text (auch mit CF1: mittendrin) landet wie bisher in der neuen Notiz", pq.input_value("#composer") == "Hallo CF1:ABC" and pq.locator(".cf1-code").count() == 0)
+    pq.evaluate("document.getElementById('composer').value = ''")
+    # In „Einfach“ gibt es beides nicht
+    pq.evaluate("localStorage.setItem('chiffre.mode', 'simple')")
+    simple = pq.evaluate("""(() => { const s = document.body.innerHTML; return typeof advMode === 'function' ? advMode() : null; })()""")
+    pq.evaluate("render()"); pq.locator("#wBar [aria-label=Hinzufügen]").click(); pq.wait_for_timeout(400)
+    check("CF1: in „Einfach“ fehlt „QR-Notiz öffnen“ (die Funktion gehört zu Erweitert)", simple is False and pq.locator(".act-item", has_text="QR-Notiz öffnen").count() == 0, simple)
+    cqr.close()
+    # ---- 1.47.0: gemischtes Code-Tastenfeld (Code nach Fingerabdruck) ----
+    cpd = browser.new_context(viewport={"width": 412, "height": 900}, locale="de-DE"); cpd.set_default_timeout(30000)
+    cpd.add_init_script("window.__hap = []; window.ChiffreNative = { biometricStatus() { return 2; }, biometricEnabled() { return false; }, enableBiometric() {}, disableBiometric() {}, unlockBiometric() {}, haptic(k) { window.__hap.push(k); } };")
+    ppd = cpd.new_page(); ppd.goto(BASE); ppd.wait_for_timeout(500)
+    dist = ppd.evaluate("""(() => { const N = 30000, cnt = Array.from({ length: 10 }, () => new Array(10).fill(0)); let bad = 0;
+      for (let k = 0; k < N; k++) { const d = shuffleDigits(); if (d.length !== 10 || new Set(d).size !== 10 || d.some(x => !Number.isInteger(x) || x < 0 || x > 9)) bad++; d.forEach((x, i) => cnt[i][x]++); }
+      const flat = cnt.flat(), e = N / 10, sd = Math.sqrt(N * 0.1 * 0.9);
+      const r = new Array(6).fill(0); for (let k = 0; k < 60000; k++) r[rndBelow(6)]++;
+      return { bad, maxDev: Math.max(...flat.map(c => Math.abs(c - e) / sd)), r, src: shuffleDigits.toString() + rndBelow.toString() }; })()""")
+    check("Code-Tastenfeld: jede Mischung enthält alle zehn Ziffern genau einmal (30.000 Mischungen)", dist["bad"] == 0, dist["bad"])
+    check("Code-Tastenfeld: jede Ziffer landet gleich oft auf jedem Platz (höchstens 5 Standardabweichungen), auch rndBelow ohne Modulo-Verzerrung",
+          dist["maxDev"] < 5 and max(abs(x - 10000) for x in dist["r"]) < 5 * (60000 * (1 / 6) * (5 / 6)) ** 0.5, (round(dist["maxDev"], 2), dist["r"]))
+    check("Code-Tastenfeld: gemischt wird mit crypto.getRandomValues und Verwerfen (Fisher-Yates), nie mit Math.random", "crypto.getRandomValues" in dist["src"] and "Math.random" not in dist["src"] and "256 - 256 % n" in dist["src"])
+    # Aus (Standard): alles wie bisher
+    ppd.evaluate("async () => { window.__blob = await codeWrap('pw-test-123', '2580'); showCodeBox(window.__blob); }"); ppd.wait_for_timeout(200)
+    off = ppd.evaluate("(() => { const i = document.getElementById('codeIn'); return [document.getElementById('codePad').hidden, i.readOnly, i.getAttribute('inputmode'), [...document.querySelectorAll('#codePad button[data-digit]')].map(b => b.dataset.digit).join('')]; })()")
+    check("Code-Tastenfeld nicht gemischt (Standard): eigene Tasten in fester Anordnung wie beim Telefon, keine Tastatur von Android", off == [False, True, "none", "1234567890"], off)
+    ppd.evaluate("() => { document.getElementById('codeIn').value = '1111'; document.querySelector('#codePad .ok').click(); }")
+    wait_js(ppd, "!document.getElementById('codeOk').disabled && document.getElementById('codeMsg').textContent.length > 0", 20000)
+    fx = ppd.evaluate("[...document.querySelectorAll('#codePad button[data-digit]')].map(b => b.dataset.digit).join('')")
+    check("Code-Tastenfeld nicht gemischt: nach einem falschen Code bleibt die Anordnung fest", fx == "1234567890" and ppd.input_value("#codeIn") == "", fx)
+    ppd.evaluate("() => { document.getElementById('codeMsg').textContent = ''; document.body.focus(); }")
+    ppd.keyboard.type("25x8"); ppd.keyboard.press("Backspace"); ppd.keyboard.type("80")
+    hk = ppd.input_value("#codeIn")
+    ppd.evaluate("() => { document.getElementById('codeIn').value = ''; }")
+    ppd.focus("#codeCancel"); ppd.keyboard.press("Enter"); ppd.wait_for_timeout(300)
+    ent = ppd.evaluate("[document.getElementById('codeBox').hidden, document.getElementById('codeMsg').textContent]")
+    ppd.evaluate("() => { if (document.getElementById('codeBox').hidden) showCodeBox(window.__blob); }")
+    check("Code-Tastenfeld: eine angeschlossene Tastatur tippt weiter direkt (Ziffern und Rücktaste, andere Zeichen nicht)", hk == "2580", hk)
+    check("Code-Tastenfeld: Eingabe auf „Passwort nutzen“ wirkt auf diesen Knopf, nicht als OK", ent == [True, ""], ent)
+    ppd.evaluate("localStorage.removeItem('chiffre.codeFails')")
+    ppd.evaluate("hideCodeBox()")
+    # Einstellung: gespeichert und nach dem Neuladen wieder gesetzt
+    ppd.evaluate("() => { localStorage.setItem('chiffre.bioCode', '1'); refreshCodePanel(2, true); const c = document.getElementById('codeScr'); c.checked = true; c.dispatchEvent(new Event('change')); }")
+    st1 = ppd.evaluate("[localStorage.getItem('chiffre.codeScramble'), document.getElementById('codeScrWrap').hidden]")
+    ppd.reload(); ppd.wait_for_timeout(500)
+    st2 = ppd.evaluate("(() => { refreshCodePanel(2, true); return [document.getElementById('codeScr').checked, codeScrOn()]; })()")
+    check("Code-Tastenfeld: der Schalter steht bei aktivem Code unter Sicherheit, wird gespeichert und nach dem Neuladen wieder angezeigt", st1 == ["1", False] and st2 == [True, True], [st1, st2])
+    # An: eigene Tasten, gemischt, beschriftet; keine Systemtastatur
+    ppd.evaluate("async () => { window.__blob = await codeWrap('pw-test-123', '2580'); showCodeBox(window.__blob); }"); ppd.wait_for_timeout(200)
+    pad = ppd.evaluate("""(() => { const p = document.getElementById('codePad'), i = document.getElementById('codeIn'), ks = [...p.querySelectorAll('button[data-digit]')];
+      return { hidden: p.hidden, ro: i.readOnly, im: i.getAttribute('inputmode'), keys: ks.map(b => [b.dataset.digit, b.textContent, b.getAttribute('aria-label')]),
+        del: [...p.children].indexOf(p.querySelector('.del')), n: p.children.length, focusIn: document.activeElement === i }; })()""")
+    check("Code-Tastenfeld an: eigene Tasten statt Systemtastatur (Feld nur lesbar, inputmode none)", not pad["hidden"] and pad["ro"] and pad["im"] == "none" and not pad["focusIn"], pad)
+    check("Code-Tastenfeld an: angezeigte Ziffer, aria-label und data-digit stimmen bei jeder Taste überein, alle zehn Ziffern genau einmal",
+          all(a == b == c for a, b, c in pad["keys"]) and sorted(k[0] for k in pad["keys"]) == [str(i) for i in range(10)], pad["keys"])
+    check("Code-Tastenfeld an: „Löschen“ steht fest unten links, „OK“ fest unten rechts; der große Knopf „Entsperren“ ist dann verborgen",
+          pad["del"] == 9 and pad["n"] == 12 and ppd.evaluate("[...document.getElementById('codePad').children].indexOf(document.querySelector('#codePad .ok'))") == 11 and not ppd.locator("#codeOk").is_visible() and ppd.locator("#codePad .ok").is_visible())
+    # Tippen: der Wert ist genau die angetippte Ziffer; Löschen; höchstens 8 Ziffern
+    ppd.evaluate("() => { const p = document.getElementById('codePad'); for (const d of '25803') p.querySelector('button[data-digit=\"' + d + '\"]').click(); p.querySelector('.del').click(); }")
+    v1 = ppd.input_value("#codeIn")
+    ppd.evaluate("() => { const p = document.getElementById('codePad'); for (let k = 0; k < 12; k++) p.querySelector('button[data-digit=\"7\"]').click(); }")
+    v2 = ppd.input_value("#codeIn")
+    check("Code-Tastenfeld an: übernommen wird genau die angezeigte Ziffer, Löschen nimmt die letzte weg, mehr als 8 Ziffern gehen nicht", v1 == "2580" and v2 == "25807777", [v1, v2])
+    hp = ppd.evaluate("window.__hap.slice()")
+    check("Code-Tastenfeld: jede Taste vibriert mit demselben kurzen Tick (Standard an)", len(hp) == 18 and set(hp) == {"key"}, hp)
+    ppd.evaluate("() => { refreshCodePanel(2, true); const c = document.getElementById('codeVib'); c.checked = false; c.dispatchEvent(new Event('change')); window.__hap = []; document.getElementById('codeIn').value = ''; document.querySelector('#codePad button[data-digit]').click(); }")
+    hv = ppd.evaluate("[window.__hap.length, localStorage.getItem('chiffre.codeVib'), codeVibOn()]")
+    ppd.reload(); ppd.wait_for_timeout(500)
+    hv2 = ppd.evaluate("(() => { refreshCodePanel(2, true); return document.getElementById('codeVib').checked; })()")
+    ppd.evaluate("() => { const c = document.getElementById('codeVib'); c.checked = true; c.dispatchEvent(new Event('change')); }")
+    _ma2 = open(os.path.join(OUT, "app/src/main/java/app/chiffre/MainActivity.java"), encoding="utf-8").read()
+    check("App-Hülle: der Tastenanschlag des Code-Tastenfelds ist Androids Rückmeldung für Tastaturanschläge (spürbar, keine Berechtigung nötig)", '"key".equals(k)' in _ma2 and "HapticFeedbackConstants.KEYBOARD_TAP" in _ma2)
+    check("Code-Tastenfeld: Vibration lässt sich ausschalten, bleibt nach dem Neuladen aus und wieder einschalten", hv == [0, "0", False] and hv2 is False and ppd.evaluate("localStorage.getItem('chiffre.codeVib')") is None, [hv, hv2])
+    ppd.evaluate("async () => { window.__blob = await codeWrap('pw-test-123', '2580'); showCodeBox(window.__blob); }"); ppd.wait_for_timeout(200)
+    # Falscher Code: Feld leer, sofort neu gemischt, Fehlversuch gezählt
+    ppd.evaluate("() => { document.getElementById('codeIn').value = '1111'; }")
+    before = ppd.evaluate("[...document.querySelectorAll('#codePad button[data-digit]')].map(b => b.dataset.digit).join('')")
+    ppd.evaluate("() => { window.__seen = []; const orig = codePadShuffle; codePadShuffle = function () { window.__seen.push([document.getElementById('codeOk').disabled, document.getElementById('codeIn').value]); return orig(); }; }")
+    ppd.locator("#codePad .ok").click()
+    wait_js(ppd, "!document.getElementById('codeOk').disabled && document.getElementById('codeMsg').textContent.length > 0", 20000)
+    after = ppd.evaluate("[...document.querySelectorAll('#codePad button[data-digit]')].map(b => b.dataset.digit).join('')")
+    seen = ppd.evaluate("window.__seen")
+    check("Code-Tastenfeld an: nach einem falschen Code ist das Feld leer und die Tasten sind neu gemischt, bevor wieder getippt werden kann",
+          ppd.input_value("#codeIn") == "" and after != before and sorted(after) == list("0123456789") and len(seen) > 0 and seen == [[True, ""]] and ppd.evaluate("localStorage.getItem('chiffre.codeFails')") == "1"
+          and "Falscher Code" in ppd.locator("#codeMsg").inner_text(), [before, after, seen[:3]])
+    ppd.evaluate("() => { document.getElementById('codeOk').disabled = true; document.querySelector('#codePad button[data-digit]').click(); }")
+    check("Code-Tastenfeld an: während der Prüfung nimmt das Feld keine Ziffer an", ppd.input_value("#codeIn") == "")
+    ppd.evaluate("() => { document.getElementById('codeOk').disabled = false; }")
+    # Beim erneuten Öffnen wieder gemischt; aus: wieder Systemtastatur
+    orders = set()
+    for _ in range(4):
+        ppd.evaluate("() => { hideCodeBox(); showCodeBox(window.__blob); }")
+        orders.add(ppd.evaluate("[...document.querySelectorAll('#codePad button[data-digit]')].map(b => b.dataset.digit).join('')"))
+    check("Code-Tastenfeld an: jedes Öffnen mischt neu", len(orders) >= 3, orders)
+    # Verlassen: das Codefeld schließt sich, der erkannte Fingerabdruck verfällt
+    ppd.evaluate("() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); }")
+    gone = ppd.evaluate("[codePending, document.getElementById('codeBox').hidden, document.getElementById('lockView').classList.contains('pad-on')]")
+    check("Code nach Fingerabdruck: geht Chiffre in den Hintergrund, schließt sich das Codefeld; beim Zurückkommen braucht es wieder Fingerabdruck oder Passwort", gone == [None, True, False], gone)
+    ppd.evaluate("() => showCodeBox(window.__blob)")
+    tap = ppd.evaluate("(() => { const b = document.querySelector('#codePad button[data-digit]'), s = getComputedStyle(b); return [s.transitionDuration, s.webkitTapHighlightColor || '']; })()")
+    check("Code-Tastenfeld an: keine nachleuchtende Rückmeldung beim Antippen (keine Übergänge, keine Tipp-Hervorhebung)", tap[0] in ("0s", "0s, 0s") and ("rgba(0, 0, 0, 0)" in tap[1] or tap[1] in ("", "transparent")), tap)
+    ppd.evaluate("() => { hideCodeBox(); const c = document.getElementById('codeScr'); c.checked = false; c.dispatchEvent(new Event('change')); showCodeBox(window.__blob); }")
+    back = ppd.evaluate("(() => { const i = document.getElementById('codeIn'); return [document.getElementById('codePad').hidden, i.readOnly, i.getAttribute('inputmode'), localStorage.getItem('chiffre.codeScramble')]; })()")
+    check("Code-Tastenfeld: Mischen wieder ausgeschaltet, liegen die Tasten wieder fest (nichts mehr gespeichert)", back == [False, True, "none", None] and ppd.evaluate("[...document.querySelectorAll('#codePad button[data-digit]')].map(b => b.dataset.digit).join('')") == "1234567890", back)
+    # Passt ohne Verschieben auf den Bildschirm, auch klein (360 × 740) und nach einem falschen Code
+    fit = []
+    for (fw, fh) in [(412, 860), (360, 740)]:
+        cfit = browser.new_context(viewport={"width": fw, "height": fh}, locale="de-DE")
+        cfit.add_init_script("window.ChiffreNative = { biometricStatus() { return 2; }, biometricEnabled() { return true; }, enableBiometric() {}, disableBiometric() {}, unlockBiometric() {} }; localStorage.setItem('chiffre.codeScramble','1');")
+        pf = cfit.new_page(); pf.goto(BASE)
+        pf.fill("#pw", PW); pf.fill("#pw2", PW); pf.click("#lockSubmit"); pf.wait_for_selector("#appView:not([hidden])", state="attached", timeout=20000); pf.wait_for_timeout(400)
+        pf.evaluate("lock()"); pf.wait_for_timeout(500)
+        h0 = pf.evaluate("Math.round(document.getElementById('lockView').getBoundingClientRect().height)")
+        pf.evaluate("async (pw) => { showCodeBox(await codeWrap(pw, '2580')); }", PW); pf.wait_for_timeout(500)
+        a1 = pf.evaluate("[document.scrollingElement.scrollHeight, innerHeight]")
+        h1 = pf.evaluate("Math.round(document.getElementById('lockView').getBoundingClientRect().height)")
+        pf.evaluate("() => { document.getElementById('codeIn').value = '1111'; document.querySelector('#codePad .ok').click(); }")
+        wait_js(pf, "document.getElementById('codeMsg').textContent.length > 0 && !document.getElementById('codeOk').disabled", 20000)
+        a2 = pf.evaluate("[document.scrollingElement.scrollHeight, innerHeight]")
+        pf.evaluate("() => { document.getElementById('codeIn').value = '2580'; document.querySelector('#codePad .ok').click(); }")
+        pf.wait_for_selector("#appView:not([hidden])", state="attached", timeout=20000); pf.wait_for_timeout(300)
+        pf.evaluate("lock()"); pf.wait_for_timeout(500)
+        after = pf.evaluate("(() => { const lv = document.getElementById('lockView'); return [lv.classList.contains('pad-on'), lv.style.minHeight, getComputedStyle(lv.querySelector('.lock-icon')).display !== 'none']; })()")
+        fit.append((fw, fh, a1, a2, h0, h1, after)); cfit.close()
+    check("Code-Tastenfeld an: der Sperrbildschirm passt ohne Verschieben auf den Bildschirm, auch nach einem falschen Code", all(f[2][0] <= f[2][1] and f[3][0] <= f[3][1] for f in fit), fit)
+    check("Code-Tastenfeld an: die Karte behält beim Wechsel vom Passwort zum Tastenfeld ihre Größe (wo der Bildschirm es zulässt)", fit[0][4] == fit[0][5], [(f[0], f[1], f[4], f[5]) for f in fit])
+    check("Code-Tastenfeld an: nach dem Entsperren mit Code ist der nächste Sperrbildschirm wieder der normale (Logo da, keine feste Höhe)", all(f[6] == [False, "", True] for f in fit), [f[6] for f in fit])
+    # Wechsel vom Passwort zum Tastenfeld gleitet: Titel und Zeile unten gleiten an ihren Platz, das Feld blendet ein
+    csw = browser.new_context(viewport={"width": 412, "height": 860}, locale="de-DE", reduced_motion="no-preference")
+    csw.add_init_script("window.ChiffreNative = { biometricStatus() { return 2; }, biometricEnabled() { return true; }, enableBiometric() {}, disableBiometric() {}, unlockBiometric() {} }; localStorage.setItem('chiffre.codeScramble','1');")
+    psw = csw.new_page(); psw.goto(BASE)
+    psw.fill("#pw", PW); psw.fill("#pw2", PW); psw.click("#lockSubmit"); psw.wait_for_selector("#appView:not([hidden])", state="attached", timeout=20000); psw.wait_for_timeout(400)
+    psw.evaluate("lock()"); psw.wait_for_timeout(900)
+    swa = psw.evaluate("""async () => { const b = await codeWrap('x-pw', '2580'); document.getAnimations().forEach(a => a.finish());
+      showCodeBox(b); return document.getAnimations().filter(a => a.effect && a.effect.target).map(a => a.effect.target.id || a.effect.target.className).sort(); }""")
+    check("Code-Tastenfeld an: der Wechsel springt nicht, Titel und Hinweis gleiten an ihren Platz, das Tastenfeld blendet ein", "lockTitle" in swa and "codeBox" in swa and "lockLead" in swa, swa)
+    csw.close()
+    cpd.close()
     CLASSIC_WRITE[0] = True
     browser.close()
 

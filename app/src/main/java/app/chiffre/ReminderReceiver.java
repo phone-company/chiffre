@@ -8,7 +8,6 @@ import android.content.Intent;
 public class ReminderReceiver extends BroadcastReceiver {
 
     static final String ACTION_ALARM = "app.chiffre.notes.ALARM";
-    static final String ACTION_TEST = "app.chiffre.notes.TEST";
     static final String ACTION_SNOOZE = "app.chiffre.notes.SNOOZE";
     static final String ACTION_DISMISS = "app.chiffre.notes.DISMISS";
     static final String ACTION_MORNING = "app.chiffre.notes.MORNING";
@@ -19,8 +18,6 @@ public class ReminderReceiver extends BroadcastReceiver {
         String action = intent == null ? null : intent.getAction();
         if (ACTION_ALARM.equals(action)) {
             Reminders.onAlarm(context);
-        } else if (ACTION_TEST.equals(action)) {
-            Reminders.onTest(context);
         } else if (ACTION_SNOOZE.equals(action)) {
             Reminders.onAction(context, intent.getStringExtra(EXTRA_MODE));
         } else if (ACTION_DISMISS.equals(action)) {
